@@ -65,6 +65,19 @@ is audited complete.
 
 ## Invariants & gotchas
 
+- **Prefix stability after "go"**: while a goal is active, every run's system
+  prompt is `base + goalPrompt(goal)` — a pure function of the goal record —
+  and the continuation prompt travels as a message, never in the system
+  prompt. Pinned by `test/contracts/goal-prompt-stability.host.test.ts` on a
+  real `AgentSession`: from the first continuation run on the prompt is
+  byte-identical, the goal block appears exactly once, and the "go" run differs
+  only by the modes first-run reminder block. Anything that changes the goal
+  record (objective edit, status, auditor verdict) legitimately moves the
+  prefix once; do not add counters, timestamps or nudges to the goal block.
+- **Tool prompting**: the six lifecycle tools are codemode-exposed, so every
+  prompt that expects them names the call form — `GOAL_CODEMODE_ACTIONS_LINE`
+  in the goal block, the paused prompt, the continuation prompt and the
+  drafting prompts, plus `get_goal`'s guidelines and status-aware hint.
 - Subagent child sessions (`PI_SUBAGENT_CHILD`) never adopt disk goals or arm continuations (goal-hijack fix, GH-02/03).
 - Provider errors never loop the sisyphus continuation (BH-R1): two consecutive `stopReason:"error"` run terminations pause the goal through the lifecycle pause verb; the user is told to check the provider/quota and run `/goal resume`.
 - The completion auditor is authoritative: completion is only archived when
