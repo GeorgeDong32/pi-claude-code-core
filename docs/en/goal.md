@@ -69,9 +69,13 @@ is audited complete.
   prompt is `base + goalPrompt(goal)` — a pure function of the goal record —
   and the continuation prompt travels as a message, never in the system
   prompt. Pinned by `test/contracts/goal-prompt-stability.host.test.ts` on a
-  real `AgentSession`: from the first continuation run on the prompt is
-  byte-identical, the goal block appears exactly once, and the "go" run differs
-  only by the modes first-run reminder block. Anything that changes the goal
+  real `AgentSession` (`/goals` → Confirm → `go`): the drafting run and the
+  proposal run share one prompt; from the moment the goal is active every run
+  has the same prompt, which is the drafting prompt plus the goal block
+  inserted once before the `## Rules` section (rules append after goal). The
+  drafting run also carries the modes first-run reminder block. The prefix
+  therefore moves exactly twice in a session: at the first run (modes) and
+  at activation (goal block). Anything that changes the goal
   record (objective edit, status, auditor verdict) legitimately moves the
   prefix once; do not add counters, timestamps or nudges to the goal block.
 - **Tool prompting**: the six lifecycle tools are codemode-exposed, so every

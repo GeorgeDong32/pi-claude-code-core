@@ -60,7 +60,7 @@
 
 ## 不变量与坑
 
-- **「go」之后前缀稳定**:goal 激活期间每个 run 的 system prompt 都是 `基础 + goalPrompt(goal)`——goal 记录的纯函数;continuation 提示走消息层,绝不进 system prompt。由 `test/contracts/goal-prompt-stability.host.test.ts` 在真实 `AgentSession` 上钉住:从第一个 continuation run 起字节恒定、goal 块恰好一个、「go」run 只比后续多 modes 的首 run 提醒块。改变 goal 记录的事(改目标、改状态、审计结论)会让前缀动一次,这是正当的;不要往 goal 块里加计数器、时间戳或 nudge。
+- **「go」之后前缀稳定**:goal 激活期间每个 run 的 system prompt 都是 `基础 + goalPrompt(goal)`——goal 记录的纯函数;continuation 提示走消息层,绝不进 system prompt。由 `test/contracts/goal-prompt-stability.host.test.ts` 在真实 `AgentSession` 上钉住(`/goals` → Confirm → `go`):drafting run 与提案 run 共用一份 prompt;goal 激活后所有 run 的 prompt 相同,等于 drafting 期的 prompt 加上在 `## Rules` 之前插入一次的 goal 块(rules 在 goal 之后追加);drafting run 另带 modes 首 run 提醒块。所以一个会话里前缀只动两次:首个 run(modes)和激活时(goal 块)。改变 goal 记录的事(改目标、改状态、审计结论)会让前缀动一次,这是正当的;不要往 goal 块里加计数器、时间戳或 nudge。
 - **工具提示**:六个 lifecycle 工具是 codemode 暴露的,所以每段期待它们出现的提示都点名调用形式——goal 块、paused 提示、continuation 提示、drafting 提示里的 `GOAL_CODEMODE_ACTIONS_LINE`,以及 `get_goal` 的 guidelines 和按状态给出的 hint。
 - 子代理会话(`PI_SUBAGENT_CHILD`)不收养磁盘 goal、不武装续跑(goal-hijack 修复,GH-02/03)。
 - provider 错误不让 sisyphus 续跑空转(BH-R1):连续两次 `stopReason:"error"` 终止即经 lifecycle pause 动词暂停 goal,并提示用户检查 provider/额度后执行 `/goal resume`。
