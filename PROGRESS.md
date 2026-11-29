@@ -1,5 +1,12 @@
 # PROGRESS
 
+## 2026-11-28 前缀稳定性批 Lane 1：goal 状态改走消息层（spec 2026-11-28-lane1-goal-messages v1.1）
+
+- **改动**：`GOAL_MODE_SKELETON` 常量骨架(每个 run 追加在 Rules 前,任何会话都有);`goal.ts` before_agent_start 不再按状态拼接 system prompt,只记账 + 恒定返回骨架;`announceGoalTransitions` 包住 lifecycle 转移动词,按 TransitionReport.kind 发 `pi-goal-event` 消息(create/activate/resume/focus → active,pause → paused,complete → complete,terminate → aborted),`display:false`、不触发 run;resync 用 `deliverAs: "nextTurn"` 赶上 run 中压缩后的第一个请求;`context` handler 删掉 stale checkpoint 改写(只过滤 viewOnly 审计条目);`message_end` 的 display 改写分支删除;checkpoint 节奏 `CHECKPOINTS_BETWEEN_FULL = 5`;审计驳回经 `onAuditResult` 进下一条完整 checkpoint(恰好一次;先暂停则随 paused 消息;重启后从 ledger 最后一条 `audit_result:disapproved` 重推);session_start / session_tree 有活跃 goal 时发 active。
+- **审查**(fresh-context,flash):ACCEPT-WITH-NITS;C1 四条(投递语义按 kind 钉死、context 改写删除写进 spec、驳回在 autoContinue-off / paused / restart 三条路径的覆盖、SM-03 夹具与 README 行)、C2 四条(节奏取「第一条完整」、骨架文本以代码为准、session_tree 也发 active、清理 `message_end` 死分支)全部采纳。
+- **测试**:`extensions/goal/tests/goal-state-messages.test.ts`(4:resume→active、pause_goal→paused 带原因、approved→complete 带摘要 / abort→aborted、驳回恰好进一条完整 checkpoint 后转 sparse、重启后 ledger 驳回进首条 checkpoint);`goal-prompts.test.ts` 改写(骨架常量、状态消息、sparse/full);`goal-statemachine.test.ts` 两处改为消息层契约;GOAL-STAB-01 真实宿主契约改写为全生命周期(system 全程字节相同、事件序列只增、kind 顺序、节奏、声明集恒定),突变检查:active 写回 system → 红、节奏错位 → 红;SM-03 夹具改为在消息里数 resync。契约 README:GOAL-STAB-01 行改写、SM-03 行补 resync、新增 GOAL-MSG-01。docs en/zh goal.md、architecture.md(「system prompt 会话内静态」横切不变量)。
+- **真机**：见提交信息。
+
 ## 2026-11-28 前缀稳定性批 Lane 0b：core 跟随 `--agent-dir`（pi 1.7.0 兼容修复）
 
 - **来源**：Lane 0 真机验收用临时 agent dir 模拟分类器掉线，发现 modes 读的还是真配置——core 约 20 处把 `~/.pi/agent` 写死成 `homedir()` 拼路径，不看 `PI_CODING_AGENT_DIR`；pi 1.7.0 新加 `--agent-dir` 下 core 会读写默认目录（pi 源码注释专门警告过这个坑）。

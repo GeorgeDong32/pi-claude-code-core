@@ -57,6 +57,8 @@ export interface TransitionReport {
 	nextGoalId: string | null;
 	record?: GoalRecord;
 	effects: string[];
+	/** terminate only: the agent's reason or the user's note, for the state message. */
+	reason?: string;
 }
 
 export interface GoalLifecycle {
@@ -716,7 +718,7 @@ export function createGoalLifecycle(ports: GoalLifecyclePorts): GoalLifecycle {
 				effects.push(`nudge-reset:${current.id}`);
 			}
 			const setReport = setGoalInternal(null, ctx, { focusReason: kind === "clear" ? "cleared" : "aborted" });
-			return { kind: "terminate", previousGoalId: current?.id ?? null, nextGoalId: null, record: archived ? cloneOut(archived) : undefined, effects: [...effects, ...setReport.effects] };
+			return { kind: "terminate", previousGoalId: current?.id ?? null, nextGoalId: null, record: archived ? cloneOut(archived) : undefined, effects: [...effects, ...setReport.effects] , reason: (opts?.by === "agent" ? opts.reason : opts?.note)?.trim() || undefined };
 		},
 	};
 }

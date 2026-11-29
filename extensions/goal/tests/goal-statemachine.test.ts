@@ -173,18 +173,11 @@ test("ui: /sisyphus injects the sisyphus drafting variant of the same channel", 
 	}
 });
 
-test("message_end keeps drafting custom messages visible but hides checkpoints", async () => {
+test("message_end never rewrites goal messages: state messages are sent display:false and history stays append-only", async () => {
 	const f = setup({ ui: true });
 	try {
-		const replace = async (message: Record<string, unknown>) =>
-			(await f.host.fire("message_end", { message }, f.ctx)) as unknown;
-		const drafting = { role: "custom", customType: "pi-goal-event", display: true, content: "x", details: { kind: "drafting", goalId: "d1" } };
-		const checkpoint = { role: "custom", customType: "pi-goal-event", display: true, content: "x", details: { kind: "checkpoint", goalId: "g1" } };
-		const results = await Promise.all([replace(drafting), replace(checkpoint)]);
-		const draftingResult = asRecord(asRecord(results[0])?.message);
-		const checkpointResult = asRecord(asRecord(results[1])?.message);
-		assert.equal(draftingResult, null);
-		assert.equal(checkpointResult?.display, false);
+		const legacy = { role: "custom", customType: "pi-goal-event", display: true, content: "[GOAL CHECKPOINT goalId=g1]", details: { kind: "checkpoint", goalId: "g1" } };
+		assert.equal(await f.host.fire("message_end", { message: legacy }, f.ctx), undefined);
 	} finally {
 		f.cleanup();
 	}
@@ -235,7 +228,10 @@ test("ui: /goal pause pauses the focused goal via reserved word", async () => {
 		f.host.sentMessages.length = 0;
 		await f.host.commands.get("goal")!("pause", f.ctx);
 		assert.equal(coreBus().snapshot().goal.paused, true);
-		assert.equal(f.host.sentMessages.length, 0);
+		// The pause reaches the model as an append-only pi-goal-event message, never through the system prompt.
+		assert.equal(f.host.sentMessages.length, 1);
+		assert.equal(f.host.sentMessages[0]!.message.customType, "pi-goal-event");
+		assert.match(String(f.host.sentMessages[0]!.message.content), /^\[PI GOAL PAUSED goalId=/);
 	} finally {
 		f.cleanup();
 	}

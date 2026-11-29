@@ -133,8 +133,9 @@ async function runGoal(path: Path, state: GoalState = "active") {
 			fauxAssistantMessage("bounded checkpoint answer"),
 		].map((message): FauxResponseStep => (context) => {
 			timeline.push("request");
-			const system = JSON.stringify(context.messages.filter((entry) => entry.role === "system"));
-			requests.push({ settled, resync: (system.match(/\[POST-COMPACTION RESYNC/g) ?? []).length });
+			// The resync travels as a pi-goal-event message (goal state never enters the system prompt).
+			const transcript = JSON.stringify(context.messages);
+			requests.push({ settled, resync: (transcript.match(/\[POST-COMPACTION RESYNC/g) ?? []).length });
 			return message;
 		}));
 		await host.session.prompt("t".repeat(6000));

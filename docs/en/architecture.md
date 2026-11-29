@@ -85,6 +85,14 @@ Details: [bus.md](bus.md).
    entry types, disk layout) change only through the contract-table protocol
    in `test/contracts/README.md`.
 
+- **The system prompt is session-static.** Only session-level static config
+  (rules, notes index, mode skeleton, goal skeleton) enters it; time-varying
+  state travels as append-only custom messages and is never edited or removed
+  from the context projection. The goal module conforms since Lane 1
+  (GOAL-STAB-01: byte-identical system prompt through the whole lifecycle);
+  modes still carries its first-run one-shot and per-event compliance blocks
+  (Lane 2).
+
 ## Evolution model
 
 The package was built phase-by-phase from four predecessor packages

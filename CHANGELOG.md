@@ -19,6 +19,7 @@
 
 ### Changed
 
+- **goal 状态改走消息层(Lane 1,前缀稳定性批)**:system prompt 里 goal 只剩一段常量骨架 `## Goal mode`,激活块、paused 块、审计驳回段、未聚焦提示、压缩后 resync、过期 checkpoint 提示全部改为只追加的 `pi-goal-event` 消息(new kinds `active` / `paused` / `complete` / `aborted` / `resync`),历史消息不再被改写;续跑 checkpoint 改为「激活/恢复后第一条完整,每两条完整之间 4 条 sparse」。回测里 goal 相关的缓存失效(113 次 / $22.40)由此消失:整个生命周期里 system prompt 字节不变(GOAL-STAB-01 在真实宿主上钉住)。
 - **注释大清扫（no-comments sweep，spec 2026-11-28-no-comments-sweep）**：`extensions/`、`lib/`、`types/`、`scripts/` 与全部测试共 **342 个文件、净 −6,697 行**（这些文件里的纯注释行从 7,194 降到 628）——文件头（spec ID + 设计决策块）、票号/日期/审查轮、步骤旁白、`IMPORTANT` / `do not remove` 类说教、只解释我们自己代码的注释。保留：license 与来源声明（vendored pi-bg-bash 版权、SoL-Pi / Claude Code port 行）、代码表达不了的外部约束（pi 的 `moduleCache: false`、`entry_appended` 对扩展不可见、dash 不认 `pipefail` 等）、公共 API 契约文档（`types/index.d.mts`）。零代码改动（TypeScript printer 去注释后逐文件与改前相同）。AGENTS.md 约定从「文件头注释即文档」改为「不写文件头、不写叙述；不变量写在 docs/ 和契约测试里」；`scripts/lint-comments.mjs` 新增「文件头超过 8 行」规则、扫描范围扩到 `test/`、日期豁免表从 60 条缩到 1 条。顺带更正 `docs/{en,zh}/modes.md`：`PERMISSION_MODES_INHERITED_MODE` 由 core 自己写入（父进程环境），不是 pi-subagents 生产的。
 
 - **memory 索引紧凑化（context diet v3）**：索引行从 `- [slug](slug.md) — description` 改为 `- slug — description`（slug 即文件名主干，policy 写明 `<dir>/<slug>.md` 或 `memory_lookup`），描述原样不截、超 80 字符的行尾标 `⚠`；policy 加三行「知识地图」（仓库事实 / 过去会话 / 额外知识根 → `knowledge_search`）。本机项目记忆实测（组装注入里的索引节）：改前行格式 14.9K；存量重写后仍用旧格式 10.6K；换新行格式 8.4K 字符。

@@ -50,6 +50,8 @@ export interface GoalToolsDeps {
 	replaceGoal: (config: GoalCreationConfig, ctx: ExtensionContext, startNow?: boolean) => void;
 	pendingAchievement: ReturnType<typeof createPendingAchievementSlot>;
 	auditor?: typeof runGoalCompletionAuditor;
+	/** Audit outcome text, handed to the goal state announcer. */
+	onAuditResult?: (phase: GoalAuditEventDetails["phase"], content: string) => void;
 }
 
 export function registerGoalTools(pi: ExtensionAPI, deps: GoalToolsDeps): void {
@@ -297,6 +299,7 @@ pi.registerTool(defineTool({
 					display: true,
 					details: { phase, goalId, auditor, viewOnly: true },
 				});
+				deps.onAuditResult?.(phase, content);
 			},
 		});
 		if (outcome.verdict === "rejected") {

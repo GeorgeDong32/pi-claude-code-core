@@ -27,6 +27,10 @@
   `step_complete` 保持 hidden。任何 goal 状态下声明集都相同(goal 工具瘦身 v2)。
   lifecycle 工具与纯 core 的 codemode 脚本由 `core-internal` 规则族放行,不等分类器;
   起草提示要求 `propose_goal_draft` 直接作为工具调用,不要包进 codemode。
+- **消息**:`pi-goal-event` custom 消息(`goal-record.ts#GoalEventDetails`,
+  details `{ kind, goalId, status, objective, timestamp }`,kind ∈ checkpoint /
+  drafting / active / paused / complete / aborted / resync / stale-旧);
+  `pi-goal-audit-event` 条目仍是只给 transcript 看的 `viewOnly`。
 - **Widget/status**:`goal` widget + `goal` status 槽(契约 P0-CT-07/08);
   总线 `goal` 通道(objective、status、sisyphus 标志、token/时间用量)。
 - **磁盘**:`<cwd>/.pi/goals/` —— 状态、台账、归档(布局冻结,P0-CT-09;
@@ -39,7 +43,7 @@
 |---|---|
 | `goal-lifecycle.ts` | pool/focus/drafting 状态所有者（P2-2 + 2026-10-09 封装收口，DEVIATIONS #120）：转移动词——`create`/`focus`/`unfocus`/`pause`/`pauseByAgent`/`resume`/`activate`/`setUserNote`/`complete`/`terminate(kind, by)`/`retireForReplacement`/`reconcileFromDisk`/`restore`，加路径动词 `applyUsage`（记账归入）/`recordAuditAttempt`/`applyTweak`（目标权威写）/`persistRecord`/`syncObjectiveFromDisk`/`refreshDisplayFromDisk`——各携完整副作用集经注入 ports（clock/continuation/entries/ledger/storage/UI）执行；drafting intents、每轮 flags 与 get_goal nudge 计数为模块私有，仅可经封闭事件入口 `handle(event)` 写入（turn-start/turn-stopped/tool-call/usage-accounted/draft-start·cancel·applied/nudge-reset/agent-settled/dispose）。旧静默原语（`adopt`/`replacePool`/`setFocusedSilently`/`removeFromPool`）与裸 `setGoal` 写口为模块内部；一切出境值（`focused()`/`pool`/`confirmationIntent`/`TransitionReport.record`）为防御性副本，一切入池记录（动词入参、storage port 返回值）入池即克隆——调用方与 port 均不再持有内部活引用。`TransitionReport` 是只读描述（含归档后终态记录）——不是待执行清单 |
 | `goal.ts` | 主装配:`goalExtension(pi, deps)` 工厂——lifecycle/UI/续跑循环构造、记账与落盘基线、15 个 `pi.on` handler、以及钉住顺序的注册序列(renderer → 命令 → 问卷工具 → goal 工具 → 工厂期 `setActiveTools`;顺序由 `tests/goal-registration-order.test.ts` 钉住)。纯助手、命令与工具注册分布在下方六个拆分模块(E13a,SPEC SR 2026-11-15)。回合内停止锁只由四个真停止工具的成功 execute 设置(`pause_goal` / `abort_goal` / `update_goal=complete` / `apply_goal_tweak`,D3=A,spec 2026-10-07 P0-2);其余工具调用一律进度中性——放行、不计进度、不锁回合(进度例外读取宿主真实的 `event.input` 字段)。用量记帐对全部四个 token 通道求和(`input`/`output`/`cacheRead`/`cacheWrite`——cache-inclusive,DEVIATIONS #69;提取逻辑在 `goal-turn-usage.ts`),并累计 provider 报告的美元费用(`usage.cost.total`);带执行用量的 `tool_result` 事件(subagent 运行、codemode 的 `models.classify`/`generateImages`)同样入帐——goal 台帐因此包含委派出去的模型开销,而不只 parent 主线程。**BH-R1(spec 2026-11-14-backtest-hardening)**:`agent_end` 续跑决策点检查本次 run 最后一条 assistant 消息的 `stopReason`——非 error 终止清零该 goal 的连续错误计数;连续两次 `stopReason:"error"` 终止则经 lifecycle pause 动词暂停 goal(`pauseReason` = `provider error: <errorMessage 前 120 字>`,建议动作为 `/goal resume`,并通知用户),不再无限续跑(回测:单会话 2,241 次错误 / 13 小时 / 1.11 亿 token)。aborted 分支保持原有用户暂停行为;显式 `/goal-resume` 重新从零计数。**BH-E1(同 spec)**:用量记账只写内存——usage 事件不追加 `pi-goal-state` 条目、不重写 md、不重扫磁盘;usage 只在三个时机落盘(每次 `agent_end`,且仅当内存 usage 与上次落盘快照不同;`session_shutdown`;任何真实状态转移——转移立即落盘并携带最新 usage)。落盘条目格式不动(P0-CT-08);两次落盘之间内存 usage 即活权威,所有磁盘重收养经 max-merge 保留它。回测:98.8% 的落盘条目仅 usage/updatedAt 不同;50 回合 run 从 50 条降到 1 条 |
-| `goal-entries.ts` | 冻结 entry 常量(`pi-goal-state/-focus/-event/-audit-event`,P0-CT-08)、`pi-goal-state` v3 payload 投影(`goalDetails`)与注入 goal id 解析(`extractGoalIdFromInjectedMessage`/`goalEventMessageId`——「这条注入消息属于哪个 goal」的唯一权威,Phase 5 C1)。纯模块 |
+| `goal-entries.ts` | 冻结 entry 常量(`pi-goal-state/-focus/-event/-audit-event`,P0-CT-08)、`pi-goal-state` v3 payload 投影(`goalDetails`)与注入 goal id 解析(`extractGoalIdFromInjectedMessage`——这条 checkpoint 消息属于哪个 goal)。纯模块 |
 | `goal-turn-usage.ts` | 消息分类 + 四通道 token/cost 提取(`assistantTurnTokens`/`assistantTurnCost`——cache-inclusive,DEVIATIONS #69;`toolExecutionUsage` 处理执行上报用量;`lastAssistantStopReason` 为 BH-R1 探针)。纯模块 |
 | `goal-summary.ts` | 用量摘要文本(`detailedSummary`)、可序列化 widget 投影(`widgetGoalProjection` + 导出 `WidgetGoalProjection`,DC4b)、缺失 criteria 提示(`missingCriteriaLines`,G3-C20)与第三次尝试阈值(G3-C21)。纯模块 |
 | `goal-settings.ts` | `/goal-settings` 对话框(auditor provider/model/thinking_level)——只读写 auditor 配置文件 |
@@ -62,8 +66,8 @@
 
 ## 不变量与坑
 
-- **「go」之后前缀稳定**:goal 激活期间每个 run 的 system prompt 都是 `基础 + goalPrompt(goal)`——goal 记录的纯函数;continuation 提示走消息层,绝不进 system prompt。由 `test/contracts/goal-prompt-stability.host.test.ts` 在真实 `AgentSession` 上钉住(`/goals` → Confirm → `go`):drafting run 与提案 run 共用一份 prompt;goal 激活后所有 run 的 prompt 相同,等于 drafting 期的 prompt 加上在 `## Rules` 之前插入一次的 goal 块(rules 在 goal 之后追加);drafting run 另带 modes 首 run 提醒块。所以一个会话里前缀只动两次:首个 run(modes)和激活时(goal 块)。改变 goal 记录的事(改目标、改状态、审计结论)会让前缀动一次,这是正当的;不要往 goal 块里加计数器、时间戳或 nudge。
-- **工具提示**:六个 lifecycle 工具是 codemode 暴露的,所以每段期待它们出现的提示都点名调用形式——goal 块、paused 提示、continuation 提示、drafting 提示里的 `GOAL_CODEMODE_ACTIONS_LINE`,以及 `get_goal` 的 guidelines 和按状态给出的 hint。
+- **全生命周期前缀稳定**:goal 模块只往 system prompt 写一段常量——`GOAL_MODE_SKELETON`,每个 run 都追加在 `## Rules` 之前的固定「Goal mode」小节——除此之外什么都不写:目标、状态、审计结论、计数器一律不进 system。所有 goal 状态以只追加的 `pi-goal-event` custom 消息(`display:false`)到达模型:`active`(Confirm/聚焦/恢复、会话启动或切换分支时有聚焦的活跃 goal;带目标、用户 note 与完成规则)、`paused`(pause_goal、/goal-pause、provider 连错自动暂停;带原因)、`complete`(审计通过;带审计摘要)、`aborted`、`resync`(压缩后第一轮;用 `deliverAs: "nextTurn"` 投递,run 中压缩也能赶上)以及 `checkpoint` 续跑提示。checkpoint 节奏:任一条 `active` 之后的第一条是完整的 `continuationPrompt`(审计清单),之后 `CHECKPOINTS_BETWEEN_FULL - 1` 条 sparse,再回到完整;审计驳回只附在恰好一条 checkpoint 上(重启后从 ledger 重新推导;若先暂停则由 paused 消息带上)。`context` handler 只过滤 `viewOnly` 的审计条目,绝不改写早先的 goal 消息(旧的 stale checkpoint 改写已删——过期的 checkpoint 只在 `before_agent_start` 被 abort)。由 `test/contracts/goal-prompt-stability.host.test.ts`(GOAL-STAB-01)在真实 `AgentSession` 上钉住:`/goals` → Confirm → checkpoint → `/goal-pause` → `/goal-resume` → `/goal-abort`,每个请求的 system prompt 去掉 modes 首 run 一次性提醒后字节相同,每个请求看到的事件序列都是下一个请求的前缀,声明集始终不变。因此一个会话里前缀只移动一次(modes 的一次性提醒,Lane 2 会去掉)。
+- **工具提示**:六个 lifecycle 工具是 codemode 暴露的,所以每段期待它们出现的文本都点名调用形式——骨架、`active` / `paused` 消息、checkpoint、drafting 提示里的 `GOAL_CODEMODE_ACTIONS_LINE`,以及 `get_goal` 的 guidelines 和按状态给出的 hint。
 - 子代理会话(`PI_SUBAGENT_CHILD`)不收养磁盘 goal、不武装续跑(goal-hijack 修复,GH-02/03)。
 - provider 错误不让 sisyphus 续跑空转(BH-R1):连续两次 `stopReason:"error"` 终止即经 lifecycle pause 动词暂停 goal,并提示用户检查 provider/额度后执行 `/goal resume`。
 - 完成度审计是权威的:只有其报告批准才归档完成;不得在 `update_goal` 上

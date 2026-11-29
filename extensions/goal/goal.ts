@@ -11,20 +11,31 @@ import { registerQuestionnaireTools } from "./goal-questionnaire.ts";
 import { CREATE_GOAL_TOOL_NAME, PROPOSE_DRAFT_TOOL_NAME, SISYPHUS_STEP_TOOL_NAME } from "./goal-tool-names.ts";
 import { asRecord, cloneGoal, goalFocusDetails, normalizeGoalRecord, normalizeGoalFocusEntry, nowIso, type AssistantMessageLike, type GoalFocusEntry, type GoalFocusReason, type GoalCreationConfig, type GoalEventDetails, type GoalRecord, type GoalUsage } from "./goal-record.ts";
 import { createGoalAccounting } from "./goal-accounting.ts";
-import { appendGoalEvent, latestAuditorResultForGoal, readGoalLedger } from "./goal-ledger.ts";
+import { appendGoalEvent, readGoalLedger } from "./goal-ledger.ts";
 import { buildCompactionSummary } from "./goal-compaction.ts";
 import { archiveGoalFile, mergeGoalPromptFromDisk, readActiveGoalPool, sanitizeGoalPaths, writeActiveGoalFile } from "./storage/goal-files.ts";
 import { openGoalsFromPool, otherOpenGoalCount } from "./goal-pool.ts";
-import { auditorRejectionBlock, continuationPrompt, goalPrompt, staleContinuationPrompt, unfocusedOpenGoalsPrompt, untrustedObjectiveBlock, pausedGoalPrompt } from "./prompts/goal-prompts.ts";
+import {
+	auditorRejectionBlock,
+	CHECKPOINTS_BETWEEN_FULL,
+	continuationPrompt,
+	goalAbortedMessage,
+	goalCompleteMessage,
+	GOAL_MODE_SKELETON,
+	goalPrompt,
+	pausedGoalPrompt,
+	sparseContinuationPrompt,
+	untrustedObjectiveBlock,
+} from "./prompts/goal-prompts.ts";
 import { buildGoalRunningNotification } from "./widgets/goal-notifications.ts";
 import { createGoalUi } from "./ui.ts";
 
 import { shouldArmPostCompactReminder, shouldInjectPostCompactReminder } from "./goal-policy.ts";
 import { createContinuationLoop } from "./goal-continuation.ts";
-import { createGoalLifecycle } from "./goal-lifecycle.ts";
+import { createGoalLifecycle, type GoalLifecycle, type TransitionReport } from "./goal-lifecycle.ts";
 import { createPendingAchievementSlot } from "./goal-audit-flow.ts";
 import type { runGoalCompletionAuditor } from "./goal-auditor.ts";
-import { FOCUS_ENTRY, GOAL_AUDIT_ENTRY, GOAL_EVENT_ENTRY, STATE_ENTRY, extractGoalIdFromInjectedMessage, goalDetails, goalEventMessageId } from "./goal-entries.ts";
+import { FOCUS_ENTRY, GOAL_AUDIT_ENTRY, GOAL_EVENT_ENTRY, STATE_ENTRY, extractGoalIdFromInjectedMessage, goalDetails } from "./goal-entries.ts";
 import { assistantTurnCost, assistantTurnTokens, hasAbortedAssistantMessage, isAbortedAssistantMessage, isToolUseAssistantMessage, lastAssistantStopReason, toolExecutionUsage } from "./goal-turn-usage.ts";
 import { widgetGoalProjection } from "./goal-summary.ts";
 import { createGoalCommands } from "./goal-commands.ts";
@@ -39,8 +50,54 @@ const PROVIDER_ERROR_PAUSE_ACTION = "Check the model provider or quota (rate lim
 
 let unregisterGoalSeam: (() => void) | undefined;
 
+/** Goal state reaches the model as append-only `pi-goal-event` messages,
+ * never through the system prompt: every lifecycle transition that changes
+ * what the model should do is announced here right after it happens. */
+function announceGoalTransitions(
+	base: GoalLifecycle,
+	announce: (kind: "active" | "paused" | "complete" | "aborted", goal: GoalRecord | null, goalId: string, extra: { reason?: string; ctx?: ExtensionContext }) => void,
+): GoalLifecycle {
+	const ctxOf = (args: unknown[]): ExtensionContext | undefined =>
+		args.find((arg) => arg && typeof arg === "object" && typeof (arg as { cwd?: unknown }).cwd === "string") as ExtensionContext | undefined;
+	const wrap = (verb: "create" | "focus" | "unfocus" | "pause" | "pauseByAgent" | "resume" | "activate" | "complete" | "terminate" | "retireForReplacement") => {
+		return (...args: unknown[]) => {
+			const report = (base[verb] as (...a: unknown[]) => TransitionReport)(...args);
+			switch (report.kind) {
+				case "create":
+				case "activate":
+				case "resume":
+				case "setGoal":
+				case "focus": {
+					const focused = base.focused();
+					if (focused?.status === "active") announce("active", focused, focused.id, { ctx: ctxOf(args) });
+					break;
+				}
+				case "pause": {
+					const focused = base.focused();
+					if (focused?.status === "paused") announce("paused", focused, focused.id, {});
+					break;
+				}
+				case "complete":
+					announce("complete", report.record ?? null, report.record?.id ?? report.previousGoalId ?? "", {});
+					break;
+				case "terminate":
+					announce("aborted", report.record ?? null, report.record?.id ?? report.previousGoalId ?? "", { reason: report.reason });
+					break;
+				default:
+					break;
+			}
+			return report;
+		};
+	};
+	const wrapped = Object.create(base) as GoalLifecycle;
+	for (const verb of ["create", "focus", "unfocus", "pause", "pauseByAgent", "resume", "activate", "complete", "terminate", "retireForReplacement"] as const) {
+		Object.defineProperty(wrapped, verb, { value: wrap(verb), enumerable: false });
+	}
+	return wrapped;
+}
+
 export default function goalExtension(pi: ExtensionAPI, deps: { now?: () => number; auditor?: typeof runGoalCompletionAuditor } = {}): void {
-	const lifecycle = createGoalLifecycle({
+	const lifecycle = announceGoalTransitions(createGoalLifecycle({
 		haltContinuation: () => clearContinuationState(),
 		pauseClock: () => clearActiveAccounting(),
 		forgetCarry: (goalId: string) => clock.forget(goalId),
@@ -58,6 +115,25 @@ export default function goalExtension(pi: ExtensionAPI, deps: { now?: () => numb
 			notePersistedUsage(goal);
 		},
 		beginClock: () => beginAccounting(),
+	}), (kind, goal, goalId, extra) => {
+		const reason = extra?.reason;
+		if (kind === "active") {
+			if (!goal) return;
+			if (extra?.ctx) seedRejectionFromLedger(extra.ctx, goal);
+			checkpointCount.set(goal.id, 0);
+			sendGoalEvent("active", goalPrompt(goal), goal);
+		} else if (kind === "paused") {
+			if (!goal) return;
+			const rejection = pendingRejection;
+			pendingRejection = null;
+			const extra = rejection === null ? "" : `\n\n${auditorRejectionBlock(rejection, goal.id)}`;
+			sendGoalEvent("paused", pausedGoalPrompt(goal, pauseExtrasFor(goal), extra), goal);
+		} else if (kind === "complete") {
+			sendGoalEvent("complete", goalCompleteMessage(goal as GoalRecord, lastAuditSummary), goal);
+		} else {
+			if (!goal && !goalId) return;
+			sendGoalEvent("aborted", goalAbortedMessage(goalId, reason), goal);
+		}
 	});
 
 	const pendingAchievement = createPendingAchievementSlot();
@@ -82,6 +158,70 @@ export default function goalExtension(pi: ExtensionAPI, deps: { now?: () => numb
 	let runningGoalId: string | null = null;
 
 	let postCompactReminderPending = false;
+	const checkpointCount = new Map<string, number>();
+	let pendingRejection: string | null = null;
+	let lastAuditSummary: string | undefined;
+
+	/** State messages only append and never start or steer a run: idle, they land
+	 * at once; mid-run, the host holds them until the turn ends. The resync is the
+	 * one exception — it must reach the request that follows a mid-run
+	 * compaction, so it goes to the live run's next request. */
+	function sendGoalEvent(
+		kind: GoalEventDetails["kind"],
+		content: string,
+		goal: GoalRecord | null,
+		options: { deliverAs?: "nextTurn" } = {},
+	): void {
+		pi.sendMessage<GoalEventDetails>({
+			customType: GOAL_EVENT_ENTRY,
+			content,
+			display: false,
+			details: { kind, goalId: goal?.id ?? "", status: goal?.status, objective: goal?.objective, timestamp: Date.now() },
+		}, options.deliverAs ? { deliverAs: options.deliverAs, triggerTurn: false } : { triggerTurn: false });
+	}
+
+	function withGoalSkeleton(prompt: string): string {
+		return `${prompt}\n\n${GOAL_MODE_SKELETON}`;
+	}
+
+	/** After a restart the in-memory rejection slot is empty; the ledger's last
+	 * event for the goal being a disapproved audit means the model has not yet
+	 * been told in a message — deliver it once more. */
+	function seedRejectionFromLedger(ctx: ExtensionContext, goal: GoalRecord): void {
+		if (pendingRejection !== null) return;
+		try {
+			const events = readGoalLedger(ctx).events.filter((event) => "goalId" in event && event.goalId === goal.id);
+			const last = events.at(-1);
+			if (last?.type === "audit_result" && last.verdict === "disapproved") pendingRejection = last.report;
+		} catch {
+		}
+	}
+
+	function announceResumedGoal(ctx: ExtensionContext): void {
+		const resumedGoal = lifecycle.focused();
+		if (resumedGoal?.status !== "active") return;
+		checkpointCount.set(resumedGoal.id, 0);
+		seedRejectionFromLedger(ctx, resumedGoal);
+		sendGoalEvent("active", goalPrompt(resumedGoal), resumedGoal);
+	}
+
+	function pauseExtrasFor(current: GoalRecord): string[] {
+		const pauseExtras: string[] = [];
+		if (current.stopReason === "agent") {
+			pauseExtras.push("");
+			pauseExtras.push(`Pause reason (you set this in a prior turn via pause_goal): ${current.pauseReason ?? "(unknown)"}`);
+			if (current.pauseSuggestedAction) pauseExtras.push(`You suggested: ${current.pauseSuggestedAction}`);
+		} else if (current.pauseReason?.startsWith(PROVIDER_ERROR_PAUSE_PREFIX)) {
+			pauseExtras.push("");
+			pauseExtras.push(`Pause reason (automatic): the goal was paused after consecutive provider errors: ${current.pauseReason.slice(PROVIDER_ERROR_PAUSE_PREFIX.length)}`);
+			if (current.pauseSuggestedAction) pauseExtras.push(`Suggested: ${current.pauseSuggestedAction}`);
+		} else if (current.pauseReason) {
+			const { label, text } = pauseReasonLabel(current.pauseReason);
+			pauseExtras.push("");
+			pauseExtras.push(`${label} (the user set this via /goal-pause; honor it when work resumes): ${text}`);
+		}
+		return pauseExtras;
+	}
 
 	let seamCtx: ExtensionContext | undefined;
 
@@ -107,7 +247,18 @@ export default function goalExtension(pi: ExtensionAPI, deps: { now?: () => numb
 		getGoal: () => lifecycle.focused(),
 		isDrafting: () => lifecycle.isDrafting,
 		isSubagentChild: isSubagentChildProcess,
-		promptFor: (goal) => continuationPrompt(goal, pendingResumeNote ?? undefined),
+		promptFor: (goal) => {
+			const n = (checkpointCount.get(goal.id) ?? 0) + 1;
+			checkpointCount.set(goal.id, n);
+			const resumeNote = pendingResumeNote ?? undefined;
+			const rejection = pendingRejection;
+			pendingRejection = null;
+			if (rejection === null && resumeNote === undefined && n % CHECKPOINTS_BETWEEN_FULL !== 1) {
+				return sparseContinuationPrompt(goal);
+			}
+			const full = continuationPrompt(goal, resumeNote);
+			return rejection === null ? full : `${full}\n\n${auditorRejectionBlock(rejection, goal.id)}`;
+		},
 		sendFollowUp: (prompt, goal) => {
 			pi.sendMessage<GoalEventDetails>(
 				{
@@ -413,53 +564,22 @@ export default function goalExtension(pi: ExtensionAPI, deps: { now?: () => numb
 		replaceGoal: (config, ctx, startNow) => replaceGoal(config, ctx, startNow),
 		pendingAchievement,
 		auditor: deps.auditor,
+		onAuditResult: (phase, content) => {
+			if (phase === "rejected") pendingRejection = content;
+			if (phase === "passed") lastAuditSummary = content;
+		},
 	});
 
 
 	syncGoalTools();
 
-	pi.on("context", async (event): Promise<{ messages: typeof event.messages } | undefined> => {
-		let changed = false;
-		const auditVisible = event.messages.filter((message) => {
+	pi.on("context", async (event) => {
+		const visible = event.messages.filter((message) => {
 			const candidate = message as { customType?: string; details?: unknown };
 			if (candidate.customType !== GOAL_AUDIT_ENTRY) return true;
-			if ((asRecord(candidate.details) as { viewOnly?: boolean } | null)?.viewOnly !== true) return true;
-			changed = true;
-			return false;
+			return (asRecord(candidate.details) as { viewOnly?: boolean } | null)?.viewOnly !== true;
 		});
-		const latestGoalEventIndex = new Map<string, number>();
-		auditVisible.forEach((message, index) => {
-			const queuedGoalId = goalEventMessageId(message as { customType?: string; details?: unknown; content?: unknown });
-			if (queuedGoalId) latestGoalEventIndex.set(queuedGoalId, index);
-		});
-
-		const messages = auditVisible.map((message, index) => {
-			const candidate = message as { customType?: string; details?: unknown; content?: unknown };
-			const queuedGoalId = goalEventMessageId(candidate);
-			if (!queuedGoalId) return message;
-			const ctxGoal = lifecycle.focused();
-			if (
-				ctxGoal?.id === queuedGoalId
-				&& ctxGoal.status === "active"
-				&& ctxGoal.autoContinue
-				&& latestGoalEventIndex.get(queuedGoalId) === index
-			) return message;
-			changed = true;
-			const details = asRecord(candidate.details) ?? {};
-			return {
-				...message,
-				content: staleContinuationPrompt(queuedGoalId, lifecycle.focused()),
-				display: false,
-				details: {
-					...details,
-					kind: "stale",
-					goalId: queuedGoalId,
-					currentGoalId: lifecycle.focused()?.id ?? null,
-					currentStatus: lifecycle.focused()?.status ?? null,
-				},
-			} as typeof message;
-		});
-		return changed ? { messages } : undefined;
+		return visible.length === event.messages.length ? undefined : { messages: visible };
 	});
 
 	pi.on("turn_start", async (_event, ctx) => {
@@ -524,17 +644,13 @@ export default function goalExtension(pi: ExtensionAPI, deps: { now?: () => numb
 
 	pi.on("message_end", async (event, ctx) => {
 		if (isAbortedAssistantMessage(event.message)) pauseActiveGoal(ctx);
-		const raw = asRecord(event.message);
-		const kind = asRecord(raw?.details)?.kind;
-		if (raw?.role === "custom" && raw.customType === GOAL_EVENT_ENTRY && raw.display !== false && kind !== "drafting") {
-			return { message: { ...event.message, display: false } as typeof event.message };
-		}
 	});
 
 	pi.on("session_start", async (event, ctx) => {
 		seamCtx = ctx;
 		loadState(ctx);
 		if (ctx.hasUI) goalUi.remountWidget(ctx);
+		announceResumedGoal(ctx);
 		goalUi.syncTerminalInputPause(ctx);
 		if (event.reason === "resume" && !lifecycle.focused() && openGoals().length > 1 && ctx.hasUI) {
 			await focusGoalCommand(ctx);
@@ -585,6 +701,7 @@ export default function goalExtension(pi: ExtensionAPI, deps: { now?: () => numb
 		loadState(ctx);
 		goalUi.syncTerminalInputPause(ctx);
 		beginAccounting();
+		announceResumedGoal(ctx);
 		queueContinuation(ctx, true);
 	});
 
@@ -593,108 +710,42 @@ export default function goalExtension(pi: ExtensionAPI, deps: { now?: () => numb
 		const currentSystemPrompt = () => ctx.getSystemPrompt?.() || event.systemPrompt;
 		const incomingGoalId = extractGoalIdFromInjectedMessage(event.messageType === "user" ? event.prompt : "");
 
-		if (lifecycle.confirmationIntent !== null) {
+		if (lifecycle.confirmationIntent !== null || lifecycle.tweakDraftingFor !== null) {
 			clearContinuationState();
 			clearActiveAccounting();
 			runningGoalId = null;
-			return { systemPrompt: currentSystemPrompt() };
+			return { systemPrompt: withGoalSkeleton(currentSystemPrompt()) };
 		}
-
-		if (lifecycle.tweakDraftingFor !== null) {
-			clearContinuationState();
-			clearActiveAccounting();
-			runningGoalId = null;
-			return { systemPrompt: currentSystemPrompt() };
-		}
-
 		if (incomingGoalId !== null) {
 			clearContinuationState();
 			const checkpointGoal = lifecycle.focused();
 			if (!checkpointGoal || checkpointGoal.id !== incomingGoalId || checkpointGoal.status !== "active" || !checkpointGoal.autoContinue) {
 				try {
 					ctx.abort?.();
-				} catch {}
+				} catch {
+				}
 				updateUI(ctx);
-				return {
-					systemPrompt: `${currentSystemPrompt()}\n\n${staleContinuationPrompt(incomingGoalId, lifecycle.focused())}`,
-				};
+				runningGoalId = null;
+				return { systemPrompt: withGoalSkeleton(currentSystemPrompt()) };
 			}
 		} else {
 			clearContinuationState();
 			lifecycle.handle({ tag: "nudge-reset", goalId: lifecycle.focused()?.id });
 		}
-
-		if (!lifecycle.focused()) {
-			runningGoalId = null;
-			const openCount = openGoals().length;
-			if (openCount > 0) {
-				return { systemPrompt: `${currentSystemPrompt()}\n\n${unfocusedOpenGoalsPrompt(openCount)}` };
-			}
-			return;
-		}
 		reconcileFocusedGoalFromDisk(ctx);
-		if (!lifecycle.focused()) {
-			runningGoalId = null;
-			const openCount = openGoals().length;
-			if (openCount > 0) return { systemPrompt: `${currentSystemPrompt()}\n\n${unfocusedOpenGoalsPrompt(openCount)}` };
-			return;
-		}
-		const promptGoal = lifecycle.focused()!;
-		runningGoalId = promptGoal.status === "active" ? promptGoal.id : null;
-		if (promptGoal.status === "complete") return;
-		const pausedGoalNarrowed = promptGoal;
-		if (pausedGoalNarrowed?.status === "paused") {
-			const current = pausedGoalNarrowed;
-			const pauseExtras: string[] = [];
-			if (current.stopReason === "agent") {
-				pauseExtras.push("");
-				pauseExtras.push(`Pause reason (you set this in a prior turn via pause_goal): ${current.pauseReason ?? "(unknown)"}`);
-				if (current.pauseSuggestedAction) pauseExtras.push(`You suggested: ${current.pauseSuggestedAction}`);
-			} else if (current.pauseReason?.startsWith(PROVIDER_ERROR_PAUSE_PREFIX)) {
-				pauseExtras.push("");
-				pauseExtras.push(`Pause reason (automatic): the goal was paused after consecutive provider errors: ${current.pauseReason.slice(PROVIDER_ERROR_PAUSE_PREFIX.length)}`);
-				if (current.pauseSuggestedAction) pauseExtras.push(`Suggested: ${current.pauseSuggestedAction}`);
-			} else if (current.pauseReason) {
-				const { label, text } = pauseReasonLabel(current.pauseReason);
-				pauseExtras.push("");
-				pauseExtras.push(`${label} (the user set this via /goal-pause; honor it when work resumes): ${text}`);
-			}
-			let auditorExtra = "";
-			try {
-				const ledger = readGoalLedger(ctx);
-				const auditorResult = latestAuditorResultForGoal(ledger.events, current.id);
-				if (auditorResult && auditorResult.verdict === "disapproved") {
-					auditorExtra = `\n\n${auditorRejectionBlock(auditorResult.report, current.id)}`;
-				}
-			} catch {
-			}
-			return {
-				systemPrompt: `${currentSystemPrompt()}\n\n${pausedGoalPrompt(current, pauseExtras, auditorExtra)}`,
-			};
-		}
-		const activeGoalNarrowed = lifecycle.focused();
-		if (!activeGoalNarrowed || activeGoalNarrowed.status === "complete") return;
-		const activeGoal = activeGoalNarrowed;
-		let prompt = goalPrompt(activeGoal);
-		try {
-			const ledger = readGoalLedger(ctx);
-			const auditorResult = latestAuditorResultForGoal(ledger.events, activeGoal.id);
-			if (auditorResult && auditorResult.verdict === "disapproved") {
-				prompt = `${prompt}\n\n${auditorRejectionBlock(auditorResult.report, activeGoal.id)}`;
-			}
-		} catch {
-		}
-		if (shouldInjectPostCompactReminder({ pending: postCompactReminderPending, goal: activeGoal })) {
+		const focused = lifecycle.focused();
+		runningGoalId = focused?.status === "active" ? focused.id : null;
+		if (focused?.status === "active" && postCompactReminderPending && shouldInjectPostCompactReminder({ pending: postCompactReminderPending, goal: focused })) {
 			postCompactReminderPending = false;
+			let summary = "The conversation was just compacted. Re-read the objective and continue from the actual artifacts and state; do not rely on memory of the earlier chat.";
 			try {
-				const ledger = readGoalLedger(ctx);
-				const compaction = buildCompactionSummary({ goalsById: lifecycle.pool, focusedGoalId: lifecycle.focusedId, ledgerEvents: ledger.events });
-				prompt = `${prompt}\n\n[POST-COMPACTION RESYNC goalId=${activeGoal.id}]\n${compaction}`;
+				const built = buildCompactionSummary({ goalsById: lifecycle.pool, focusedGoalId: lifecycle.focusedId, ledgerEvents: readGoalLedger(ctx).events });
+				if (built.trim()) summary = built;
 			} catch {
-				prompt = `${prompt}\n\n[POST-COMPACTION RESYNC goalId=${activeGoal.id}]\nThe conversation was just compacted. Re-read the objective and continue from the actual artifacts/state; do not rely on memory of the prior chat.`;
 			}
+			sendGoalEvent("resync", `[POST-COMPACTION RESYNC goalId=${focused.id}]\n${summary}`, focused, { deliverAs: "nextTurn" });
 		}
-		return { systemPrompt: `${currentSystemPrompt()}\n\n${prompt}` };
+		return { systemPrompt: withGoalSkeleton(currentSystemPrompt()) };
 	});
 
 	pi.on("agent_end", async (event, ctx) => {

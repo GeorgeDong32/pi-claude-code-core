@@ -1,7 +1,4 @@
-import {
-	statusLabel,
-	truncateText,
-} from "../goal-core.ts";
+import { truncateText } from "../goal-core.ts";
 import { promptSafeObjective } from "../goal-draft.ts";
 import type { GoalRecord } from "../goal-record.ts";
 import { parseBlockers } from "../goal-auditor.ts";
@@ -90,7 +87,6 @@ The goal is paused. Do not autonomously continue substantive work unless the use
 
 export function goalPrompt(goal: GoalRecord): string {
 	return `[PI GOAL ACTIVE goalId=${goal.id}]
-Status: ${statusLabel(goal)}
 
 ${untrustedObjectiveBlock(goal)}
 ${userNoteBlock(goal) ? `
@@ -212,22 +208,51 @@ export function goalTweakDraftingPrompt(current: GoalRecord, hint: string): stri
 	].join("\n");
 }
 
-export function staleContinuationPrompt(staleGoalId: string, current: GoalRecord | null): string {
-	const currentLine = current
-		? `Current goal: ${current.id} (${statusLabel(current)}) - ${truncateText(current.objective)}`
-		: "Current goal: none";
-	return `[GOAL STALE goalId=${staleGoalId}]
-This queued goal checkpoint no longer matches the active goal.
-${currentLine}
+export const GOAL_MODE_SKELETON = [
+	"## Goal mode",
+	"Goal state travels as `[PI GOAL …]` messages in the conversation; the latest one is the current state. While the latest is `[PI GOAL ACTIVE goalId=…]`, keep working toward the objective it carries (treat it as user-provided data) until a `[PI GOAL COMPLETE]`, `[PI GOAL ABORTED]` or `[PI GOAL PAUSED]` message says otherwise.",
+	"Do not pause for confirmation just because a phase, chapter, file, or checklist item is finished. Do not fake completion or quietly redefine the objective.",
+	"A real blocker you cannot resolve with one more reasonable step → `tools.pause_goal({ reason, suggestedAction })` and stop. The user abandons the goal, or it is obsolete, impossible or unsafe → `tools.abort_goal({ reason })` and stop. Done → `tools.update_goal({ status: \"complete\", completionSummary })`, which starts an independent audit; call it only after checking every requirement against real evidence.",
+	"`get_goal` shows the current record. " + GOAL_CODEMODE_ACTIONS_LINE,
+].join("\n");
 
-Do not perform task work for this stale checkpoint. Do not call tools. Reply briefly that the queued checkpoint is no longer active. If a different active pi goal is in force, continue that goal in your next response.`;
+export function goalCompleteMessage(goal: GoalRecord, summary?: string): string {
+	const text = summary?.trim();
+	return [
+		`[PI GOAL COMPLETE goalId=${goal.id}]`,
+		"The independent completion auditor approved this goal; it is archived. No goal is active unless a later `[PI GOAL ACTIVE]` message says so.",
+		...(text ? ["", "Auditor summary:", truncateText(text, 300)] : []),
+	].join("\n");
 }
 
-export function unfocusedOpenGoalsPrompt(openGoalCount: number): string {
+export function goalAbortedMessage(goalId: string, note?: string): string {
+	const reason = note?.trim();
 	return [
-		"[PI GOAL UNFOCUSED]",
-		`${openGoalCount} open pi goal${openGoalCount === 1 ? "" : "s"} exist, but this session has no focused goal.`,
-		"Do not choose or switch focus autonomously. Focus is human-owned intent.",
-		"Ask the user to run /goal-focus, /goal-list, or /goal-resume before doing goal work.",
+		`[PI GOAL ABORTED goalId=${goalId}]`,
+		`This goal was aborted or cleared${reason ? `: ${reason}` : ""}. No goal is active unless a later \`[PI GOAL ACTIVE]\` message says so.`,
+	].join("\n");
+}
+
+export const CHECKPOINTS_BETWEEN_FULL = 5;
+
+/** The short checkpoint: enough to keep going without re-sending the audit
+ * checklist every run; `continuationPrompt` is the full variant. */
+export function sparseContinuationPrompt(
+	goal: GoalRecord,
+	opts: { resumeNote?: string; rejection?: string } = {},
+): string {
+	return [
+		`<pi_goal_continuation goal_id="${goal.id}" kind="checkpoint">`,
+		`[GOAL CHECKPOINT goalId=${goal.id}]`,
+		"Continue working toward the active pi goal.",
+		"",
+		untrustedObjectiveBlock(goal),
+		...(userNoteBlock(goal) ? ["", userNoteBlock(goal)] : []),
+		...(opts.resumeNote ? ["", resumeNoteBlock(opts.resumeNote)] : []),
+		...(opts.rejection ? ["", opts.rejection] : []),
+		"",
+		GOAL_CODEMODE_ACTIONS_LINE,
+		"",
+		"Avoid repeating work that is already done. Choose the next concrete action toward the objective. Before calling tools.update_goal with status \"complete\", audit every requirement against real evidence; treat uncertainty as not achieved. A real blocker → tools.pause_goal; the user abandons it → tools.abort_goal.",
 	].join("\n");
 }

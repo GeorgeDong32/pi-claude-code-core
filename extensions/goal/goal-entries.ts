@@ -17,12 +17,3 @@ export function extractGoalIdFromInjectedMessage(text: string): string | null {
 	const match = text.match(/^\[(?:GOAL CHECKPOINT|GOAL CONTINUATION|GOAL STALE) goalId=([^\]\s]+)\]/);
 	return match?.[1] ?? null;
 }
-
-export function goalEventMessageId(message: { customType?: string; details?: unknown; content?: unknown }): string | null {
-	if (message.customType !== GOAL_EVENT_ENTRY) return null;
-	const details = asRecord(message.details);
-	if (details?.kind === "drafting") return null;
-	const goalId = details && typeof details.goalId === "string" ? details.goalId : null;
-	if (goalId) return goalId;
-	return typeof message.content === "string" ? extractGoalIdFromInjectedMessage(message.content) : null;
-}

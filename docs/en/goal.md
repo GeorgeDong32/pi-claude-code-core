@@ -32,6 +32,10 @@ is audited complete.
   scripts are allowed by the `core-internal` rule family, so they never wait for
   the classifier; the drafting prompt asks for `propose_goal_draft` as a direct
   tool call, not inside codemode.
+- **Messages**: `pi-goal-event` custom messages (`goal-record.ts#GoalEventDetails`,
+  details `{ kind, goalId, status, objective, timestamp }`, kind ∈ checkpoint /
+  drafting / active / paused / complete / aborted / resync / stale-legacy);
+  `pi-goal-audit-event` entries stay `viewOnly` for the transcript only.
 - **Widget/status**: `goal` widget + `goal` status slot (contract P0-CT-07/08);
   `goal` channel on the bus (objective, status, sisyphus flag, token/time
   usage).
@@ -45,7 +49,7 @@ is audited complete.
 |---|---|
 | `goal-lifecycle.ts` | The pool/focus/drafting state owner (P2-2 + the 2026-10-09 encapsulation pass, DEVIATIONS #120): transition verbs — `create` / `focus` / `unfocus` / `pause` / `pauseByAgent` / `resume` / `activate` / `setUserNote` / `complete` / `terminate(kind, by)` / `retireForReplacement` / `reconcileFromDisk` / `restore`, plus the path verbs `applyUsage` (accounting adoption) / `recordAuditAttempt` / `applyTweak` (the authoritative objective write) / `persistRecord` / `syncObjectiveFromDisk` / `refreshDisplayFromDisk` — each carrying its full effect set through injected ports (clock/continuation/entries/ledger/storage/UI); the drafting intents, per-turn flags, and get_goal nudge counters are module-private and writable ONLY through the closed event entry `handle(event)` (turn-start / turn-stopped / tool-call / usage-accounted / draft-start·cancel·applied / nudge-reset / agent-settled / dispose). The old silent primitives (`adopt`/`replacePool`/`setFocusedSilently`/`removeFromPool`) and the raw `setGoal` writer are module-internal; every value that escapes (`focused()` / `pool` / `confirmationIntent` / `TransitionReport.record`) is a defensive copy and every record entering the pool (verb inputs, storage port results) is cloned at intake, so no caller or port keeps a live alias into owned state. `TransitionReport` is a read-only description (incl. the post-archive terminal record) — never a to-do list |
 | `goal.ts` | Main assembly: the `goalExtension(pi, deps)` factory — lifecycle/UI/continuation-loop construction, accounting + persist baseline, the fifteen `pi.on` handlers, and the pinned registration sequence (renderers → commands → questionnaire tools → goal tools → the factory-time `setActiveTools`; order pinned by `tests/goal-registration-order.test.ts`). Pure helpers, commands, and tool registrations live in the six split modules below (E13a, SPEC SR 2026-11-15). The in-turn stop lock is set ONLY by the four real stop tools' successful execute (`pause_goal` / `abort_goal` / `update_goal=complete` / `apply_goal_tweak`, D3=A spec 2026-10-07 P0-2); every other tool call is progress-neutral — allowed, no progress credit, no lock (progress exceptions read the host's real `event.input` field). Usage accounting sums ALL FOUR token channels (`input`/`output`/`cacheRead`/`cacheWrite` — cache-inclusive, DEVIATIONS #69; extraction in `goal-turn-usage.ts`) plus the provider-reported USD cost (`usage.cost.total`). `tool_result` events carrying execution usage (subagent runs, codemode `models.classify`/`generateImages`) are accounted too — a goal's ledger therefore includes delegated model spend, not just the parent thread. **BH-R1 (spec 2026-11-14-backtest-hardening)**: at the `agent_end` continuation decision point the run's last assistant `stopReason` is inspected — a non-error termination resets the per-goal consecutive-error counter, and two consecutive `stopReason:"error"` terminations pause the goal THROUGH the lifecycle pause verb (`pauseReason` = `provider error: <first 120 chars of errorMessage>`, suggested action → `/goal resume`, user notified) instead of re-queueing forever (backtest: 2,241 errors / 13h / 111M tokens on one session). The aborted branch keeps its user-pause behavior; a deliberate `/goal-resume` starts a fresh counter. **BH-E1 (same spec)**: usage accounting is IN-MEMORY per event — no `pi-goal-state` entry, no md rewrite, no disk rescan on usage events; usage reaches disk at exactly three points (each `agent_end`, only when the in-memory usage differs from the last persisted snapshot; `session_shutdown`; any real state transition, which persists immediately carrying the latest usage). The persisted entry format is untouched (P0-CT-08); between persists the in-memory usage is the live authority and every disk re-adoption preserves it via the max-merge. Backtest: 98.8% of persisted entries differed only in usage/updatedAt; a 50-turn run went from 50 entries to 1 |
-| `goal-entries.ts` | Frozen session-entry constants (`pi-goal-state/-focus/-event/-audit-event`, P0-CT-08), the `pi-goal-state` v3 payload projection (`goalDetails`), and injected-goal-id parsing (`extractGoalIdFromInjectedMessage` / `goalEventMessageId` — the single authority on "which goal does this injected message belong to", Phase 5 C1). Pure module |
+| `goal-entries.ts` | Frozen session-entry constants (`pi-goal-state/-focus/-event/-audit-event`, P0-CT-08), the `pi-goal-state` v3 payload projection (`goalDetails`), and injected-goal-id parsing (`extractGoalIdFromInjectedMessage` — which goal a checkpoint message belongs to). Pure module |
 | `goal-turn-usage.ts` | Message classification + four-channel token/cost extraction (`assistantTurnTokens`/`assistantTurnCost` — cache-inclusive, DEVIATIONS #69; `toolExecutionUsage` for execution-reported usage; `lastAssistantStopReason`, the BH-R1 probe). Pure module |
 | `goal-summary.ts` | Usage summary text (`detailedSummary`), the serializable widget projection (`widgetGoalProjection` + exported `WidgetGoalProjection`, DC4b), and the missing-criteria notice (`missingCriteriaLines`, G3-C20) with the third-attempt threshold (G3-C21). Pure module |
 | `goal-settings.ts` | The `/goal-settings` dialog (auditor provider/model/thinking_level) — reads/writes only the auditor config file |
@@ -68,22 +72,35 @@ is audited complete.
 
 ## Invariants & gotchas
 
-- **Prefix stability after "go"**: while a goal is active, every run's system
-  prompt is `base + goalPrompt(goal)` — a pure function of the goal record —
-  and the continuation prompt travels as a message, never in the system
-  prompt. Pinned by `test/contracts/goal-prompt-stability.host.test.ts` on a
-  real `AgentSession` (`/goals` → Confirm → `go`): the drafting run and the
-  proposal run share one prompt; from the moment the goal is active every run
-  has the same prompt, which is the drafting prompt plus the goal block
-  inserted once before the `## Rules` section (rules append after goal). The
-  drafting run also carries the modes first-run reminder block. The prefix
-  therefore moves exactly twice in a session: at the first run (modes) and
-  at activation (goal block). Anything that changes the goal
-  record (objective edit, status, auditor verdict) legitimately moves the
-  prefix once; do not add counters, timestamps or nudges to the goal block.
+- **Prefix stability for the whole lifecycle**: the goal module writes exactly
+  one constant into the system prompt — `GOAL_MODE_SKELETON`, a fixed "Goal
+  mode" section appended before `## Rules` on every run — and nothing else:
+  no objective, status, verdict or counter ever enters it. All goal state
+  reaches the model as append-only `pi-goal-event` custom messages
+  (`display:false`): `active` (Confirm/focus/resume, session start or tree
+  switch with a focused active goal; carries the objective, the user note and
+  the completion rules), `paused` (pause_goal, /goal-pause, provider-error
+  pause; carries the reason), `complete` (audit approved; auditor summary),
+  `aborted`, `resync` (the first run after a compaction; delivered with
+  `deliverAs: "nextTurn"` so a mid-run compaction still sees it) and the
+  `checkpoint` continuations. Checkpoints alternate: the first after any
+  `active` message is the full `continuationPrompt` (audit checklist), then
+  `CHECKPOINTS_BETWEEN_FULL - 1` sparse ones, then full again; a rejected audit is
+  attached to exactly one checkpoint (re-derived from the ledger after a
+  restart, or carried by the pause message if the goal is paused first). The
+  `context` handler only filters `viewOnly` audit entries; it never rewrites
+  earlier goal messages (the old stale-checkpoint rewrite is gone — a stale
+  checkpoint is simply aborted at `before_agent_start`). Pinned by
+  `test/contracts/goal-prompt-stability.host.test.ts` (GOAL-STAB-01) on a real
+  `AgentSession` through `/goals` → Confirm → checkpoints → `/goal-pause` →
+  `/goal-resume` → `/goal-abort`: every request's system prompt is the same
+  bytes once the modes first-run one-shot is removed, each request's event
+  sequence is a prefix of the next one's, and the declared tool set never
+  changes. The prefix therefore moves exactly once in a session (the modes
+  one-shot, until Lane 2 removes it).
 - **Tool prompting**: the six lifecycle tools are codemode-exposed, so every
-  prompt that expects them names the call form — `GOAL_CODEMODE_ACTIONS_LINE`
-  in the goal block, the paused prompt, the continuation prompt and the
+  text that expects them names the call form — `GOAL_CODEMODE_ACTIONS_LINE`
+  in the skeleton, the `active` / `paused` messages, the checkpoints and the
   drafting prompts, plus `get_goal`'s guidelines and status-aware hint.
 - Subagent child sessions (`PI_SUBAGENT_CHILD`) never adopt disk goals or arm continuations (goal-hijack fix, GH-02/03).
 - Provider errors never loop the sisyphus continuation (BH-R1): two consecutive `stopReason:"error"` run terminations pause the goal through the lifecycle pause verb; the user is told to check the provider/quota and run `/goal resume`.
