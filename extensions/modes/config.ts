@@ -1,8 +1,8 @@
 import { readJsonCached } from "../../lib/settings.ts"
-import { homedir } from "node:os"
 import { join } from "node:path"
 
 import type { AutoModeRules } from "./classifier-prompt.ts"
+import { coreAgentDir } from "../../lib/agent-dir.ts";
 
 export type ClassifierStage = "tool" | "single" | "fast" | "both" | "thinking"
 
@@ -38,10 +38,10 @@ export interface PermissionModesConfig {
 let _configPath: string | undefined
 
 export function getConfigPath(): string {
-	return (_configPath ??= join(homedir(), ".pi", "agent", "permission-modes.json"))
+	return (_configPath ??= join(coreAgentDir(), "permission-modes.json"))
 }
 
-export function setConfigPath(p: string): void {
+export function setConfigPath(p: string | undefined): void {
 	_configPath = p
 }
 

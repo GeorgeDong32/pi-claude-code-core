@@ -20,7 +20,8 @@ process.env.HOME = stateHome;
 /** The cc-core bg-shell log root under the fake HOME. */
 export const logsRoot = join(stateHome, ".pi", "agent", "cc-core", "logs", "bg-shell");
 /** Pi's agent dir, so `<agent dir>/bin` is a known, test-owned directory. */
-export const agentDir = join(root, "agent");
+export const agentDir = join(stateHome, ".pi", "agent");
+mkdirSync(agentDir, { recursive: true });
 process.env.PI_CODING_AGENT_DIR = agentDir;
 // Pi puts `<agent dir>/bin` first on PATH unless it is already there: keep it
 // out of the ambient PATH so a test sees whether the extension added it.

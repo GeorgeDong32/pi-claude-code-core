@@ -1,12 +1,13 @@
 
 import { existsSync, readdirSync, statSync } from "node:fs";
-import { homedir } from "node:os";
 import { join } from "node:path";
 import { isInsideDir } from "../../lib/rule-text.ts";
 
 export interface ProtectedPathsInput {
 	home: string;
 	cwd: string;
+	/** Defaults to `<home>/.pi/agent`; the host's agent dir when the caller knows it. */
+	agentDir?: string;
 }
 
 export interface ProtectedPathMatch {
@@ -21,12 +22,13 @@ interface ProtectedEntry {
 }
 
 function protectedEntries(opts: ProtectedPathsInput): ProtectedEntry[] {
+	const agent = opts.agentDir ?? join(opts.home, ".pi", "agent");
 	return [
-		{ kind: "modes-permissions-file", path: join(opts.home, ".pi", "agent", "permission-modes.json"), dir: false },
-		{ kind: "global-rules-dir", path: join(opts.home, ".pi", "agent", "rules"), dir: true },
+		{ kind: "modes-permissions-file", path: join(agent, "permission-modes.json"), dir: false },
+		{ kind: "global-rules-dir", path: join(agent, "rules"), dir: true },
 		{ kind: "project-rules-dir", path: join(opts.cwd, ".pi", "rules"), dir: true },
 		{ kind: "compat-rules-dir", path: join(opts.cwd, ".claude", "rules"), dir: true },
-		{ kind: "host-settings-file", path: join(opts.home, ".pi", "agent", "settings.json"), dir: false },
+		{ kind: "host-settings-file", path: join(agent, "settings.json"), dir: false },
 	];
 }
 
@@ -64,6 +66,3 @@ export function protectedPathBlockReason(match: { kind: string; path: string }):
 	);
 }
 
-export function sessionHome(): string {
-	return process.env.HOME !== undefined && process.env.HOME !== "" ? process.env.HOME : homedir();
-}

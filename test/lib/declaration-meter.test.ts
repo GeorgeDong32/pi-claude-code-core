@@ -171,7 +171,7 @@ describe("B4-F2 /core exposure wiring (switchExposure behavior via module import
 				port: present ? port : { present: false },
 				ruleSummary: ["allow: (none)", "deny: (none)", "ask: (none)"],
 				denyCount: 0,
-				home: tmpdir(),
+				agentDir: tmpdir(),
 				extraLines: [line],
 			});
 			expect(section.lines.some((l) => l.includes("declarations: 25 tools"))).toBe(true);

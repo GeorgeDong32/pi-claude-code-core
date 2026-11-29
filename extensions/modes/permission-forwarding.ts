@@ -9,9 +9,9 @@ import {
 	readFileSync,
 	unlinkSync,
 } from "node:fs";
-import { homedir } from "node:os";
 import { join } from "node:path";
 import { writeJsonAtomic } from "../../lib/settings.ts";
+import { coreAgentDir } from "../../lib/agent-dir.ts";
 
 export const PERMISSION_FORWARDING_POLL_INTERVAL_MS = 250;
 export const PERMISSION_FORWARDING_TIMEOUT_MS = 600_000;
@@ -57,7 +57,7 @@ export function setAgentDirForTests(dir: string | undefined): void {
 }
 
 export function defaultAgentDir(): string {
-	return agentDirOverrideForTests ?? join(homedir(), ".pi", "agent");
+	return agentDirOverrideForTests ?? coreAgentDir();
 }
 
 export function resolveParentSessionId(): string | undefined {

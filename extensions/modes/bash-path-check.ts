@@ -6,6 +6,7 @@ import { pathToolMatchesRuleContent } from "./path-permission-match.ts"
 import { matchProtectedPath } from "./protected-paths.ts"
 import { homedir } from "node:os"
 import path from "node:path"
+import { coreAgentDir } from "../../lib/agent-dir.ts";
 
 
 export type BashPathCheckMode = "all" | "safety" | "deny" | "off"
@@ -339,7 +340,7 @@ export function checkBashProtectedWrite(
 			if (dst === undefined || dst === "/dev/null" || dst.startsWith("&")) continue
 			const resolved = resolveToken(dst)
 			if (resolved === null) continue
-			const match = matchProtectedPath(resolveAbs(resolved, cwdFor), { home, cwd: cwdFor })
+			const match = matchProtectedPath(resolveAbs(resolved, cwdFor), { home, agentDir: coreAgentDir(), cwd: cwdFor })
 			if (match) return { target: resolved, kind: match.kind }
 		}
 		const parsed = parseSegment(node.segment)
@@ -360,7 +361,7 @@ export function checkBashProtectedWrite(
 		}
 		if (!candidates) continue
 		for (const p of candidates) {
-			const match = matchProtectedPath(resolveAbs(p, cwdFor), { home, cwd: cwdFor })
+			const match = matchProtectedPath(resolveAbs(p, cwdFor), { home, agentDir: coreAgentDir(), cwd: cwdFor })
 			if (match) return { target: p, kind: match.kind }
 		}
 		if (moveCpUnrecognized !== null) {

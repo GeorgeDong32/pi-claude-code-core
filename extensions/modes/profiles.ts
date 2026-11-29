@@ -2,8 +2,8 @@
 import { existsSync, mkdirSync } from "node:fs"
 import { readJson, writeJsonAtomic } from "../../lib/settings.ts"
 import { parseModelId as parseModelIdShared } from "../../lib/model-id.ts"
-import { homedir } from "node:os"
 import { join } from "node:path"
+import { coreAgentDir } from "../../lib/agent-dir.ts";
 
 export interface ModeConfig {
 	model?: string
@@ -24,22 +24,17 @@ export interface ModelProfilesConfig {
 	[key: string]: ModelProfile | string | undefined
 }
 
-let _modelsPath: string = join(
-	homedir(),
-	".pi",
-	"agent",
-	"model-profiles.json",
-)
+let _modelsPath: string | undefined;
 
 export function getModelsPath(): string {
-	return _modelsPath
+	return (_modelsPath ??= join(coreAgentDir(), "model-profiles.json"))
 }
 
 export function setModelsPath(p: string): void {
 	_modelsPath = p
 }
 
-export const modelsPath: string = _modelsPath
+
 
 export function parseModelId(
 	raw: string,
@@ -52,9 +47,9 @@ export function parseModelId(
 }
 
 function readConfigFromDisk(): ModelProfilesConfig {
-	return readJson<ModelProfilesConfig>(_modelsPath, {}, (reason) => {
+	return readJson<ModelProfilesConfig>(getModelsPath(), {}, (reason) => {
 		if (reason === "malformed" || reason === "non-object") {
-			console.warn(`[permission-modes] Failed to load ${_modelsPath}: invalid JSON`)
+			console.warn(`[permission-modes] Failed to load ${getModelsPath()}: invalid JSON`)
 		}
 	})
 }
@@ -64,11 +59,11 @@ export function loadModelProfiles(): ModelProfilesConfig {
 }
 
 export function ensureModelProfilesConfig(): ModelProfilesConfig {
-	if (existsSync(_modelsPath)) return readConfigFromDisk()
+	if (existsSync(getModelsPath())) return readConfigFromDisk()
 
 	let defaultModelId = ""
 	const settings = readJson<Record<string, unknown>>(
-		join(homedir(), ".pi", "agent", "settings.json"),
+		join(coreAgentDir(), "settings.json"),
 		{},
 	)
 	const provider = settings.defaultProvider || ""
@@ -85,11 +80,11 @@ export function ensureModelProfilesConfig(): ModelProfilesConfig {
 	}
 
 	try {
-		writeJsonAtomic(_modelsPath, defaults, { mode: 0o600 })
-		console.log(`[permission-modes] Created ${_modelsPath} with defaults`)
+		writeJsonAtomic(getModelsPath(), defaults, { mode: 0o600 })
+		console.log(`[permission-modes] Created ${getModelsPath()} with defaults`)
 	} catch (err) {
 		console.warn(
-			`[permission-modes] Failed to create ${_modelsPath}:`,
+			`[permission-modes] Failed to create ${getModelsPath()}:`,
 			err,
 		)
 	}

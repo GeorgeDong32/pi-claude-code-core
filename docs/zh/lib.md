@@ -16,6 +16,8 @@
 | `core-economy.ts` | economy 功能开关(SPEC DEC-02) | `~/.pi/agent/core-economy.json` → `{ version: 1, actionFusion, observationPack }`,缺省均 true;文件畸形时降级为默认值并警告一次(刻意不同于上游 SoL-Pi 的 fail-fast)。 |
 | `json-lift.ts` | 模型文本 JSON 提取(架构巡查 C4;AR1005-JS) | `jsonCandidates` / `liftJson` / `repairJsonCandidate` / `balancedObjectSpans` —— 面向 modes 分类器、review verdict 的唯一字符串感知实现。候选顺序:fenced ```json 块从后往前 → 整文 trim → 字符串感知 balanced spans → 最外层 slice。AR1005-JS-01:repair 为字符状态扫描(跟踪字符串/转义),真实尾逗号只删除该逗号本身 —— `"literal ,} sequence"` 等字符串正文逐字保留(旧正则会改写它们)。AR1005-JS-02:候选由两个导出共享的私有惰性 generator 产生;阶段 1/2 成功即终止生成,整文/fence 已可解析的输入不再支付(可能平方的)span 扫描。仍需 span fallback 的输入保留已披露的平方最坏情形(AR1005-JS-03)。 |
 | `pi-compat.ts` | pi 宿主兼容性探针(SPEC CMP-01..06) | `MIN_PI_VERSION = "0.87.0"`;探测工具工厂 + `withFileMutationQueue`。economy 模块依赖的每个 pi 能力都是显式探针,绝非隐式假设(要防的失败模式:pi 升级静默破坏机制)。不 import pi 运行时对象——全部注入,可纯单测。 |
+| `agent-dir.ts` | agent 配置目录解析 | `coreAgentDir()`:设了 `PI_CODING_AGENT_DIR`(`--agent-dir`)就用它,否则 `<HOME>/.pi/agent`,HOME 从 `process.env` 读(worker 线程里 `os.homedir()` 看不到沙盒 HOME)。core 所有 agent 目录下的路径都经它,不再直接 `homedir()`(pi 1.7.0 的 `--agent-dir` 搬的是宿主,不是 core) |
+| `agent-paths.ts` | 项目层/会话路径助手 | `agentDir`、`projectsDirFor`(按 git 根键控)、`defaultNotesDir`、`sessionsDirFor`(pi 的 `--<path>--` 命名;尊重 `PI_CODING_AGENT_SESSION_DIR`)。可选 `home` 参数保留 `<home>/.pi/agent` 布局给测试用 |
 
 测试:`test/lib/*.test.ts`(vitest)—— 每个原语一个套件,另有跨模块接线套件。
 

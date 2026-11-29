@@ -13,6 +13,7 @@ function globMatches(path: string, glob: string): boolean {
 	return globToRegExp(glob).test(path);
 }
 import { extractToolPaths } from "./paths.ts";
+import { coreAgentDir } from "../../lib/agent-dir.ts";
 
 export interface RulesExtensionOptions {
 	extraDirs?: string[];
@@ -28,9 +29,8 @@ interface CtxLike {
 
 export function createRulesExtension(options?: RulesExtensionOptions) {
 	return function rulesExtension(pi: ExtensionAPI): void {
-		const home = homedir();
-		setRulesHome(home);
-		const agentDir = join(home, ".pi", "agent");
+		setRulesHome(homedir());
+		const agentDir = coreAgentDir();
 
 		const dirsOf = (cwd: string): RuleDir[] => [
 			{ scope: "global", path: join(agentDir, "rules") },

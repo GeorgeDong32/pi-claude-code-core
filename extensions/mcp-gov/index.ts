@@ -1,4 +1,3 @@
-import { homedir } from "node:os";
 import { join } from "node:path";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 
@@ -22,6 +21,7 @@ const PI_AI_CHARS_PER_TOKEN = 3.5;
 const estimateTextTokens = (text: string): number => Math.ceil(text.length / PI_AI_CHARS_PER_TOKEN);
 import { createDeclarationMeter } from "./declaration-meter.ts";
 import { readJson, writeJsonAtomic } from "../../lib/settings.ts";
+import { coreAgentDir } from "../../lib/agent-dir.ts";
 
 export default function mcpGovExtension(pi: ExtensionAPI): void {
 	createMcpRuleFamily({ knownServers: directKnownServersFromEnv() });
@@ -113,8 +113,9 @@ export function switchExposure(tokens: string[], ctx: ExtensionContext): string 
 	if (!serverArg || !tierArg) return "usage: /core exposure <server> <codemode|deferred|direct|hidden>";
 	const tier = ALIAS[tierArg] ?? tierArg;
 	if (!TIERS.has(tier)) return `unknown tier "${tierArg}" (tiers: ${[...TIERS].join("|")}; codemode-deferred aliases to codemode)`;
-	const home = (process.env.PI_B4_TEST_HOME as string | undefined) ?? process.env.HOME ?? homedir();
-	const globalPath = join(home, ".pi", "agent", "mcp.json");
+	const testHome = process.env.PI_B4_TEST_HOME as string | undefined;
+	const agentDir = testHome ? join(testHome, ".pi", "agent") : coreAgentDir();
+	const globalPath = join(agentDir, "mcp.json");
 	const cfg = readJson<{ mcpServers?: Record<string, { exposure?: string }> }>(globalPath, {});
 	if (!cfg.mcpServers || !(serverArg in cfg.mcpServers)) {
 		return `server "${serverArg}" not found in the global mcp.json (or the file is unreadable)`;

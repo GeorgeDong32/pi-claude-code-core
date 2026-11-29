@@ -40,6 +40,7 @@ import {
 import { readJson, writeJsonAtomic } from "../../lib/settings.ts";
 import type { PrecomputedSnapshot, ProjectedEntry } from "./types.ts";
 import type { CompressedRegionView } from "./ledger/types.ts";
+import { coreAgentDir } from "../../lib/agent-dir.ts";
 type CompressedRegionViewLike = CompressedRegionView;
 
 const RECONCILE_EVENTS = [
@@ -80,7 +81,7 @@ export default function compactionController(pi: ExtensionAPI): void {
 		const sessionDir = ctx.sessionManager.getSessionDir();
 		const marker = sessionDir.indexOf("/sessions");
 		if (sessionDir.length > 0 && marker > 0) return sessionDir.slice(0, marker);
-		return join(homedir(), ".pi", "agent");
+		return coreAgentDir();
 	};
 
 	const reloadSettings = (ctx?: ExtensionContext): void => {

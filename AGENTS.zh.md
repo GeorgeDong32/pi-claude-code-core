@@ -90,7 +90,7 @@ pi 对每个 manifest 条目只加载一个工厂(见 `package.json` 的 `pi` �
 
 core 消费的环境变量与写盘文件按模块记在 `docs/en/`(各模块文档列自己的;磁盘
 布局由契约套件钉住,P0-CT-09——这些路径视为冻结)。一条容易漏的规则:
-`PERMISSION_MODES_INHERITED_MODE` 须与 `PI_SUBAGENT_CHILD=1` 同设才生效。
+`PERMISSION_MODES_INHERITED_MODE` 须与 `PI_SUBAGENT_CHILD=1` 同设才生效;agent 目录下的所有路径都走 `lib/agent-dir.ts#coreAgentDir()`,`--agent-dir` / `PI_CODING_AGENT_DIR` 会连 core 一起搬走——别再用 `homedir()` 拼出 `~/.pi/agent`。
 `PI_SUBAGENT_*` 系列由 pi-subagents 生产;core 只读取。
 
 ## 遇到阻塞时

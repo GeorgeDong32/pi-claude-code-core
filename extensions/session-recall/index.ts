@@ -1,5 +1,4 @@
 import { existsSync } from "node:fs";
-import { homedir } from "node:os";
 import { Type } from "typebox";
 import { defineTool, type ExtensionAPI, type ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { sessionsDirFor } from "../../lib/agent-paths.ts";
@@ -8,8 +7,6 @@ import { recallTransparencyLine, sessionRecall } from "./session-recall.ts";
 import { renderSessionRecallCall, sessionRecallResultRows, type SessionRecallArgs } from "./renderers.ts";
 
 export default function sessionRecallExtension(pi: ExtensionAPI): void {
-	const home = homedir();
-
 	pi.registerTool(defineTool({
 		name: "session_recall",
 		label: "Session Recall",
@@ -32,11 +29,10 @@ export default function sessionRecallExtension(pi: ExtensionAPI): void {
 				since: p.since,
 				until: p.until,
 				limit: p.limit,
-				home,
 			});
 			const footer = `\n\n${recallTransparencyLine(result)}`;
 			if (result.hits.length === 0) {
-				const dir = sessionsDirFor(effectiveCwd, home);
+				const dir = sessionsDirFor(effectiveCwd);
 				const text = existsSync(dir)
 					? `session_recall: no matches for "${p.query}" (${result.scannedFiles} files scanned${result.skippedLines ? `, ${result.skippedLines} malformed lines skipped` : ""})${footer}`
 					: `session_recall: no sessions found for ${dir}`;

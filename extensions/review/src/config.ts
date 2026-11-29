@@ -1,8 +1,8 @@
 import { readJson, writeJsonAtomic } from "../../../lib/settings.js";
-import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { LEAN_BUDGETS } from "./lean-agents.js";
 import type { PiReviewConfig, ReviewerSpec, RoutingMode, VerdictPolicy } from "./types.js";
+import { coreAgentDir } from "../../../lib/agent-dir.ts";
 
 export const DEFAULT_GATE_MODEL = "anthropic/claude-haiku-4-5";
 
@@ -60,15 +60,14 @@ export const DEFAULT_CONFIG: PiReviewConfig = {
 
 // The top-level settings.json is managed by pi itself — review config
 // must stay in its own pi-review.json file.
-const DEFAULT_CONFIG_PATH = join(homedir(), ".pi", "agent", "pi-review.json");
-let _configPath = DEFAULT_CONFIG_PATH;
+let _configPath: string | undefined;
 
 export function configPath(): string {
-	return _configPath;
+	return _configPath ?? join(coreAgentDir(), "pi-review.json");
 }
 
 export function setConfigPath(p?: string): void {
-	_configPath = p ?? DEFAULT_CONFIG_PATH;
+	_configPath = p;
 }
 
 export function loadRawConfig(): Record<string, unknown> {

@@ -1,7 +1,7 @@
-import { homedir } from "node:os";
 import { join } from "node:path";
 
 import { readJson } from "./settings.ts";
+import { coreAgentDir } from "./agent-dir.ts";
 
 export interface NotesIndexConfig {
 	readonly enabled: boolean;
@@ -29,12 +29,12 @@ function stringField(value: unknown): string | undefined {
 
 let configPath: string | undefined;
 
-export function setCoreEconomyPath(path: string): void {
+export function setCoreEconomyPath(path: string | undefined): void {
 	configPath = path;
 }
 
 export function loadCoreEconomy(): CoreEconomyConfig {
-	const path = (configPath ??= join(homedir(), ".pi", "agent", "core-economy.json"));
+	const path = configPath ?? join(coreAgentDir(), "core-economy.json");
 	const parsed = readJson<Partial<CoreEconomyConfig>>(path, {}, (reason) => {
 		if (reason === "missing") return;
 		console.warn(`[core-economy] ${reason} config ignored; defaults apply`);

@@ -1,12 +1,13 @@
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
+import { coreAgentDir } from "../../lib/agent-dir.ts";
+import { homedir } from "node:os";
 import { notify as uiNotify } from "../ui/notify.ts";
 import {
 	matchProtectedPath,
 	protectedPathBlockReason,
 	protectedPathFiles,
-	sessionHome,
 } from "./protected-paths.ts";
 
 type Baseline = Map<string, string | null>;
@@ -22,7 +23,7 @@ function sha256Of(file: string): string | null {
 function takeBaseline(ctx: ExtensionContext): Baseline {
 	try {
 		return new Map(
-			protectedPathFiles({ home: sessionHome(), cwd: ctx.cwd ?? process.cwd() }).map((f) => [f, sha256Of(f)] as const),
+			protectedPathFiles({ home: homedir(), agentDir: coreAgentDir(), cwd: ctx.cwd ?? process.cwd() }).map((f) => [f, sha256Of(f)] as const),
 		);
 	} catch {
 		return new Map();
@@ -53,7 +54,7 @@ export default function protectedWritesExtension(pi: ExtensionAPI): void {
 		try {
 			const input = (event.input ?? {}) as Record<string, unknown>;
 			const target = typeof input.path === "string" ? input.path : "";
-			const hit = matchProtectedPath(target, { home: sessionHome(), cwd: ctx.cwd ?? process.cwd() });
+			const hit = matchProtectedPath(target, { home: homedir(), agentDir: coreAgentDir(), cwd: ctx.cwd ?? process.cwd() });
 			if (hit) return { block: true, reason: protectedPathBlockReason(hit) };
 		} catch {
 		}

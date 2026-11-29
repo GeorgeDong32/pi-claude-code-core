@@ -1,5 +1,12 @@
 # PROGRESS
 
+## 2026-11-28 前缀稳定性批 Lane 0b：core 跟随 `--agent-dir`（pi 1.7.0 兼容修复）
+
+- **来源**：Lane 0 真机验收用临时 agent dir 模拟分类器掉线，发现 modes 读的还是真配置——core 约 20 处把 `~/.pi/agent` 写死成 `homedir()` 拼路径，不看 `PI_CODING_AGENT_DIR`；pi 1.7.0 新加 `--agent-dir` 下 core 会读写默认目录（pi 源码注释专门警告过这个坑）。
+- **改动**：新 `lib/agent-dir.ts#coreAgentDir()`（`PI_CODING_AGENT_DIR` 优先，否则 `<HOME>/.pi/agent`，HOME 从 `process.env` 读——worker 线程里 `os.homedir()` 看不到沙盒 HOME，这是不能直接用 pi `getAgentDir()` 的原因）；modes（config / profiles / permission-forwarding / protected-paths / bash-path-check）、rules、session-recall、web-gov、mcp-gov、compaction、review、bg-shell、core-economy、agent-paths 全部改走它；`sessionsDirFor` 尊重 `PI_CODING_AGENT_SESSION_DIR`；`setConfigPath` / `setCoreEconomyPath` 接受 `undefined` 解除钉死；review 的默认配置路径改为调用时求值（不再模块加载期缓存）。
+- **测试**：`test/lib/agent-dir.test.ts`（设 `PI_CODING_AGENT_DIR` 后各路径都落在新目录；显式 home 保留旧布局；会话目录 env 优先）；既有 HOME 沙盒测试照常通过；p4-families / declaration-meter / bg-shell harness / disk-layout 的 home→agentDir 语义相应调整。
+- **门禁**：见提交信息。
+
 ## 2026-11-28 前缀稳定性批 Lane 0：core-internal 规则族 + 起草提示（spec 2026-11-28-lane0-core-tools-family）
 
 - **来源**：真机验收时分类器（CPA MiniMax-M2.7）短暂不可用，`codemode(await tools.update_goal(...))` 被 failClosed 挡两次、goal 卡 1.5 分钟；模型还把直连的 `propose_goal_draft` 包进 codemode。属于「前缀稳定性」总批（Lane 1 goal 消息化、Lane 2 modes 消息化、收尾）的第 0 条。

@@ -114,7 +114,9 @@ The environment variables core consumes and the files it writes are documented
 per module in `docs/en/` (each module doc lists its own; the disk layout is
 pinned by the contract suite, P0-CT-09 — treat those paths as frozen). One rule
 that is easy to miss: `PERMISSION_MODES_INHERITED_MODE` is honored only together
-with `PI_SUBAGENT_CHILD=1`. `PI_SUBAGENT_*` variables are produced by
+with `PI_SUBAGENT_CHILD=1`; every path under the agent dir goes through
+`lib/agent-dir.ts#coreAgentDir()` so `--agent-dir` / `PI_CODING_AGENT_DIR` moves
+core with the host — never spell `~/.pi/agent` with `homedir()` again. `PI_SUBAGENT_*` variables are produced by
 pi-subagents; core only reads them.
 
 ## If blocked

@@ -1,12 +1,12 @@
 import { statSync } from "node:fs";
 import { readJson } from "../../lib/settings.ts";
-import { homedir } from "node:os";
 import { join } from "node:path";
 
 import { ruleValueText } from "../../lib/rule-text.js";
 import type { PermissionRule } from "../modes/permissions.ts";
 import { registerRuleFamily, type RuleFamily } from "../modes/rule-families.ts";
 import { canonicalizeMcpTool, directKnownServersFromEnv } from "../mcp-gov/family.ts";
+import { coreAgentDir } from "../../lib/agent-dir.ts";
 
 export const BUILTIN_PREAPPROVED = [
 	"developer.mozilla.org",
@@ -36,8 +36,8 @@ function overrideFingerprint(path: string): string | null {
 	}
 }
 
-export function loadPreapprovedDomains(home = homedir()): string[] {
-	const override = join(home, ".pi", "agent", "pi-core-web.json");
+export function loadPreapprovedDomains(agentDir = coreAgentDir()): string[] {
+	const override = join(agentDir, "pi-core-web.json");
 	const fp = overrideFingerprint(override);
 	if (fp === null) return BUILTIN_PREAPPROVED;
 	const cached = preapprovedCache.get(override);
@@ -111,7 +111,7 @@ export function extractHost(input: Record<string, unknown>): string | null {
 
 const URL_TOOL_HINT = /search|crawl|fetch|browse|webfetch|web/i;
 
-export function createWebRuleFamily(home = homedir()): RuleFamily {
+export function createWebRuleFamily(agentDir = coreAgentDir()): RuleFamily {
 	const knownServers = new Set(directKnownServersFromEnv().map((s) => s.toLowerCase()));
 	const family: RuleFamily = {
 		id: "web",
@@ -133,7 +133,7 @@ export function createWebRuleFamily(home = homedir()): RuleFamily {
 			}
 			const preapprovedEligible =
 				!id.startsWith(USERINFO_MARK) && !id.startsWith(UNPARSABLE_MARK) && !isIpLiteral(host);
-			if (preapprovedEligible && isPreapproved(loadPreapprovedDomains(home), host)) return "allow";
+			if (preapprovedEligible && isPreapproved(loadPreapprovedDomains(agentDir), host)) return "allow";
 			return "ask";
 		},
 		suggestAllowRule(id) {

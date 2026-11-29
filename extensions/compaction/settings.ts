@@ -1,8 +1,8 @@
-import { homedir } from "node:os";
 import { join } from "node:path";
 
 import { readJson } from "../../lib/settings.ts";
 import type { ControllerMode } from "./types.ts";
+import { coreAgentDir } from "../../lib/agent-dir.ts";
 
 export interface SignalWeights {
 	runClosed: number;
@@ -223,7 +223,7 @@ export function setCompactionSettingsPath(path: string | undefined): void {
 }
 
 export function getCompactionSettingsPath(): string {
-	return (settingsPath ??= join(homedir(), ".pi", "agent", "core-compaction.json"));
+	return (settingsPath ??= join(coreAgentDir(), "core-compaction.json"));
 }
 
 export function loadCompactionSettings(env: Record<string, string | undefined> = process.env): {

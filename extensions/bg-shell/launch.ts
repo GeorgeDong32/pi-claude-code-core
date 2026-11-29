@@ -12,13 +12,13 @@ import {
 	rmSync,
 	writeFileSync,
 } from "node:fs";
-import { homedir } from "node:os";
 import { delimiter, join } from "node:path";
 
 import * as pi from "@earendil-works/pi-coding-agent";
 
 import { debug, debugError } from "./debug.ts";
 import { needsPipefail, pipefailArgs } from "./pipefail.ts";
+import { coreAgentDir } from "../../lib/agent-dir.ts";
 
 const WRAPPER = [
 	"cmd=$1; nonce=$2; shift 3; exec 3>&2 2>/dev/null",
@@ -30,7 +30,7 @@ const WATCH =
 	'pi=$1; grp=$2; nonce=$3; exec 2>/dev/null; while kill -0 "$pi"; do kill -s 0 -- "-$grp" || exit 0; sleep 1; done; kill -s 0 -- "-$grp" || exit 0; printf "\\n__CC_BG_GONE__:%s\\n" "$nonce"; kill -s KILL -- "-$grp"';
 
 export function stateRoot(): string {
-	return join(homedir(), ".pi", "agent", "cc-core", "logs", "bg-shell");
+	return join(coreAgentDir(), "cc-core", "logs", "bg-shell");
 }
 
 export const OWNER_FILE = "owner.pid";

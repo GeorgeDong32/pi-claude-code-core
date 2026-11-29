@@ -6,7 +6,8 @@ import { join } from "node:path";
 
 import { writeProjectPermissionsFile } from "../../extensions/modes/permissions-loader.ts";
 import { getPlanFilePath } from "../../extensions/modes/plan.ts";
-import { modelsPath } from "../../extensions/modes/profiles.ts";
+import { coreAgentDir } from "../../lib/agent-dir.ts";
+import { getModelsPath } from "../../extensions/modes/profiles.ts";
 import { GOALS_DIR, ARCHIVED_GOALS_DIR, makeActiveGoalPath } from "../../extensions/goal/storage/goal-files.ts";
 import { GOAL_LEDGER_FILE } from "../../extensions/goal/goal-ledger.ts";
 import { writeFastMode } from "../../extensions/effort/effort.js";
@@ -40,8 +41,8 @@ describe("P0-CT §4.5 frozen disk layout", () => {
 			"utf-8",
 		);
 					// C2 review R1 P1-1: the frozen root stays homedir()-based on purpose —
-			expect(configSrc).toContain('join(homedir(), ".pi", "agent", "permission-modes.json")');
-		expect(modelsPath).toBe(join(homedir(), ".pi", "agent", "model-profiles.json"));
+			expect(configSrc).toContain('join(coreAgentDir(), "permission-modes.json")');
+		expect(getModelsPath()).toBe(join(coreAgentDir(), "model-profiles.json"));
 	});
 
 	it("P0-CT-09 (effort): fast-mode persists under the unchanged 'pi-effort' key inside settings.json", () => {

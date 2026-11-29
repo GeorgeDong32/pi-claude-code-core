@@ -95,7 +95,7 @@ describe("P4-WB web family", () => {
 		const home = mkdtempSync(join(tmpdir(), "web-gov-"));
 		mkdirP(join(home, ".pi", "agent"));
 		writeFileSync(join(home, ".pi", "agent", "pi-core-web.json"), JSON.stringify({ preapprovedDomains: ["internal.corp"] }));
-		expect(loadPreapprovedDomains(home)).toEqual(["internal.corp"]);
+		expect(loadPreapprovedDomains(join(home, ".pi", "agent"))).toEqual(["internal.corp"]);
 	});
 
 	function mkdirP(dir: string): void {
@@ -507,7 +507,7 @@ describe("P0-1 D2: family-governed MCP in plan mode", () => {
 		{
 			clearRuleFamilies();
 			const home = mkdtempSync(join(tmpdir(), "web-p01-"));
-			createWebRuleFamily(home);
+			createWebRuleFamily(join(home, ".pi", "agent"));
 			createMcpRuleFamily();
 			const host = new FakeHost();
 			targets.modes.factory(host.asPi());
@@ -595,17 +595,17 @@ describe("P3-1 S4: web-gov override via readJson + cache", () => {
 		const origWarn = console.warn;
 		console.warn = (m: string) => warns.push(m);
 		try {
-			const first = loadPreapprovedDomains(home);
+			const first = loadPreapprovedDomains(join(home, ".pi", "agent"));
 			expect(first).toEqual(BUILTIN_PREAPPROVED);
 			expect(warns.length).toBe(1);
-			const second = loadPreapprovedDomains(home);
+			const second = loadPreapprovedDomains(join(home, ".pi", "agent"));
 			expect(second).toEqual(BUILTIN_PREAPPROVED);
 			expect(warns.length).toBe(1);
 		} finally {
 			console.warn = origWarn;
 		}
 		writeFileSync(file, JSON.stringify({ preapprovedDomains: ["fresh.example"] }));
-		expect(loadPreapprovedDomains(home)).toEqual(["fresh.example"]);
+		expect(loadPreapprovedDomains(join(home, ".pi", "agent"))).toEqual(["fresh.example"]);
 	});
 
 	it("missing override falls back silently (no warn)", () => {
@@ -614,7 +614,7 @@ describe("P3-1 S4: web-gov override via readJson + cache", () => {
 		const origWarn = console.warn;
 		console.warn = (m: string) => warns.push(m);
 		try {
-			expect(loadPreapprovedDomains(home)).toEqual(BUILTIN_PREAPPROVED);
+			expect(loadPreapprovedDomains(join(home, ".pi", "agent"))).toEqual(BUILTIN_PREAPPROVED);
 			expect(warns).toEqual([]);
 		} finally {
 			console.warn = origWarn;
@@ -627,13 +627,13 @@ describe("P3-1 S4: web-gov override via readJson + cache", () => {
 		mkdirSync(join(home, ".pi", "agent"), { recursive: true });
 		const file = join(home, ".pi", "agent", "mcp.json");
 		writeFileSync(file, "]]] broken");
-		const first = readStaticMcpInventory(home);
+		const first = readStaticMcpInventory(join(home, ".pi", "agent"));
 		expect(first.servers).toEqual([]);
 		expect(first.sources).toContain("mcp.json (unreadable)");
-		const second = readStaticMcpInventory(home);
+		const second = readStaticMcpInventory(join(home, ".pi", "agent"));
 		expect(second.sources).toContain("mcp.json (unreadable)");
 		writeFileSync(file, JSON.stringify({ mcpServers: { exa: {} } }));
-		const third = readStaticMcpInventory(home);
+		const third = readStaticMcpInventory(join(home, ".pi", "agent"));
 		expect(third.servers).toEqual(["exa"]);
 	});
 });

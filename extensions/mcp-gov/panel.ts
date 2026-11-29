@@ -1,9 +1,9 @@
 
 import { statSync } from "node:fs";
-import { homedir } from "node:os";
 import { join } from "node:path";
 import { readJson } from "../../lib/settings.ts";
 import type { McpEventPort } from "./broker.ts";
+import { coreAgentDir } from "../../lib/agent-dir.ts";
 
 export interface McpPanelSection {
 	status: "green" | "warn" | "absent";
@@ -12,8 +12,8 @@ export interface McpPanelSection {
 
 const inventoryCache = new Map<string, { fingerprint: string; servers: string[]; sources: string[] }>();
 
-export function readStaticMcpInventory(home = homedir()): { servers: string[]; sources: string[] } {
-	const mcpJson = join(home, ".pi", "agent", "mcp.json");
+export function readStaticMcpInventory(agentDir = coreAgentDir()): { servers: string[]; sources: string[] } {
+	const mcpJson = join(agentDir, "mcp.json");
 	let fp: string | null = null;
 	try {
 		const st = statSync(mcpJson);
@@ -41,10 +41,10 @@ export function renderMcpPanel(input: {
 	port: McpEventPort;
 	ruleSummary: string[];
 	denyCount: number;
-	home?: string;
+	agentDir?: string;
 	extraLines?: string[];
 }): McpPanelSection {
-	const home = input.home ?? homedir();
+	const agentDir = input.agentDir ?? coreAgentDir();
 	if (input.port.present && input.port.snapshot) {
 		try {
 			const snap = input.port.snapshot();
@@ -62,7 +62,7 @@ export function renderMcpPanel(input: {
 		} catch {
 		}
 	}
-	const inventory = readStaticMcpInventory(home);
+	const inventory = readStaticMcpInventory(agentDir);
 	const lines = ["mcp: adapter not installed"];
 	if (inventory.sources.length > 0) {
 		lines.push(`configured servers (static): ${inventory.servers.join(", ") || "(none)"} via ${inventory.sources.join(", ")}`);
