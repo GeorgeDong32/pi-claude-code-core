@@ -28,7 +28,10 @@ is audited complete.
   carry `exposure: "codemode"` — nothing in the tool list, callable from
   codemode scripts as `tools.update_goal(...)` etc.; `create_goal` and the
   legacy `step_complete` stay hidden. The declared set is the same in every
-  goal state (goal tools diet v2).
+  goal state (goal tools diet v2). The lifecycle tools and core-only codemode
+  scripts are allowed by the `core-internal` rule family, so they never wait for
+  the classifier; the drafting prompt asks for `propose_goal_draft` as a direct
+  tool call, not inside codemode.
 - **Widget/status**: `goal` widget + `goal` status slot (contract P0-CT-07/08);
   `goal` channel on the bus (objective, status, sisyphus flag, token/time
   usage).

@@ -112,7 +112,8 @@ describe("goal flow on a real host: /goals → Confirm → go", () => {
 			for (const line of [
 				"Do NOT start substantive work yet",
 				"tools.goal_question or tools.goal_questionnaire from a codemode script",
-				"propose_goal_draft opens the user's Confirm / Continue Chatting dialog",
+				"propose_goal_draft (a direct tool call) opens the user's Confirm / Continue Chatting dialog",
+				"NOT inside a codemode script",
 				"create_goal is not a shortcut",
 			]) {
 				expect(drafting!.text).toContain(line);

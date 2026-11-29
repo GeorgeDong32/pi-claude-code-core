@@ -81,10 +81,10 @@ export function goalDraftingPrompt(topic: string, focus: GoalDraftingFocus): str
 		"- Treat this as a lightweight conversation with the user, not a separate long-running runtime phase.",
 		"- If the topic is vague, ask one focused question with a recommended default. For structured answers call tools.goal_question or tools.goal_questionnaire from a codemode script (1-3 focused questions in one batch; `recommended` marks the best default), but plain conversation is acceptable.",
 		"- Targeted read-only research is allowed when it helps define a better goal contract; do not start implementation before confirmation.",
-		"- If the topic is already concrete, you may proceed directly to propose_goal_draft.",
+		"- If the topic is already concrete, call the `propose_goal_draft` tool directly — as a normal tool call, NOT inside a codemode script.",
 		"- The goal contract should make the objective, success criteria, boundaries, constraints, and blocker rule explicit.",
 		"- Keep grilling assumptions until the objective, success criteria, boundaries, constraints, and blocker rule are clear enough to confirm.",
-		"- propose_goal_draft opens the user's Confirm / Continue Chatting dialog. Confirm creates and focuses the goal; Continue Chatting means keep clarifying.",
+		"- propose_goal_draft (a direct tool call) opens the user's Confirm / Continue Chatting dialog. Confirm creates and focuses the goal; Continue Chatting means keep clarifying.",
 		"- create_goal is not a shortcut. Direct create_goal calls are rejected so the user keeps explicit say in goal creation.",
 	];
 

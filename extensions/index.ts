@@ -1,6 +1,7 @@
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { initCoreBus } from "./bus.ts";
 import permissionModesExtension from "./modes/index.ts";
+import coreToolsExtension from "./core-tools/index.ts";
 import effortExtension from "./effort/index.ts";
 import goalExtension from "./goal/goal.ts";
 import reviewExtension from "./review/index.ts";
@@ -25,6 +26,7 @@ const moduleFactories: ModuleFactory[] = [
 		initCoreBus();
 	},
 	permissionModesExtension,
+	coreToolsExtension,
 	effortExtension,
 	goalExtension,
 	reviewExtension,

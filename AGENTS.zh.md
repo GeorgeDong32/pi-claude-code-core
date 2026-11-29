@@ -7,7 +7,7 @@
 
 `@georgedong32/pi-claude-code-core` —— [pi coding agent](https://github.com/earendil-works/pi-coding-agent)
 的统一核心扩展包。一个 npm 包,经单一扩展入口(`extensions/index.ts`)装配
-**十五个模块**:权限模式、effort、goal、review、rules、notes-index(笔记目录的索引注入——
+**十六个模块**:权限模式、core-tools(`core-internal` 规则族)、effort、goal、review、rules、notes-index(笔记目录的索引注入——
 memory 模块已下线)、session-recall、mcp-gov、web-gov、action-fusion、
 observation-pack、bg-shell、能力总线、智能压缩控制器(compaction)与 UI 适配层。
 

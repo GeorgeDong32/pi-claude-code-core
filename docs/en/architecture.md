@@ -55,6 +55,7 @@ Details: [bus.md](bus.md).
 | Module | Origin | One-liner |
 |---|---|---|
 | `modes` | @georgedong32/permission-modes 2.8.0 | ask/plan/auto/bypass permission engine, classifier, approval forwarding |
+| `core-tools` | new (2026-11-28) | the `core-internal` rule family: core's own bounded-effect tools and core-only codemode scripts never wait for the classifier |
 | `effort` | @georgedong32/pi-effort 0.1.2 | thinking-level ownership chain, /effort /fast, alt+t |
 | `goal` | capyup/pi-goal 0.6.0 fork | goal lifecycle tools/commands, sisyphus loop, completion auditor |
 | `review` | @georgedong32/pi-review 0.8.6 | /review fan-out pipeline, pi_review_report tool |

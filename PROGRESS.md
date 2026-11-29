@@ -1,5 +1,13 @@
 # PROGRESS
 
+## 2026-11-28 前缀稳定性批 Lane 0：core-internal 规则族 + 起草提示（spec 2026-11-28-lane0-core-tools-family）
+
+- **来源**：真机验收时分类器（CPA MiniMax-M2.7）短暂不可用，`codemode(await tools.update_goal(...))` 被 failClosed 挡两次、goal 卡 1.5 分钟；模型还把直连的 `propose_goal_draft` 包进 codemode。属于「前缀稳定性」总批（Lane 1 goal 消息化、Lane 2 modes 消息化、收尾）的第 0 条。
+- **改动**：新模块 `extensions/core-tools/`（规则族 `core-internal`，装配在 modes 之后）+ 纯函数 `lib/core-internal-tools.ts`；名单 11 个 core 自有工具默认 allow，codemode 脚本只点名名单工具且无 `tools` 其它引用/工具发现/`models`/`image`/`globalThis`/`Reflect`/`Function`/`constructor`/`eval`/`import`/`require`/反斜杠时同样放行；用户显式规则 deny > ask > allow。起草提示改为「`propose_goal_draft` 直接作为工具调用，不要包进 codemode」。
+- **审查**（fresh-context，flash）：ACCEPT-WITH-NITS；C1 静态检查可被 `globalThis["to"+"ols"]`、`eval("t"+"ools")`、`constructor.constructor`、`\u` 转义绕过 → 实现里禁止反斜杠 + 禁词加 `constructor`，反例全部进测试；C2：teardown `clearRuleFamilies`、docs 双语、architecture 模块表、resolve 语义与 mcp 族不同须注明——均已补。
+- **测试**：`test/lib/core-internal-tools.test.ts`（4，含 23 条反例）；`extensions/modes/core-internal-family.test.ts`（7：分类器不可用时纯 core 脚本放行、带 `tools.bash` 仍 failClosed、直连放行、bash 仍走分类器、用户 deny 规则生效、plan 门禁先行、ask 模式）；突变检查：去掉 codemode 豁免 1 红、默认改 ask 4 红。契约 README 新增 CORE-FAM-01 行。
+- **未做**：真机模拟分类器掉线跑 goal 到完成（装机副本切到本分支后做）。
+
 ## 2026-11-28 memory 模块下线批（spec 2026-11-28-notes-index：只留索引注入）
 
 - **决策来源**：Devin「Memory and dreaming」+ Cognition「Agent Memory Repo」对照后，用户裁定：Obsidian vault（全局 AGENTS.md 的 Agent Notes）是所有 agent 共享的记忆；跨会话捕获交给 core 之外的夜间 dream agent；**core 只保留索引注入**（「pi 相对其他 agent 唯一多出来的能力」）。

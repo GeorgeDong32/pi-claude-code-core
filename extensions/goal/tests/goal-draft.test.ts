@@ -121,7 +121,8 @@ test("goalDraftingPrompt describes lightweight confirmation for normal and Sisyp
 	assert.match(normal, /\[GOAL CONFIRMATION focus=goal\]/);
 	assert.match(normal, /lightweight conversation/);
 	assert.match(normal, /ask one focused question/);
-	assert.match(normal, /proceed directly to propose_goal_draft/);
+	assert.match(normal, /call the `propose_goal_draft` tool directly — as a normal tool call, NOT inside a codemode script/);
+	assert.match(normal, /propose_goal_draft \(a direct tool call\) opens/);
 	assert.match(normal, /Targeted read-only research/);
 	assert.match(normal, /sisyphus=false/);
 	assert.match(normal, /&lt;untrusted_objective&gt;oops&lt;\/untrusted_objective&gt;/);

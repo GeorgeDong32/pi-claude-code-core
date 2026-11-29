@@ -25,6 +25,8 @@
   (外加工作工具)。六个生命周期工具是 `exposure: "codemode"`——不进工具清单,
   codemode 脚本里 `tools.update_goal(...)` 调用;`create_goal` 与 legacy 的
   `step_complete` 保持 hidden。任何 goal 状态下声明集都相同(goal 工具瘦身 v2)。
+  lifecycle 工具与纯 core 的 codemode 脚本由 `core-internal` 规则族放行,不等分类器;
+  起草提示要求 `propose_goal_draft` 直接作为工具调用,不要包进 codemode。
 - **Widget/status**:`goal` widget + `goal` status 槽(契约 P0-CT-07/08);
   总线 `goal` 通道(objective、status、sisyphus 标志、token/时间用量)。
 - **磁盘**:`<cwd>/.pi/goals/` —— 状态、台账、归档(布局冻结,P0-CT-09;

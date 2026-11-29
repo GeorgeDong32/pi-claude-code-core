@@ -50,6 +50,7 @@ UI 适配器。发布形状在 `types/`(JS + 手工维护的声明孪生,由
 | 模块 | 来源 | 一句话 |
 |---|---|---|
 | `modes` | @georgedong32/permission-modes 2.8.0 | ask/plan/auto/bypass 权限引擎、分类器、审批转发 |
+| `core-tools` | 新写(2026-11-28) | `core-internal` 规则族:core 自有效果有界的工具与纯 core 的 codemode 脚本不再等分类器 |
 | `effort` | @georgedong32/pi-effort 0.1.2 | 思考档位所有权链、/effort /fast、alt+t |
 | `goal` | capyup/pi-goal 0.6.0 fork | goal 生命周期工具/命令、sisyphus 循环、完成度审计 |
 | `review` | @georgedong32/pi-review 0.8.6 | /review 扇出流水线、pi_review_report 工具 |

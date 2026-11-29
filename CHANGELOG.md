@@ -2,6 +2,13 @@
 
 ### Added
 
+- **core-internal rule family (`extensions/core-tools/`)**: core's own bounded-effect tools — the goal lifecycle tools,
+  `session_recall`, `obs_recall`, `pi_review_report` — and codemode scripts that only name them are allowed
+  without the classifier or a prompt, in every mode (plan still rejects codemode first). A classifier outage
+  therefore no longer stalls goal completion/pause. Explicit user rules win (`Core(update_goal)`, `Core*`,
+  deny > ask > allow). Scripts touching any other tool, tool discovery, `models`, escapes or `constructor`
+  keep today's classifier path. The goal drafting prompt now asks for `propose_goal_draft` as a direct tool
+  call instead of inside a codemode script.
 - **goal lifecycle tools move to codemode (goal tools diet v2)**: `update_goal`, `pause_goal`, `abort_goal`, `apply_goal_tweak`, `goal_question` and `goal_questionnaire` are registered with `exposure: "codemode"` — nothing in the tool list in any goal state; call them from codemode scripts (`await tools.update_goal({ status: "complete", completionSummary })`). `get_goal` and `propose_goal_draft` stay direct (plan mode rejects codemode, and goal creation must work from any mode). The declared tool set no longer changes across a goal lifecycle (it used to move 6–7 times per goal), and the always-on pair shrank from 2,847 to 1,214 chars per request and the declared core tool budget in a no-goal session from 13,997 to 12,364 (description + schema + guidelines + snippet, measured on both sides with the same script). The drafting-phase rules that tool visibility used to enforce are now execute-time gates (`validateNoDraftingPhase`, `validateDraftingInterview`) and every injected goal prompt names the codemode call form. The deprecated `draftId` parameter of `propose_goal_draft` is removed.
 
 - **`obs_recall` selection (observation-pack)**: besides byte paging, `filter` (regex over the whole stored result, `context` lines around each match, default 2) and `tail` (last N lines); `offset` pages the selection; selected lines carry their 1-based number; a third protocol line `[selection: …]` reports coverage (`matched=N of M lines`). The placeholder now names the on-disk path of the original. Bad regex / non-positive tail come back as `obs_recall: <reason>` text. First header line and plain-paging `details` unchanged (XPKG-04). Motivation: in 30 days of session logs every recall paged the object start to end (median 2, max 4 round trips).

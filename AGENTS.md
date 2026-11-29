@@ -7,9 +7,9 @@
 
 `@georgedong32/pi-claude-code-core` — the unified core extension package for the
 [pi coding agent](https://github.com/earendil-works/pi-coding-agent). One npm
-package that assembles **fifteen modules** behind a single extension entry
-(`extensions/index.ts`): permission modes, effort, goal, review, rules,
-notes-index (index injection of the notes directory — the memory module is
+package that assembles **sixteen modules** behind a single extension entry
+(`extensions/index.ts`): permission modes, core-tools (the `core-internal` rule
+family), effort, goal, review, rules, notes-index (index injection of the notes directory — the memory module is
 gone), session-recall, mcp-gov, web-gov, action-fusion, observation-pack,
 bg-shell, the capability bus, the compaction controller, and the UI adapter
 layer.
