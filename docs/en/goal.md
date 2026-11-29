@@ -94,10 +94,10 @@ is audited complete.
   `test/contracts/goal-prompt-stability.host.test.ts` (GOAL-STAB-01) on a real
   `AgentSession` through `/goals` → Confirm → checkpoints → `/goal-pause` →
   `/goal-resume` → `/goal-abort`: every request's system prompt is the same
-  bytes once the modes first-run one-shot is removed, each request's event
-  sequence is a prefix of the next one's, and the declared tool set never
-  changes. The prefix therefore moves exactly once in a session (the modes
-  one-shot, until Lane 2 removes it).
+  bytes — goal and modes each contribute only their constant skeletons — each
+  request's event sequence is a prefix of the next one's, and the declared
+  tool set never changes. The prefix therefore never moves in a session
+  (CORE-STAB-01 covers the modes side).
 - **Tool prompting**: the six lifecycle tools are codemode-exposed, so every
   text that expects them names the call form — `GOAL_CODEMODE_ACTIONS_LINE`
   in the skeleton, the `active` / `paused` messages, the checkpoints and the
@@ -111,14 +111,14 @@ is audited complete.
 - **Stable declared set**: `syncGoalTools` never adds or removes a goal
   lifecycle tool by goal status or phase (it only guarantees the work tools,
   `get_goal` and `propose_goal_draft`, and keeps the hidden pair out); it
-  re-runs every turn and is idempotent because plan mode restores its entry
-  snapshot on exit. The drafting-phase rules that visibility used to enforce
+  re-runs every turn and is idempotent because nothing ever removes those
+  tools from the declared set (plan gates at call time). The drafting-phase rules that visibility used to enforce
   are execute-time gates: `validateNoDraftingPhase` (complete / pause / abort
   refused during a confirmation or /goal-tweak interview) and
   `validateDraftingInterview` (the question tools answer only inside one).
   Every injected prompt names the codemode call form; a bare `update_goal(...)`
   call is not a declared tool. `"deferred"` exposure is not an option here:
-  pi registers `tool_search` inactive (see `docs/en/memory.md`).
+  pi registers `tool_search` inactive (see `docs/en/notes-index.md`).
 - Upstream fork files must keep their provenance notes — check `FORK.md`
   before rewriting forked logic.
 

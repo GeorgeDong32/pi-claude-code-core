@@ -19,7 +19,7 @@ pi 对每个 manifest 条目只加载一个工厂(见 `package.json` 的 `pi` �
 
 - `pnpm install` —— 安装依赖(pnpm 是本仓库的包管理器)。
 - `pnpm run check` —— lint + 两遍 tsc(主工程与契约工程)。
-- `pnpm run test` —— 单元测试,按框架分流:vitest 跑 `test/lib/` 与 `extensions/modes/`(就近摆放),node:test(经 tsx)跑 `extensions/{effort,goal,review,action-fusion,observation-pack,bg-shell,compaction}/tests/`。
+- `pnpm run test` —— 单元测试,按框架分流:vitest 跑 `test/lib/` 与 `extensions/modes/`(就近摆放),node:test(经 tsx)跑 `extensions/{effort,goal,review,action-fusion,observation-pack,bg-shell,compaction,web-gov}/tests/`。
 - `pnpm run contracts` —— 跨包契约套件(`test/contracts/`)。
 
 **三项门禁全绿(exit 0)才算完成。** 测试一律走 script 入口(`scripts/run-tests.mjs`、

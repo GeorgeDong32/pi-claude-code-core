@@ -57,6 +57,8 @@ export interface PlanSession {
 	entryFields(): PlanEntryFields;
 	restoreFromEntry(last: PlanEntryOverlay | undefined): void;
 	resetOnModeSwitch(mode: PermissionMode, ctx: ExtensionContext): void;
+	/** Remaining-step text while a plan executes; re-announced at session start so a
+	 * session resumed mid-execution re-enters execution with the leftover steps. */
 	executingBlock(): string | undefined;
 	onPlanModeSettled(prev: PermissionMode, cwd: string): void;
 	onTurnEnd(text: string, ctx: ExtensionContext): void;

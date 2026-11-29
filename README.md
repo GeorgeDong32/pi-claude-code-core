@@ -1,10 +1,10 @@
 # @georgedong32/pi-claude-code-core
 
-Unified core extension for the [pi coding agent](https://github.com/earendil-works/pi-coding-agent): permission modes + effort + goal + review in one package, plus rules / memory / mcp-gov / web-gov modules.
+Unified core extension for the [pi coding agent](https://github.com/earendil-works/pi-coding-agent): permission modes + effort + goal + review in one package, plus core-tools / rules / notes-index / session-recall / mcp-gov / web-gov / bg-shell / compaction / bus / ui modules.
 
 > Contributing? Start with [AGENTS.md](AGENTS.md) (agent working guide, 中文版 [AGENTS.zh.md](AGENTS.zh.md)) and the architecture docs under [docs/](docs/README.md) (bilingual, `en/` + `zh/`).
 
-> **Status: P0 scaffold preview (0.1.0-next).** This is an empty shell + shared lib + contract test suite. Function modules land phase by phase (P1 modes/effort/bus → P2 goal/review → P3 rules/memory → P4 mcp-gov/web-gov). Specs live in the parent workspace `../specs/`.
+> **Status: 0.7.0.** All sixteen modules are landed (P1 modes/effort/bus → P2 goal/review → P3 rules/notes-index → P4 mcp-gov/web-gov, plus the SoL-Pi economy absorption, bg-shell, smart compaction and the core-tools family). Specs live in the parent workspace `../specs/`.
 
 ## Install (once released)
 
@@ -35,4 +35,4 @@ Requires `EXA_API_KEY`. (Bare `exa_search`-style direct tool naming is only clai
 
 ## License
 
-MIT. Phase 2 will vendor a fork of capyup/pi-goal (MIT); see `extensions/goal/FORK.md` when it lands.
+MIT. Goal is a vendored fork of capyup/pi-goal (MIT); see `extensions/goal/FORK.md`.

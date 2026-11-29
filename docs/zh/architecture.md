@@ -8,7 +8,7 @@ pi 对每个 manifest 条目只加载一个工厂。`extensions/index.ts` 默认
 函数,按固定顺序对同一个 `ExtensionAPI` 实例依次调用各模块工厂:
 
 ```
-bus → modes → effort → goal → review → rules → protected-writes + notes-index + session-recall → web-gov → mcp-gov → economy(action-fusion, observation-pack)
+bus → modes → core-tools → effort → goal → review → rules → protected-writes → notes-index → session-recall → web-gov → mcp-gov → bg-shell → compaction → ui panels → economy(action-fusion, observation-pack)
 ```
 
 顺序在两处有讲究:
@@ -30,7 +30,7 @@ lib/                  extensions/
 - `lib/` 存放跨模块原语:settings JSON、overlay 选择器、model-id 解析器、
   rule-text 助手、effort 所有权、上下文预算、economy 开关、pi 兼容性探针。
   按规则自包含——需要扩展形状数据的助手用结构化类型。
-- `extensions/` 存放十四个模块。模块间通过两条许可的接缝通信:**直接
+- `extensions/` 存放十六个模块。模块间通过两条许可的接缝通信:**直接
   import**(如 effort/modes 引 `lib/effort-owner.ts`;web-gov 复用
   `mcp-gov/family.ts`)与**能力总线**(只读状态)。
 
@@ -93,7 +93,7 @@ P4 mcp-gov/web-gov,另有 0.2.0 吸收 SoL-Pi economy 的 SPEC 2026-09-29)。
 - **vitest**:`test/lib/`(lib 单元 + 跨模块接线)与 `extensions/modes/`
   (就近 `*.test.ts`)。
 - **node:test 经 tsx**:`extensions/{effort,goal,review,action-fusion,
-  observation-pack}/tests/` —— 各包保留迁移时的框架。
+  observation-pack,bg-shell,compaction,web-gov}/tests/` —— 各包保留迁移时的框架。
 - **契约**(`pnpm run contracts`):`test/contracts/` 钉住跨包表面;内含
   pi 宿主语义套件(`pi-host-semantics.test.ts`),pi 升级破坏被依赖行为时
   第一个亮红灯。

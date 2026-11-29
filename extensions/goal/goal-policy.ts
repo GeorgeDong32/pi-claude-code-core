@@ -27,11 +27,6 @@ export function isCompletableStatus(status: GoalStatusLike): boolean {
 	return status === "active" || status === "paused";
 }
 
-export function validateGoalCreationSlot(goal: Pick<GoalPolicyRecordLike, "status"> | null): PolicyValidation {
-	void goal;
-	return { ok: true };
-}
-
 export function validateGoalCompletion(args: {
 	goal: GoalPolicyRecordLike | null;
 	runningGoalId?: string | null;
@@ -168,6 +163,3 @@ export function shouldArmPostCompactReminder(goal: Pick<GoalPolicyRecordLike, "s
 	return !!goal && isRunnableStatus(goal.status);
 }
 
-export function shouldInjectPostCompactReminder(args: { pending: boolean; goal: Pick<GoalPolicyRecordLike, "sisyphus"> | null }): boolean {
-	return args.pending && !!args.goal;
-}

@@ -267,6 +267,8 @@ export default function permissionModesExtension(pi: ExtensionAPI): void {
       if (mode === "plan") plan.onPlanModeSettled(prev, ctx.cwd);
       await profiles.applyForMode(mode, ctx);
       if (gen !== setModeGeneration) return;
+      // Announce only now: the event names the plan file, which must exist, and
+      // carries the phase, which the steps above settle.
       announceMode(ctx);
       persistState();
       publishInheritedPermissionMode(mode);
@@ -528,7 +530,8 @@ export default function permissionModesExtension(pi: ExtensionAPI): void {
             buildInjectionWarningBlock(signal),
           );
         }
-      } catch {
+      } catch (err) {
+        console.warn("[permission-modes] injection scan failed open:", err);
       }
     }
 
@@ -583,7 +586,7 @@ export default function permissionModesExtension(pi: ExtensionAPI): void {
 
   pi.on("agent_end", async (event, ctx) => {
     if (ctx.hasUI) ctx.ui.setWorkingMessage();
-    if (await plan.onAgentEnd(event, ctx)) return;
+    await plan.onAgentEnd(event, ctx);
   });
 
   const onCompactionAfter = (): void => {
@@ -693,10 +696,9 @@ export default function permissionModesExtension(pi: ExtensionAPI): void {
     statsPresenter.reset();
     publishCapability({ usage: null });
   });
-  pi.on("session_start", (_event, ctx: ExtensionContext) => {
+  pi.on("session_start", (_event, _ctx: ExtensionContext) => {
     clearSessionState();
     setBypassIndicator(pi.getFlag("permission-mode") === "bypass");
-    void ctx;
   });
   pi.on("session_shutdown", () => {
     statsPresenter.reset();

@@ -95,7 +95,7 @@ test("sparse checkpoints keep objective + codemode line; the full variant keeps 
 	assert.doesNotMatch(sparse, /resume note/i);
 	assert.match(full, /<resume_note>/);
 	assert.match(full, /completion audit against the actual current state/);
-	assert.match(sparseContinuationPrompt(current, { rejection: "[AUDITOR REJECTION goalId=goal-abc]" }), /\[AUDITOR REJECTION goalId=goal-abc\]/);
+	assert.match(`${full}\n\n${auditorRejectionBlock("objection", "goal-abc")}`, /\[AUDITOR REJECTION goalId=goal-abc\]/);
 });
 
 test("auditorRejectionBlock: goalId header, 300-char clamp, fixed copy", () => {

@@ -86,11 +86,12 @@ The goal is paused. Do not autonomously continue substantive work unless the use
 }
 
 export function goalPrompt(goal: GoalRecord): string {
+	const note = userNoteBlock(goal);
 	return `[PI GOAL ACTIVE goalId=${goal.id}]
 
 ${untrustedObjectiveBlock(goal)}
-${userNoteBlock(goal) ? `
-${userNoteBlock(goal)}
+${note ? `
+${note}
 ` : ""}
 Available work tools for pursuing the active goal include write, read, bash, and edit. Use those tools directly for file and shell work; do not call get_goal repeatedly to discover tools.
 ${GOAL_CODEMODE_ACTIONS_LINE}
@@ -237,19 +238,15 @@ export const CHECKPOINTS_BETWEEN_FULL = 5;
 
 /** The short checkpoint: enough to keep going without re-sending the audit
  * checklist every run; `continuationPrompt` is the full variant. */
-export function sparseContinuationPrompt(
-	goal: GoalRecord,
-	opts: { resumeNote?: string; rejection?: string } = {},
-): string {
+export function sparseContinuationPrompt(goal: GoalRecord): string {
+	const note = userNoteBlock(goal);
 	return [
 		`<pi_goal_continuation goal_id="${goal.id}" kind="checkpoint">`,
 		`[GOAL CHECKPOINT goalId=${goal.id}]`,
 		"Continue working toward the active pi goal.",
 		"",
 		untrustedObjectiveBlock(goal),
-		...(userNoteBlock(goal) ? ["", userNoteBlock(goal)] : []),
-		...(opts.resumeNote ? ["", resumeNoteBlock(opts.resumeNote)] : []),
-		...(opts.rejection ? ["", opts.rejection] : []),
+		...(note ? ["", note] : []),
 		"",
 		GOAL_CODEMODE_ACTIONS_LINE,
 		"",

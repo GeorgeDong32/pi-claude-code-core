@@ -22,7 +22,7 @@ module factory in a fixed order with the same `ExtensionAPI` instance.
 
 - `pnpm install` — dependencies (pnpm is the package manager).
 - `pnpm run check` — lint plus two tsc passes (main project and the contract suite).
-- `pnpm run test` — unit tests, per framework: vitest for `test/lib/` and `extensions/modes/` (colocated), node:test via tsx for `extensions/{effort,goal,review,action-fusion,observation-pack,bg-shell,compaction}/tests/`.
+- `pnpm run test` — unit tests, per framework: vitest for `test/lib/` and `extensions/modes/` (colocated), node:test via tsx for `extensions/{effort,goal,review,action-fusion,observation-pack,bg-shell,compaction,web-gov}/tests/`.
 - `pnpm run contracts` — the cross-package contract suite (`test/contracts/`).
 
 **All three gates must be exit 0 before a change is considered done.** Run tests

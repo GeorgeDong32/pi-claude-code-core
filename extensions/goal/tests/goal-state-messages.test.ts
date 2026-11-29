@@ -26,11 +26,9 @@ test.afterEach(() => {
 	restoreCoreGlobals(globalsSnapshot);
 });
 
-type Kind = string;
-
-function kinds(host: FakeHost): Kind[] {
+function kinds(host: FakeHost): string[] {
 	return host.sentMessages
-		.map((m) => m.message as { customType?: string; details?: { kind?: Kind } })
+		.map((m) => m.message as { customType?: string; details?: { kind?: string } })
 		.filter((m) => m.customType === "pi-goal-event")
 		.map((m) => m.details?.kind ?? "?");
 }
@@ -64,7 +62,7 @@ async function setupGoal(opts: { approved?: boolean; autoContinue?: boolean; sta
 	return { host, ctx, cwd, cleanup };
 }
 
-test("session resume announces the active goal as a message; pause_goal announces paused with the agent's reason", async () => {
+test("session start announces the active goal as a message; pause_goal announces paused with the agent's reason", async () => {
 	const f = await setupGoal();
 	try {
 		assert.deepEqual(kinds(f.host), ["active"]);

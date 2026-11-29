@@ -40,7 +40,7 @@ export const COMPLETE_STATUS = "complete";
 
 export interface GoalToolsDeps {
 	lifecycle: GoalLifecycle;
-	reconcileFocusedGoalFromDisk: (ctx: ExtensionContext, opts?: { preserveMemoryUsage?: boolean; captureDiskGoal?: { goal: GoalRecord | null } }) => boolean;
+	reconcileFocusedGoalFromDisk: (ctx: ExtensionContext, opts?: { captureDiskGoal?: { goal: GoalRecord | null } }) => boolean;
 	syncGoalPromptFromDisk: (ctx: ExtensionContext, readCtx?: { goal: GoalRecord | null }) => boolean;
 	syncGoalTools: () => void;
 	goalForDisplay: () => GoalRecord | null;

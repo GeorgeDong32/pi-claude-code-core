@@ -25,12 +25,11 @@ import {
 	goalPrompt,
 	pausedGoalPrompt,
 	sparseContinuationPrompt,
-	untrustedObjectiveBlock,
 } from "./prompts/goal-prompts.ts";
 import { buildGoalRunningNotification } from "./widgets/goal-notifications.ts";
 import { createGoalUi } from "./ui.ts";
 
-import { shouldArmPostCompactReminder, shouldInjectPostCompactReminder } from "./goal-policy.ts";
+import { shouldArmPostCompactReminder } from "./goal-policy.ts";
 import { createContinuationLoop } from "./goal-continuation.ts";
 import { createGoalLifecycle, type GoalLifecycle, type TransitionReport } from "./goal-lifecycle.ts";
 import { createPendingAchievementSlot } from "./goal-audit-flow.ts";
@@ -41,12 +40,9 @@ import { widgetGoalProjection } from "./goal-summary.ts";
 import { createGoalCommands } from "./goal-commands.ts";
 import { registerGoalTools } from "./goal-tools.ts";
 
-
 const CONTINUATION_ERROR_PAUSE_THRESHOLD = 2;
 const PROVIDER_ERROR_PAUSE_PREFIX = "provider error: ";
 const PROVIDER_ERROR_PAUSE_ACTION = "Check the model provider or quota (rate limit / credits), then run /goal resume to continue.";
-
-
 
 let unregisterGoalSeam: (() => void) | undefined;
 
@@ -89,6 +85,9 @@ function announceGoalTransitions(
 			return report;
 		};
 	};
+	// Prototype delegation, not a copy: `focused()`, `pool` and the drafting
+	// flags stay live reads of the base, and non-enumerable overrides keep the
+	// wrapper's key shape identical to the bare lifecycle.
 	const wrapped = Object.create(base) as GoalLifecycle;
 	for (const verb of ["create", "focus", "unfocus", "pause", "pauseByAgent", "resume", "activate", "complete", "terminate", "retireForReplacement"] as const) {
 		Object.defineProperty(wrapped, verb, { value: wrap(verb), enumerable: false });
@@ -126,8 +125,8 @@ export default function goalExtension(pi: ExtensionAPI, deps: { now?: () => numb
 			if (!goal) return;
 			const rejection = pendingRejection;
 			pendingRejection = null;
-			const extra = rejection === null ? "" : `\n\n${auditorRejectionBlock(rejection, goal.id)}`;
-			sendGoalEvent("paused", pausedGoalPrompt(goal, pauseExtrasFor(goal), extra), goal);
+			const auditorExtra = rejection === null ? "" : `\n\n${auditorRejectionBlock(rejection, goal.id)}`;
+			sendGoalEvent("paused", pausedGoalPrompt(goal, pauseExtrasFor(goal), auditorExtra), goal);
 		} else if (kind === "complete") {
 			sendGoalEvent("complete", goalCompleteMessage(goal as GoalRecord, lastAuditSummary), goal);
 		} else {
@@ -292,16 +291,15 @@ export default function goalExtension(pi: ExtensionAPI, deps: { now?: () => numb
 		clock.pause();
 	}
 
-
 	function openGoals(): GoalRecord[] {
 		return openGoalsFromPool(lifecycle.pool);
 	}
 
-	function reconcileFocusedGoalFromDisk(ctx: ExtensionContext, opts: { preserveMemoryUsage?: boolean; captureDiskGoal?: { goal: GoalRecord | null } } = {}): boolean {
+	function reconcileFocusedGoalFromDisk(ctx: ExtensionContext, opts: { captureDiskGoal?: { goal: GoalRecord | null } } = {}): boolean {
 		if (isSubagentChildProcess()) return true;
+		// The in-memory usage counters are the truth; the disk copy may lag.
 		return lifecycle.reconcileFromDisk(ctx, { ...opts, preserveMemoryUsage: true });
 	}
-
 
 	function appendFocusEntry(goalId: string | null, reason: GoalFocusReason): void {
 		pi.appendEntry(FOCUS_ENTRY, goalFocusDetails(goalId, reason));
@@ -521,7 +519,6 @@ export default function goalExtension(pi: ExtensionAPI, deps: { now?: () => numb
 		if (startNow && lifecycle.focused()?.autoContinue) queueContinuation(ctx, true);
 	}
 
-
 	pi.registerMessageRenderer<GoalEventDetails>(GOAL_EVENT_ENTRY, renderGoalEvent);
 	pi.registerMessageRenderer<GoalAuditEventDetails>(GOAL_AUDIT_ENTRY, renderGoalAuditEvent);
 
@@ -548,8 +545,6 @@ export default function goalExtension(pi: ExtensionAPI, deps: { now?: () => numb
 		},
 	});
 
-
-
 	registerQuestionnaireTools(pi, () => lifecycle);
 
 	registerGoalTools(pi, {
@@ -569,7 +564,6 @@ export default function goalExtension(pi: ExtensionAPI, deps: { now?: () => numb
 			if (phase === "passed") lastAuditSummary = content;
 		},
 	});
-
 
 	syncGoalTools();
 
@@ -707,6 +701,8 @@ export default function goalExtension(pi: ExtensionAPI, deps: { now?: () => numb
 
 	pi.on("before_agent_start", async (event, ctx) => {
 		syncGoalTools();
+		// The live prompt first: earlier handlers in this chain (modes) already
+		// appended their skeleton to it, and `event.systemPrompt` predates them.
 		const currentSystemPrompt = () => ctx.getSystemPrompt?.() || event.systemPrompt;
 		const incomingGoalId = extractGoalIdFromInjectedMessage(event.messageType === "user" ? event.prompt : "");
 
@@ -735,7 +731,7 @@ export default function goalExtension(pi: ExtensionAPI, deps: { now?: () => numb
 		reconcileFocusedGoalFromDisk(ctx);
 		const focused = lifecycle.focused();
 		runningGoalId = focused?.status === "active" ? focused.id : null;
-		if (focused?.status === "active" && postCompactReminderPending && shouldInjectPostCompactReminder({ pending: postCompactReminderPending, goal: focused })) {
+		if (postCompactReminderPending && focused?.status === "active") {
 			postCompactReminderPending = false;
 			let summary = "The conversation was just compacted. Re-read the objective and continue from the actual artifacts and state; do not rely on memory of the earlier chat.";
 			try {

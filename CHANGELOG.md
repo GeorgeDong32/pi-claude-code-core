@@ -24,18 +24,9 @@
 - **goal 状态改走消息层(Lane 1,前缀稳定性批)**:system prompt 里 goal 只剩一段常量骨架 `## Goal mode`,激活块、paused 块、审计驳回段、未聚焦提示、压缩后 resync、过期 checkpoint 提示全部改为只追加的 `pi-goal-event` 消息(new kinds `active` / `paused` / `complete` / `aborted` / `resync`),历史消息不再被改写;续跑 checkpoint 改为「激活/恢复后第一条完整,每两条完整之间 4 条 sparse」。回测里 goal 相关的缓存失效(113 次 / $22.40)由此消失:整个生命周期里 system prompt 字节不变(GOAL-STAB-01 在真实宿主上钉住)。
 - **注释大清扫（no-comments sweep，spec 2026-11-28-no-comments-sweep）**：`extensions/`、`lib/`、`types/`、`scripts/` 与全部测试共 **342 个文件、净 −6,697 行**（这些文件里的纯注释行从 7,194 降到 628）——文件头（spec ID + 设计决策块）、票号/日期/审查轮、步骤旁白、`IMPORTANT` / `do not remove` 类说教、只解释我们自己代码的注释。保留：license 与来源声明（vendored pi-bg-bash 版权、SoL-Pi / Claude Code port 行）、代码表达不了的外部约束（pi 的 `moduleCache: false`、`entry_appended` 对扩展不可见、dash 不认 `pipefail` 等）、公共 API 契约文档（`types/index.d.mts`）。零代码改动（TypeScript printer 去注释后逐文件与改前相同）。AGENTS.md 约定从「文件头注释即文档」改为「不写文件头、不写叙述；不变量写在 docs/ 和契约测试里」；`scripts/lint-comments.mjs` 新增「文件头超过 8 行」规则、扫描范围扩到 `test/`、日期豁免表从 60 条缩到 1 条。顺带更正 `docs/{en,zh}/modes.md`：`PERMISSION_MODES_INHERITED_MODE` 由 core 自己写入（父进程环境），不是 pi-subagents 生产的。
 
-- **memory 索引紧凑化（context diet v3）**：索引行从 `- [slug](slug.md) — description` 改为 `- slug — description`（slug 即文件名主干，policy 写明 `<dir>/<slug>.md` 或 `memory_lookup`），描述原样不截、超 80 字符的行尾标 `⚠`；policy 加三行「知识地图」（仓库事实 / 过去会话 / 额外知识根 → `knowledge_search`）。本机项目记忆实测（组装注入里的索引节）：改前行格式 14.9K；存量重写后仍用旧格式 10.6K；换新行格式 8.4K 字符。
-- **memory 写侧规矩**：`description` 至多 `DESCRIPTION_MAX`（80）字符、名词短语带主题关键词 —— `store.ts` 在 add / 带新 description 的 replace 上拒收超长项（reason 明示），`automation` 在落盘前先做一次有界改写（`rewriteTooLongDescriptions`，按 index 回填，仍超长或不合法则不改）；描述必须单行（含换行的 add / replace 拒收）；抽取 prompt 与 policy 模板同步写明上限；`/memory-consolidate` 的写入同样过上限检查；会话开始发现存量违规时 notify 一次列出条目。importers 与手写文件不经 store，靠 ⚠ 标记与该提示兜底。
+- **memory 模块的未发布改动作废**：索引紧凑化、写侧规矩、用户层退役、整合仅手动、召回边界触发、会话稳定注入、policy 精简——这些 Changed 条目描述的模块已在同一未发布周期内整体下线（见下方 Removed），仅存档。
 
-- **BREAKING — memory 用户层退役（spec 2026-11-23-memory-policy）**：跨项目用户层 `~/.pi/agent/memory/` 不再注入、不再召回、不再写入、不再整合，且无设置开关（此前依赖双层注入/召回的会话行为直接改变）。遗留文件只读保留（pinned 文件仍注入直到迁移完成），guard 直接拒绝任何写入该目录的操作并给迁移指引；`memoryWriteRoots` 只剩项目目录，用户目录失去审批 carve-out；`/memory-import-hermes` 全部落项目层（user 类型段转 `reference`）。跨项目知识应迁移到用户自己的笔记（Obsidian）。`/memory` 面板显示退役状态与迁移提示。
-- **BREAKING — memory 整合改为仅手动**：删除 turn_end 自动整合触发器及其节流/2-per-session/inFlight 状态机与 `ConsolidationTrigger`；`/memory-consolidate` 手动发送 directive（仅项目层，`user` 参数被拒绝并提示退役）。超预算商店在 `/memory` 诊断可见。
-- **memory 召回改为任务边界触发（BREAKING）**：删除 warmup/cooldown 门槛、`PI_CORE_RECALL_{WARMUP,COOLDOWN}_TURNS` 环境变量接缝与 message_end steer 路径；召回只在 session start / compaction 后前 `RECALL_BOUNDARY_TURNS`（2）条真实用户消息上运行（仅 prompt 路径）。超时（默认 `recallWaitMs` 0→**5000**，钳制 1s–15s）= abort + 丢弃，删除延迟投递链（`delivery` 恒为 `"immediate"`，新增 `stats.late`）；候选池排除本会话写入的文件（回声过滤），预算收紧为 ≤3 文件 / 16KB 每会话（原 5 / 60KB）。`RecallDetailsV1` 字段集与队列记录形状不变（P0-CT-08/09）。
-- **memory 会话稳定注入**：policy 块仅在 session start / compaction 计数变化时重建 —— 会话中途的 memory 写入不再翻转 system prompt（保护 KV 缓存）。
-- **memory policy 精简**：单层 policy 块命名真实项目目录；写作指引排除「当前需求/未决问题/待确认事项」；禁止在项目记忆目录之外写 memory。`userLayerSection`/`projectLayerSection`/`USER_INDEX_MAX`/user→project 路由（RV-15）删除。
-
-### BREAKING
-
-- **`model-profiles.json` 的按模式 `skills` / `tools` 键移除**:技能清单不再随模式过滤(系统提示里的 skill 列表恒定),`tools` 本就是无调用者的死键;配置里仍写这两个键会被忽略并告警一次。plan 模式的工具限制一直由调用期门禁执行,不受影响。
+- **BREAKING — `model-profiles.json` 的按模式 `skills` / `tools` 键移除**:技能清单不再随模式过滤(系统提示里的 skill 列表恒定),`tools` 本就是无调用者的死键;配置里仍写这两个键会被忽略并告警一次。plan 模式的工具限制一直由调用期门禁执行,不受影响。
 
 ### Removed
 

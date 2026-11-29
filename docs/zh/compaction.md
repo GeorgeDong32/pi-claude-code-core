@@ -52,7 +52,7 @@ JSON 报告包含预压耗时/提前 token 量的 p50/p90、触发 threshold 兜
   Tier A/B 自检。
 - **兜底**（`fallback.ts`）：`session_before_compact` 供稿腿，单一总 deadline；
   原生摘要只审计（FB-08）不拦截。
-- **seam**（`lib/compaction-seam.ts`）：goal/modes/memory 在 draft 路径每次确认提交
+- **seam**（`lib/compaction-seam.ts`）：goal/modes 在 draft 路径每次确认提交
   恰好一次触发；原生路径走它们自己的 pi 事件。
 
 配置：`~/.pi/agent/core-compaction.json`（ST-02）、环境变量

@@ -9,7 +9,7 @@ exports the assembly function and runs the module factories in a fixed order
 against one shared `ExtensionAPI` instance:
 
 ```
-bus → modes → effort → goal → review → rules → protected-writes + notes-index + session-recall → web-gov → mcp-gov → economy(action-fusion, observation-pack)
+bus → modes → core-tools → effort → goal → review → rules → protected-writes → notes-index → session-recall → web-gov → mcp-gov → bg-shell → compaction → ui panels → economy(action-fusion, observation-pack)
 ```
 
 Order matters in two places:
@@ -33,7 +33,7 @@ shared primitives     modules, one directory each
   model-id parser, rule-text helpers, effort owner, context budget, economy
   switches, pi compatibility probes. Self-contained by rule — helpers that
   need extension-shaped data use structural typing.
-- `extensions/` holds the fourteen modules. Modules talk to each other through
+- `extensions/` holds the sixteen modules. Modules talk to each other through
   two sanctioned seams: **direct imports** (e.g. effort/modes import
   `lib/effort-owner.ts`; web-gov reuses `mcp-gov/family.ts`) and the
   **capability bus** (read-only state).
@@ -66,6 +66,8 @@ Details: [bus.md](bus.md).
 | `mcp-gov` | new (P4) | MCP rule family, broker mirror, /core panel |
 | `action-fusion` | NVlabs/SoL-Pi port | write/edit + `then_run` in one turn |
 | `observation-pack` | NVlabs/SoL-Pi port | large tool results → placeholder + obs_recall paging |
+| `bg-shell` | gvanderclay/pi-bg-bash v0.2.1 (vendored) | background shell tasks: `bg-<n>` logs, /tasks, TaskOutput/TaskStop/TaskList |
+| `compaction` | new (SC, 2026-11-11) | smart-compaction controller: policy/state/telemetry, draft summarizer, seam |
 | `bus` | new (P1) | capability snapshot |
 | `ui` | new (DC5) | presentation adapters: cctui primary, core fallback |
 
@@ -108,7 +110,7 @@ per-module implementation status in `PROGRESS.md`.
 - **vitest**: `test/lib/` (lib units + cross-module wiring) and
   `extensions/modes/` (colocated `*.test.ts`).
 - **node:test via tsx**: `extensions/{effort,goal,review,action-fusion,
-  observation-pack}/tests/` — each migrated package kept its framework.
+  observation-pack,bg-shell,compaction,web-gov}/tests/` — each migrated package kept its framework.
 - **contracts** (`pnpm run contracts`): `test/contracts/` pins cross-package
   surfaces; includes a host-semantics suite (`pi-host-semantics.test.ts`)
   that is the first red light when a pi upgrade breaks an assumed behavior.

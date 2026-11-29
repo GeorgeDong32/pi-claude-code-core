@@ -67,7 +67,7 @@ results below have not been recalibrated by adding instrumentation.
 - **Fallback** (`fallback.ts`): `session_before_compact` supply leg under a
   single total deadline; native summaries are audited (FB-08), never
   intercepted.
-- **Seam** (`lib/compaction-seam.ts`): goal/modes/memory hooks fire exactly
+- **Seam** (`lib/compaction-seam.ts`): goal/modes hooks fire exactly
   once per confirmed commit (draft path) and once via their own pi events
   (native path).
 

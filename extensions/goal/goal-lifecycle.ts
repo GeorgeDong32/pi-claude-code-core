@@ -1,4 +1,4 @@
-import { asRecord, cloneGoal, createGoal, type DraftingFocus, type GoalCreationConfig, type GoalFocusEntry, type GoalRecord } from "./goal-record.ts";
+import { asRecord, cloneGoal, createGoal, type DraftingFocus, type GoalCreationConfig, type GoalFocusEntry, type GoalRecord, type GoalFocusReason, type StopReason } from "./goal-record.ts";
 import { buildAbortedByAgentGoal, buildPausedByAgentGoal } from "./goal-policy.ts";
 import { mergeFocusedGoalWithDisk, resolveSessionFocus } from "./goal-pool.ts";
 import { GOAL_PROGRESS_TOOL_NAMES, POST_STOP_ALLOWED_TOOLS } from "./goal-tool-names.ts";
@@ -7,8 +7,6 @@ export interface LifecycleCtx {
 	cwd: string;
 }
 
-export type GoalFocusReason = import("./goal-record.ts").GoalFocusReason;
-export type StopReason = import("./goal-record.ts").StopReason;
 
 export interface GoalConfirmationIntent {
 	focus: DraftingFocus;
@@ -718,7 +716,7 @@ export function createGoalLifecycle(ports: GoalLifecyclePorts): GoalLifecycle {
 				effects.push(`nudge-reset:${current.id}`);
 			}
 			const setReport = setGoalInternal(null, ctx, { focusReason: kind === "clear" ? "cleared" : "aborted" });
-			return { kind: "terminate", previousGoalId: current?.id ?? null, nextGoalId: null, record: archived ? cloneOut(archived) : undefined, effects: [...effects, ...setReport.effects] , reason: (opts?.by === "agent" ? opts.reason : opts?.note)?.trim() || undefined };
+			return { kind: "terminate", previousGoalId: current?.id ?? null, nextGoalId: null, record: archived ? cloneOut(archived) : undefined, effects: [...effects, ...setReport.effects] , reason: (opts.by === "agent" ? opts.reason : opts.note)?.trim() || undefined };
 		},
 	};
 }

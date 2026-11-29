@@ -17,7 +17,7 @@ import { handleGoalSettings } from "./goal-settings.ts";
 
 export interface GoalCommandsDeps {
 	lifecycle: GoalLifecycle;
-	reconcileFocusedGoalFromDisk: (ctx: ExtensionContext, opts?: { preserveMemoryUsage?: boolean; captureDiskGoal?: { goal: GoalRecord | null } }) => boolean;
+	reconcileFocusedGoalFromDisk: (ctx: ExtensionContext, opts?: { captureDiskGoal?: { goal: GoalRecord | null } }) => boolean;
 	syncGoalPromptFromDisk: (ctx: ExtensionContext, readCtx?: { goal: GoalRecord | null }) => boolean;
 	persist: (ctx?: ExtensionContext, readCtx?: { goal: GoalRecord | null }) => void;
 	syncGoalTools: () => void;

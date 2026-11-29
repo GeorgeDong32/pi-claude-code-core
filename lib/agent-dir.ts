@@ -2,15 +2,14 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 
 /** The agent config directory core reads and writes: the host's `--agent-dir`
- * (PI_CODING_AGENT_DIR) when set, else `<HOME>/.pi/agent`. HOME is read from
- * process.env (not os.homedir()) so a sandboxed HOME is honored inside
- * worker threads, where os.homedir() still sees the real environment. */
+ * (PI_CODING_AGENT_DIR) when set, else `<HOME>/.pi/agent`. HOME comes from
+ * process.env, not os.homedir(), because a worker thread's os.homedir() still
+ * sees the real environment and tests sandbox HOME through process.env. */
 export function coreAgentDir(): string {
-	const env = process.env.PI_CODING_AGENT_DIR;
-	if (env && env.trim()) {
-		if (env === "~") return homedir();
-		if (env.startsWith("~/")) return join(homedir(), env.slice(2));
-		return env;
-	}
-	return join(process.env.HOME ?? homedir(), ".pi", "agent");
+	const home = process.env.HOME ?? homedir();
+	const env = process.env.PI_CODING_AGENT_DIR?.trim();
+	if (!env) return join(home, ".pi", "agent");
+	if (env === "~") return home;
+	if (env.startsWith("~/")) return join(home, env.slice(2));
+	return env;
 }
