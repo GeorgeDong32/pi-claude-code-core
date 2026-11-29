@@ -111,6 +111,13 @@ prompt path).
   `modes` channel (and `display.footer`) on the bus, plus the legacy
   `__piPermissionModes` / `__pmWorkingStats` keys.
 - **Session entries**: `modes` type (contract-pinned, P0-CT-08).
+- **Messages**: `pi-modes-event` custom messages (`display:false`, never start or
+  steer a run; contract MODES-MSG-01): `mode` (`[PERMISSION MODE <mode>]` at
+  session start and after every switch settles; plan adds the plan file;
+  plan execution is `mode: auto` + `phase: executing` with the remaining
+  steps, re-announced on resume), `compliance` (right after a blocked call —
+  auto denials, ask denials and the headless path alike; the text keeps its
+  `[Auto]` prefix), `injection` (once per distinct signal per session).
 
 ## Internal map
 
@@ -124,18 +131,28 @@ prompt path).
 | Rule families (seam) | `rule-families.ts` | `registerRuleFamily` — the extension point web-gov/mcp-gov/core-tools use; session grants, adjudication cache, bypass state. `core-tools` (`extensions/core-tools/`, rules in `lib/core-internal-tools.ts`) is the one family that defaults to **allow**: core's own bounded-effect tools (goal lifecycle, `session_recall`, `obs_recall`, `pi_review_report`) and codemode scripts that only name them skip the classifier and the prompt, so a classifier outage no longer stalls goal completion; an explicit user rule still wins (deny > ask > allow, `Core(update_goal)` / `Core*`), and any script that touches another tool, discovery, `models`, escapes or `constructor` falls back to today's classifier path |
 | Auto classifier | `classifier-client.ts`, `classifier-prompt.ts`, `classifier-prompts/`, `classifier-transcript.ts`, `classifier-tool*.ts`, `classifier-redact.ts`, `classifier-messages.ts` | Optional LLM classifier for auto mode; reads AGENTS.md context, redacts secrets, caches verdicts |
 | Subagent integration | `permission-forwarding.ts`, `mode-inherit.ts`, `forwarding-responder.ts` | Approval forwarding via `~/.pi/agent/sessions/permission-modes-forwarding/sessions/<id>/{requests,responses}` (P0-CT-05) — the parent-side responder (poller + claimed ids + response writer) lives in `forwarding-responder.ts`; `PERMISSION_MODES_INHERITED_MODE` inheritance (P0-CT-04) |
-| Profiles | `profiles.ts` | Model profiles (`provider/model[:effort]` via `lib/model-id.ts`); `applyProfileModelForMode` returns undefined when unset — no silent medium default |
+| Profiles | `profiles.ts` | Model profiles (`provider/model[:effort]` via `lib/model-id.ts`); `applyProfileModelForMode` returns undefined when unset — no silent medium default. The per-mode `skills` / `tools` keys are retired (BREAKING 2026-11-29): ignored with a one-time warning — the skill list no longer changes with the mode, plan gates tools at call time |
 | Plan mode | `plan-session.ts`, `session-branch.ts`, `branch-stats.ts`, `fusion-tools.ts`, `injection-probe.ts`, `denial-tracking.ts`, `config.ts`, `plan.ts`, `plan-gate.ts` | `plan-session.ts` = the PlanSession state owner (E13b/CORE-17: executing flag, phase, todos, offer cooldown/suppress, tool snapshot; registers /plan-execute + plan_ready); plan text/file primitives in `plan.ts`; `plan-gate.ts` = the pure plan hard-limit block (P0-1); index.ts keeps mode state and the persisted-entry assembly |
 | Working stats | `working-stats.ts` | **AR1005-ST (2026-10-05)**: the streaming-stats cache — cheap key = sessionManager instance (WeakMap id) + sessionId + leafId (the LEGAL empty-branch null is cacheable; a missing/throwing getter is uncacheable, never "empty"). Key hit on message_update = ZERO getBranch/getContextUsage calls (measured: 0 across 200 updates at 1K/10K/50K branches; baseline made 200 getBranch calls — the reproduced 2M parent-map reads at 10K). Invalidation: reset on session_start/session_tree/session_shutdown; invalidate on session_compact; markDirty on message_end (fires before the host append — belt-and-suspenders with the leafId key, contract AR1005-ST-HOST pins the real-SessionManager leaf move); onModelChange on model_select; force on turn_start/turn_end (committed-final), forceUsage on before_provider_request (no unconditional branch re-sum). Old hosts without the cheap key keep the uncached read path (peer floor unchanged); failed reads are never cached as successful empty snapshots |
 | Bash risk analysis | `bash-analysis.ts` | Tiered safe/destructive/auto-fallback/auto-approvable adjudication (carved from the old `utils.ts`, arch review C3) |
 | Path safety & project identity | `path-safety.ts` | Outside-cwd/sensitive-path detection; project root/id/tmp-dir (carved from `utils.ts`) |
 | Outside-write snapshots | `outside-writes.ts`, `outside-writes-commands.ts` | `<ts>__<hash>.json` track/list/restore/pop engine (carved from `utils.ts`); `/outside-writes` + `/undo-outside-writes` command layer in `outside-writes-commands.ts` |
-| Mode prompt surgery | `mode-prompt.ts` | Anchored mode-reminder injection + skill-block filtering (carved from `utils.ts`) |
+| Mode prompt | `mode-prompt.ts` | `MODES_MODE_SKELETON`, the one constant contribution to the system prompt (every mode's contract + the untrusted-output discipline), injected between the `<!-- permission-modes:context -->` markers idempotently; `modeEventText` / `complianceEventText` build the `pi-modes-event` bodies. Per-mode skill filtering is gone (2026-11-29) |
 | Auto risk | `auto-risk.ts` | Bash category patterns + outside-cwd write risk for auto mode (carved from `utils.ts`) |
 | UI | `ui/footer.ts`, `ui/meta.ts`, `ui/confirm.ts`, `ui/plan-widget.ts`, `ui/plan-approval-dialog.ts` | `MODE_META` single-sources icon/label/role (bus `meta` channel) |
 
 ## Invariants & gotchas
 
+- **The system prompt is session-static.** modes writes only the constant
+  `MODES_MODE_SKELETON`; mode, plan phase, reminders, compliance and injection
+  warnings travel as append-only `pi-modes-event` messages and the `context`
+  projection edits nothing (the old `modes-context` keep-last rewrite is
+  gone). Entering plan mode does not touch the declared tool set — `plan_ready`
+  is always declared and refused at execute time outside plan; the plan gate
+  (`plan-gate.ts`, consulted before the allowlist in `adjudicate.ts`) blocks
+  every mutating call at call time. Pinned by `test/contracts/
+core-prompt-stability.host.test.ts` (CORE-STAB-01: ask → plan → auto → bypass,
+  a blocked call and an injection signal, one byte-identical system prompt).
 - **[C4] self-modification boundary** (`protected-paths.ts`,
   `protected-writes.ts`): `write`/`edit` onto `~/.pi/agent/permission-modes.json`,
   `~/.pi/agent/settings.json`, `~/.pi/agent/rules/`, `<cwd>/.pi/rules/` or

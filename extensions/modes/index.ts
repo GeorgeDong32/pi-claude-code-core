@@ -31,7 +31,6 @@ import {
 import {
   buildInjectionWarningBlock,
   scanBranchForInjectionSignals,
-  TOOL_OUTPUT_INJECTION_WARNING,
 } from "./injection-probe.ts";
 import {
   readBranchMessages,
@@ -49,7 +48,19 @@ import {
   formatMergedRulesForDisplay,
   type PermissionRule,
 } from "./permissions.ts";
-import { PermissionMode, PlanPhase, filterSkillsFromPrompt, injectModePrompt, resolveModePrompt } from "./mode-prompt.ts";
+import {
+  ComplianceEvent,
+  InjectionEvent,
+  MODES_EVENT_ENTRY,
+  MODES_MODE_SKELETON,
+  ModeEvent,
+  ModesEventDetails,
+  PermissionMode,
+  PlanPhase,
+  complianceEventText,
+  injectModePrompt,
+  modeEventText,
+} from "./mode-prompt.ts";
 import {
 	createPermissionAdjudicator,
 	type ToolCallRequest,
@@ -67,7 +78,6 @@ import {
   applyInheritedModeForChild,
   publishInheritedPermissionMode,
 } from "./mode-inherit.ts";
-import { resolveSkillFilter } from "./profiles.ts";
 import { createProfileController, registerProfileSurfaces } from "./profile-apply.ts";
 
 type Mode = PermissionMode;
@@ -89,10 +99,7 @@ let unregisterModesSeam: (() => void) | undefined;
 export default function permissionModesExtension(pi: ExtensionAPI): void {
   let fallbackAdapter = createFallbackAdapter({ hasUI: false, setWorkingMessage: () => {}, theme: { fg: (_r, s) => s } });
   let currentMode: Mode = "ask";
-  let needsAskReminder = false;
-  let needsBypassSecurityReminder = false;
-  let pendingComplianceInject = false;
-  let complianceCategory = "";
+  let lastInjectionSignal: string | null = null;
   let classifierConfig = resolveClassifierConfig(loadPermissionModesConfig());
   let autoModeConfig = resolveAutoModeConfig(loadPermissionModesConfig());
   let basePermissionRules: PermissionRule[] = [];
@@ -101,13 +108,43 @@ export default function permissionModesExtension(pi: ExtensionAPI): void {
   let batchDupIndex: BatchDupIndex | null = null;
   const parentLoopBreaker = createParentLoopBreaker();
 
+  function sendModesEvent(details: ModesEventDetails, content: string): void {
+    try {
+      pi.sendMessage(
+        { customType: MODES_EVENT_ENTRY, content, display: false, details },
+        { triggerTurn: false },
+      );
+    } catch (err) {
+      // An announcement must never turn a permission decision into an error.
+      console.warn("[permission-modes] failed to send a modes event:", err);
+    }
+  }
+
+  function announceMode(ctx: ExtensionContext): void {
+    const executing = plan.executingBlock();
+    const planFile =
+      currentMode === "plan" ? shortenPath(ensurePlanFile(ctx.cwd)) : undefined;
+    const event: ModeEvent = {
+      kind: "mode",
+      mode: currentMode,
+      phase: currentMode === "plan" || executing ? plan.phase : undefined,
+      planFile,
+      timestamp: Date.now(),
+    };
+    const text = modeEventText(event);
+    sendModesEvent(event, executing ? `${text}\n${executing}` : text);
+  }
+
   const approval = createApprovalFlow({
     reloadRules: reloadMergedPermissionRules,
     setMode,
     getAutoEngine: () => autoEngine,
     setCompliance: (inject, category) => {
-      pendingComplianceInject = inject;
-      complianceCategory = category;
+      if (!inject) return;
+      sendModesEvent(
+        { kind: "compliance", category, timestamp: Date.now() } satisfies ComplianceEvent,
+        complianceEventText(category),
+      );
     },
   });
 
@@ -129,6 +166,9 @@ export default function permissionModesExtension(pi: ExtensionAPI): void {
     getMode: () => currentMode,
     setModeRaw: (mode) => {
       currentMode = mode;
+    },
+    onExecutionStart: (ctx) => {
+      announceMode(ctx);
     },
     persistState,
     applyProfileForMode: (mode, ctx) => profiles.applyForMode(mode, ctx),
@@ -193,10 +233,6 @@ export default function permissionModesExtension(pi: ExtensionAPI): void {
 
 
 
-  function applyToolRestrictions(): void {
-    plan.applyToolRestrictions();
-  }
-
   let setModeGeneration = 0;
   let modeSwitchTail: Promise<void> = Promise.resolve();
 
@@ -213,10 +249,6 @@ export default function permissionModesExtension(pi: ExtensionAPI): void {
     }
 
     currentMode = mode;
-    needsAskReminder = mode === "ask";
-    needsBypassSecurityReminder = mode === "bypass";
-    pendingComplianceInject = false;
-    complianceCategory = "";
     plan.resetOnModeSwitch(mode, ctx);
 
     if (mode === "auto") {
@@ -226,7 +258,6 @@ export default function permissionModesExtension(pi: ExtensionAPI): void {
       applyAutoModePermissionStrip();
     }
 
-    applyToolRestrictions();
     clearModesStatus(ctx);
     setBypassIndicator(mode === "bypass");
     if (gen !== setModeGeneration) return;
@@ -236,6 +267,7 @@ export default function permissionModesExtension(pi: ExtensionAPI): void {
       if (mode === "plan") plan.onPlanModeSettled(prev, ctx.cwd);
       await profiles.applyForMode(mode, ctx);
       if (gen !== setModeGeneration) return;
+      announceMode(ctx);
       persistState();
       publishInheritedPermissionMode(mode);
       publishCapability({ mode });
@@ -476,8 +508,6 @@ export default function permissionModesExtension(pi: ExtensionAPI): void {
     publishInheritedPermissionMode(currentMode);
     publishCapability({ mode: currentMode });
 
-    applyToolRestrictions();
-
     classifierConfig = resolveClassifierConfig(loadPermissionModesConfig());
     autoModeConfig = resolveAutoModeConfig(loadPermissionModesConfig());
     reloadMergedPermissionRules(ctx.cwd);
@@ -485,100 +515,26 @@ export default function permissionModesExtension(pi: ExtensionAPI): void {
     const systemPromptBase =
       event?.systemPrompt ?? ctx?.getSystemPrompt?.() ?? "";
 
-    let modeBlock = "";
-    const complianceBlock = pendingComplianceInject
-      ? resolveModePrompt({
-          mode: currentMode,
-          pendingComplianceInject: true,
-          complianceCategory,
-        })
-      : "";
-
-    const execBlock = plan.executingPromptBlock(complianceBlock);
-    if (execBlock !== undefined) {
-      modeBlock = execBlock;
-    } else {
-      const planPath =
-        currentMode === "plan" ? shortenPath(ensurePlanFile(ctx.cwd)) : undefined;
-      modeBlock = resolveModePrompt({
-        mode: currentMode,
-        planPhase: plan.phase,
-        planFilePath: planPath,
-        needsAskReminder,
-        needsBypassSecurityReminder,
-        pendingComplianceInject,
-        complianceCategory,
-      });
-    }
-
-    if (pendingComplianceInject) {
-      pendingComplianceInject = false;
-      complianceCategory = "";
-    }
-    if (needsAskReminder) needsAskReminder = false;
-    if (needsBypassSecurityReminder) needsBypassSecurityReminder = false;
-
-    let injectionBlock = "";
     if (currentMode === "auto" || currentMode === "bypass") {
-      injectionBlock = TOOL_OUTPUT_INJECTION_WARNING;
       try {
         const messages = readBranchMessages(ctx.sessionManager, 12);
         const signal = scanBranchForInjectionSignals(
           messages.length > 0 ? messages : (((ctx as any).messages ?? []) as never[]),
         );
-        if (signal) {
-          injectionBlock = buildInjectionWarningBlock(signal);
+        if (signal && signal !== lastInjectionSignal) {
+          lastInjectionSignal = signal;
+          sendModesEvent(
+            { kind: "injection", signal, timestamp: Date.now() } satisfies InjectionEvent,
+            buildInjectionWarningBlock(signal),
+          );
         }
       } catch {
       }
     }
 
-    const skillFilter = resolveSkillFilter(profiles.config, currentMode);
-    let workingPrompt = systemPromptBase;
-    if (skillFilter.length !== 1 || skillFilter[0] !== "*") {
-      if (workingPrompt) {
-        const filtered = filterSkillsFromPrompt(workingPrompt, skillFilter);
-        if (
-          skillFilter.length > 0 &&
-          filtered === workingPrompt &&
-          workingPrompt.includes("<skill")
-        ) {
-          console.warn(
-            `[permission-modes] Skill filter for mode "${currentMode}" was a no-op ` +
-              `(${skillFilter.length} skill(s) requested: ${skillFilter.join(", ")}).`,
-          );
-        }
-        workingPrompt = filtered;
-      }
-    }
-
-    const anchored = injectModePrompt(workingPrompt, modeBlock);
-    const withInjection =
-      injectionBlock && anchored
-        ? `${anchored}\n\n${injectionBlock}`
-        : injectionBlock && !anchored
-          ? injectionBlock
-          : anchored;
-    if (withInjection !== workingPrompt || modeBlock || injectionBlock) {
-      return { systemPrompt: withInjection || workingPrompt };
-    }
+    const anchored = injectModePrompt(systemPromptBase, MODES_MODE_SKELETON);
+    if (anchored !== systemPromptBase) return { systemPrompt: anchored };
     return undefined;
-  });
-
-  pi.on("context", async (event) => {
-    const msgs = event.messages;
-    let lastIdx = -1;
-    for (let i = 0; i < msgs.length; i++) {
-      const custom = msgs[i] as { customType?: string };
-      if (custom?.customType === "modes-context") lastIdx = i;
-    }
-    if (lastIdx === -1) return undefined;
-    return {
-      messages: msgs.filter((m, i) => {
-        const custom = m as { customType?: string };
-        return custom?.customType !== "modes-context" || i === lastIdx;
-      }),
-    };
   });
 
   pi.on("turn_start", async (_event, ctx) => {
@@ -632,9 +588,6 @@ export default function permissionModesExtension(pi: ExtensionAPI): void {
 
   const onCompactionAfter = (): void => {
     statsPresenter.invalidate();
-    if (currentMode === "bypass") {
-      needsBypassSecurityReminder = true;
-    }
     persistState();
   };
 
@@ -707,10 +660,8 @@ export default function permissionModesExtension(pi: ExtensionAPI): void {
     } catch {
     }
 
-    applyToolRestrictions();
     plan.onSessionStartUi(ctx);
-    if (currentMode === "ask") needsAskReminder = true;
-    if (currentMode === "bypass") needsBypassSecurityReminder = true;
+    announceMode(ctx);
     if (ctx.hasUI) {
       installModesFooter(ctx, () => ({ mode: currentMode, gitBranch, activeProfile: profiles.active, thinkingLevel: pi.getThinkingLevel() }));
       clearModesStatus(ctx);

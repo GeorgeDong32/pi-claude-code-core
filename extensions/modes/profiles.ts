@@ -8,8 +8,6 @@ import { coreAgentDir } from "../../lib/agent-dir.ts";
 export interface ModeConfig {
 	model?: string
 	effort?: string
-	skills?: string[]
-	tools?: string[]
 }
 
 export interface ModelProfile {
@@ -156,17 +154,27 @@ export function listProfiles(config: ModelProfilesConfig): string[] {
 	)
 }
 
+let warnedRetiredKeys = false
+
+/** `skills` / `tools` used to filter the prompt per mode; both moved out of
+ * profiles when the system prompt became session-static (the skill list no
+ * longer changes with the mode, and plan gates tools at call time). */
+function warnRetiredKeys(entry: ModeConfig): void {
+	if (warnedRetiredKeys || !("skills" in entry || "tools" in entry)) return
+	warnedRetiredKeys = true
+	console.warn(
+		"[permission-modes] model-profiles.json: the per-mode `skills` and `tools` keys are retired and ignored " +
+			"(skills stay listed in every mode; plan mode gates tools at call time).",
+	)
+}
+
 function normalizeModeEntry(
 	entry: string | ModeConfig | undefined,
 ): ModeConfig {
-	if (entry === undefined) return { skills: ["*"], tools: ["*"] }
-	if (typeof entry === "string") return { model: entry, skills: ["*"], tools: ["*"] }
-	return {
-		model: entry.model,
-		effort: entry.effort,
-		skills: entry.skills ?? ["*"],
-		tools: entry.tools ?? ["*"],
-	}
+	if (entry === undefined) return {}
+	if (typeof entry === "string") return { model: entry }
+	warnRetiredKeys(entry)
+	return { model: entry.model, effort: entry.effort }
 }
 
 export function resolveModeConfig(
@@ -189,24 +197,7 @@ export function resolveModeConfig(
 		}
 	}
 
-	return { skills: ["*"], tools: ["*"] }
-}
-
-export function resolveSkillFilter(
-	config: ModelProfilesConfig,
-	mode: "ask" | "plan" | "auto" | "bypass",
-): string[] {
-	return resolveModeConfig(config, mode).skills ?? ["*"]
-}
-
-export function resolveToolFilter(
-	config: ModelProfilesConfig,
-	mode: "ask" | "plan" | "auto",
-): string[] | "*" {
-	const mc = resolveModeConfig(config, mode)
-	const raw = mc.tools ?? ["*"]
-	if (raw.length === 1 && raw[0] === "*") return "*"
-	return [...new Set([...raw, "read"])]
+	return {}
 }
 
 export function profileExists(

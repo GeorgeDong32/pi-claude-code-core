@@ -89,9 +89,9 @@ Details: [bus.md](bus.md).
   (rules, notes index, mode skeleton, goal skeleton) enters it; time-varying
   state travels as append-only custom messages and is never edited or removed
   from the context projection. The goal module conforms since Lane 1
-  (GOAL-STAB-01: byte-identical system prompt through the whole lifecycle);
-  modes still carries its first-run one-shot and per-event compliance blocks
-  (Lane 2).
+  (GOAL-STAB-01: byte-identical system prompt through the whole lifecycle) and
+  so does modes since Lane 2 (CORE-STAB-01: one prompt across ask / plan /
+  auto / bypass, blocked calls and injection signals).
 
 ## Evolution model
 

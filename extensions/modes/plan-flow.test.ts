@@ -193,7 +193,6 @@ function makeCtx(
 const MODES_ON_SEQUENCE = [
 	"tool_call",
 	"before_agent_start",
-	"context",
 	"turn_start",
 	"before_provider_request",
 	"message_update",
@@ -268,7 +267,7 @@ describe("plan flow characterization (SPEC SR W-M)", () => {
 		return makeCtx(pi, { cwd: projDir })
 	}
 
-	it("registration-order snapshot: commands, tools, shortcuts, flags, and the 17 pi.on registrations in order", () => {
+	it("registration-order snapshot: commands, tools, shortcuts, flags, and the 16 pi.on registrations in order", () => {
 		permissionModesExtension(pi as never)
 		expect(Array.from(pi.commands.keys())).toEqual([
 			"model-profile",
@@ -367,7 +366,7 @@ describe("plan flow characterization (SPEC SR W-M)", () => {
 		expect(notices.some((n) => n.msg.includes("Not in plan mode"))).toBe(true)
 	})
 
-	it("/plan-execute runs the plan: raw auto switch, execution block on next turn, [DONE:n] marking, plan-complete", async () => {
+	it("/plan-execute runs the plan: raw auto switch announced as a mode event, [DONE:n] marking, plan-complete", async () => {
 		permissionModesExtension(pi as never)
 		await switchMode("plan")
 		writePlanFile(projDir, makePlanBody(["implement the parser module", "add tests for the parser"]))
@@ -386,8 +385,10 @@ describe("plan flow characterization (SPEC SR W-M)", () => {
 
 		const basHandlers = pi.handlers.get("before_agent_start") ?? []
 		const basResult = await basHandlers[0]!({ systemPrompt: "base" }, headlessCtx())
-		expect(String((basResult as { systemPrompt?: string })?.systemPrompt)).toContain("[Plan/executing]")
-		expect(String((basResult as { systemPrompt?: string })?.systemPrompt)).toContain("Implement the parser module")
+		// Execution state is a message, never a system-prompt block.
+		expect(String((basResult as { systemPrompt?: string })?.systemPrompt)).not.toContain("[Plan/executing]")
+		const modeEvents = pi.sentMessages.filter((m) => m.message.customType === "pi-modes-event")
+		expect(modeEvents.at(-1)!.message.details).toMatchObject({ kind: "mode", mode: "auto", phase: "executing" })
 
 		pi.widgetCalls.length = 0
 		pi.appendEntries.length = 0

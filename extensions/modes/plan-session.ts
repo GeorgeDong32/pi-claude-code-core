@@ -25,8 +25,6 @@ import {
 } from "./plan.ts";
 import type { PermissionMode, PlanPhase } from "./mode-prompt.ts";
 
-const PLAN_TOOLS = ["read", "bash", "grep", "find", "ls", "edit", "write", "plan_ready"];
-const PLAN_DISABLED = new Set<string>();
 
 const PLAN_OFFER_COOLDOWN_MS = 60_000;
 
@@ -45,12 +43,11 @@ export interface PlanEntryOverlay {
 }
 
 export interface PlanSessionDeps {
-	pi: Pick<
-		ExtensionAPI,
-		"getActiveTools" | "setActiveTools" | "sendMessage" | "sendUserMessage"
-	>;
+	pi: Pick<ExtensionAPI, "sendMessage" | "sendUserMessage">;
 	getMode(): PermissionMode;
 	setModeRaw(mode: PermissionMode): void;
+	/** Plan execution runs in auto mode; the owner announces that as a mode event. */
+	onExecutionStart?(ctx: ExtensionContext): void;
 	persistState(): void;
 	applyProfileForMode(mode: PermissionMode, ctx: ExtensionContext): Promise<void>;
 }
@@ -59,10 +56,9 @@ export interface PlanSession {
 	readonly phase: PlanPhase;
 	entryFields(): PlanEntryFields;
 	restoreFromEntry(last: PlanEntryOverlay | undefined): void;
-	applyToolRestrictions(): void;
 	resetOnModeSwitch(mode: PermissionMode, ctx: ExtensionContext): void;
+	executingBlock(): string | undefined;
 	onPlanModeSettled(prev: PermissionMode, cwd: string): void;
-	executingPromptBlock(complianceBlock: string): string | undefined;
 	onTurnEnd(text: string, ctx: ExtensionContext): void;
 	onAgentEnd(event: { messages: unknown[] }, ctx: ExtensionContext): Promise<boolean>;
 	onSessionStartUi(ctx: ExtensionContext): void;
@@ -75,35 +71,15 @@ export function createPlanSession(deps: PlanSessionDeps): PlanSession {
 	let lastExtractedPlanHash = "";
 	let lastPlanOfferAt = 0;
 	let suppressPlanOfferUntil = 0;
-	let toolsBeforePlanMode: string[] | undefined;
 	let planTodos: TodoItem[] = [];
-
-	function applyToolRestrictions(): void {
-		if (planExecuting) {
-			if (toolsBeforePlanMode !== undefined) {
-				deps.pi.setActiveTools(toolsBeforePlanMode);
-				toolsBeforePlanMode = undefined;
-			}
-			return;
-		}
-		if (deps.getMode() === "plan") {
-			if (toolsBeforePlanMode === undefined)
-				toolsBeforePlanMode = deps.pi.getActiveTools();
-			const kept = toolsBeforePlanMode.filter((t) => !PLAN_DISABLED.has(t));
-			deps.pi.setActiveTools([...new Set([...kept, ...PLAN_TOOLS])]);
-		} else if (toolsBeforePlanMode !== undefined) {
-			deps.pi.setActiveTools(toolsBeforePlanMode);
-			toolsBeforePlanMode = undefined;
-		}
-	}
 
 	async function startExecution(ctx: ExtensionContext, todos: TodoItem[]): Promise<void> {
 		planExecuting = true;
 		planPhase = "executing";
 		planTodos = todos;
 		deps.setModeRaw("auto");
-		applyToolRestrictions();
 		clearModesStatus(ctx);
+		deps.onExecutionStart?.(ctx);
 		updatePlanWidgetUi(ctx, planTodos);
 		deps.persistState();
 		await deps.applyProfileForMode("auto", ctx);
@@ -253,7 +229,14 @@ export function createPlanSession(deps: PlanSessionDeps): PlanSession {
 			if (typeof last.lastExtractedPlanHash === "string")
 				lastExtractedPlanHash = last.lastExtractedPlanHash;
 		},
-		applyToolRestrictions,
+		executingBlock() {
+			if (!(planExecuting && planTodos.length)) return undefined;
+			const remaining = planTodos
+				.filter((t) => !t.completed)
+				.map((t) => `${t.step}. ${t.text}`)
+				.join("\n");
+			return `The read-only restriction is lifted: execute the plan steps now. Remaining:\n${remaining}\nMark progress with [DONE:n] tags.`;
+		},
 		resetOnModeSwitch(mode, ctx) {
 			planExecuting = false;
 			if (mode !== "plan") {
@@ -266,17 +249,6 @@ export function createPlanSession(deps: PlanSessionDeps): PlanSession {
 		onPlanModeSettled(prev, cwd) {
 			ensurePlanFile(cwd);
 			if (prev !== "plan") planPhase = "exploring";
-		},
-		executingPromptBlock(complianceBlock) {
-			if (!(planExecuting && planTodos.length)) return undefined;
-			const remaining = planTodos
-				.filter((t) => !t.completed)
-				.map((t) => `${t.step}. ${t.text}`)
-				.join("\n");
-			let modeBlock = `[Plan/executing] Execute steps from plan.md. Remaining:\n${remaining}\nMark progress with [DONE:n] tags.`;
-			planPhase = "executing";
-			if (complianceBlock) modeBlock = `${modeBlock}\n${complianceBlock}`;
-			return modeBlock;
 		},
 		onTurnEnd(text, ctx) {
 			if (planExecuting && planTodos.length) {

@@ -21,7 +21,6 @@ interface Capture {
 }
 
 const GOAL_BLOCK = "[PI GOAL ACTIVE goalId=";
-const MODES_ONE_SHOT = /\n?<!-- permission-modes:context -->\n[\s\S]*?<!-- \/permission-modes:context -->\n?/;
 
 function count(haystack: string, needle: string): number {
 	return haystack.split(needle).length - 1;
@@ -149,12 +148,11 @@ describe("goal flow on a real host: /goals → Confirm → go → pause → resu
 				expect(drafting!.text).toContain(line);
 			}
 
-			// The system prompt is the same bytes in every request of every phase once
-			// the modes first-run one-shot is removed; goal contributes only the constant
-			// skeleton and never a state block.
-			const stripOneShot = (p: string) => p.replace(MODES_ONE_SHOT, "\n");
+			// The system prompt is the same bytes in every request of every phase, with
+			// no exception: goal contributes only its constant skeleton, modes only its
+			// constant skeleton (Lane 2), and neither ever writes state into it.
 			expect(captures.length).toBeGreaterThanOrEqual(7);
-			const prompts = new Set(captures.map((c) => stripOneShot(c.systemPrompt)));
+			const prompts = new Set(captures.map((c) => c.systemPrompt));
 			expect([...prompts]).toHaveLength(1);
 			const prompt = [...prompts][0]!;
 			expect(count(prompt, "## Goal mode")).toBe(1);

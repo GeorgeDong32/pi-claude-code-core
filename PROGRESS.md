@@ -1,5 +1,12 @@
 # PROGRESS
 
+## 2026-11-29 前缀稳定性批 Lane 2：modes 状态改走消息层（spec 2026-11-29-lane2-modes-messages v1.1）
+
+- **改动**：`MODES_MODE_SKELETON` 常量骨架（`mode-prompt.ts`，幂等 `injectModePrompt`）；`index.ts` before_agent_start 只注入骨架，compliance 经 `setCompliance` 立即发 `pi-modes-event{compliance}`，注入扫描命中同一信号只发一次 `injection`；`announceMode` 在 `setMode` 落定后（plan 文件已建）与 session_start 发 `mode` 事件，plan 执行由 `onExecutionStart` 发 mode=auto + phase=executing 并附剩余步骤（`plan-session.ts#executingBlock`，恢复会话时经 session_start 重发）；删 `applyToolRestrictions`（声明集恒定）、`modes-context` 投影、`resolveModePrompt`、`filterSkillsFromPrompt`、`resolveSkillFilter`、`resolveToolFilter`、ask/bypass 一次性提醒状态；`profiles.ts` 的 `skills`/`tools` 键退役（忽略 + 告警一次，BREAKING）。
+- **审查**（fresh-context，flash，spec）：ACCEPT-WITH-NITS；C1 两条（执行期消息应为 mode=auto 且骨架写明只读限制解除；执行中恢复会话要重发剩余步骤）与 C2（投递说明、compliance 覆盖 ask 拒绝、README 行需新增而非改写、coexistence/outside-writes/压缩空分支清理、注入去重说明）全部采纳。
+- **测试**：`mode-prompt.test.ts` 改写（骨架常量、事件正文）；`index.test.ts`「before_agent_start keeps the system prompt session-static」三例（各模式同一份 prompt、skill 不过滤、mode 事件顺序）+ plan 不碰声明集 + plan_ready 执行期拒绝 + injection 走消息；`plan-flow.test.ts` 执行期断言改消息、注册快照 16 个 pi.on；`profiles.test.ts` 去掉两个键；`assembly-prompt-stability.test.ts` 首个请求即冻结（无 modes 例外）；`coexistence.test.ts` 改为只追加投影；新真实宿主契约 `test/contracts/core-prompt-stability.host.test.ts`（CORE-STAB-01，突变检查：骨架塞当前模式 → 红）；GOAL-STAB-01 去掉 MODES_ONE_SHOT 剥离。契约 README：P0-CT-08 行加 `pi-modes-event`，新增 CORE-STAB-01、MODES-MSG-01、MP-KEYS-01 行。docs en/zh modes.md、architecture.md；CHANGELOG BREAKING + Changed。
+- **真机**：见提交信息。
+
 ## 2026-11-28 前缀稳定性批 Lane 1：goal 状态改走消息层（spec 2026-11-28-lane1-goal-messages v1.1）
 
 - **改动**：`GOAL_MODE_SKELETON` 常量骨架(每个 run 追加在 Rules 前,任何会话都有);`goal.ts` before_agent_start 不再按状态拼接 system prompt,只记账 + 恒定返回骨架;`announceGoalTransitions` 包住 lifecycle 转移动词,按 TransitionReport.kind 发 `pi-goal-event` 消息(create/activate/resume/focus → active,pause → paused,complete → complete,terminate → aborted),`display:false`、不触发 run;resync 用 `deliverAs: "nextTurn"` 赶上 run 中压缩后的第一个请求;`context` handler 删掉 stale checkpoint 改写(只过滤 viewOnly 审计条目);`message_end` 的 display 改写分支删除;checkpoint 节奏 `CHECKPOINTS_BETWEEN_FULL = 5`;审计驳回经 `onAuditResult` 进下一条完整 checkpoint(恰好一次;先暂停则随 paused 消息;重启后从 ledger 最后一条 `audit_result:disapproved` 重推);session_start / session_tree 有活跃 goal 时发 active。

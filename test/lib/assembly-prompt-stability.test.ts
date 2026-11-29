@@ -77,10 +77,11 @@ describe("assembled core: the system prompt does not move within a session", () 
 			expect(frozen).toContain("# Project notes");
 			expect(frozen).toContain("- stability-note — the notes index block must stay byte-identical within a session");
 
-			const modesBlock = /\n?<!-- permission-modes:context -->\n[\s\S]*?<!-- \/permission-modes:context -->\n?/;
-			expect(first).toContain("<!-- permission-modes:context -->");
-			expect(frozen).not.toContain("<!-- permission-modes:context -->");
-			expect(first.replace(modesBlock, "\n")).toBe(frozen);
+			// No first-run exception any more: modes contributes only its constant
+			// skeleton, so the very first request already carries the frozen prompt.
+			expect(first).toBe(frozen);
+			expect(frozen).toContain("<!-- permission-modes:context -->\n## Permission modes");
+			expect(frozen).toContain("## Goal mode");
 
 			const declaredSets = host.activeToolsCalls.slice(1).map((names) => [...names].sort().join(","));
 			expect(declaredSets.length).toBeGreaterThan(0);

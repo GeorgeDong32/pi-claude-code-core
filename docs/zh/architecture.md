@@ -78,7 +78,7 @@ UI 适配器。发布形状在 `types/`(JS + 手工维护的声明孪生,由
 7. 契约钉住的表面(globalThis 键、env 变量、status 槽、session entry
    类型、磁盘布局)只能走 `test/contracts/README.md` 的契约表规程变更。
 
-- **system prompt 在会话内静态。**只有会话级静态配置(规则、笔记索引、模式骨架、goal 骨架)能进 system;随时间变化的状态走只追加的 custom 消息,绝不编辑或删除上下文投影里的消息。goal 模块自 Lane 1 起合规(GOAL-STAB-01:全生命周期 system 字节相同);modes 仍带首 run 一次性提醒与逐事件 compliance 块(Lane 2)。
+- **system prompt 在会话内静态。**只有会话级静态配置(规则、笔记索引、模式骨架、goal 骨架)能进 system;随时间变化的状态走只追加的 custom 消息,绝不编辑或删除上下文投影里的消息。goal 模块自 Lane 1 起合规(GOAL-STAB-01:全生命周期 system 字节相同),modes 自 Lane 2 起同样合规(CORE-STAB-01:ask / plan / auto / bypass、被拦调用与注入信号之下同一份 prompt)。
 
 ## 演进模型
 

@@ -96,6 +96,7 @@ fail-closed,但 block reason 现在原样携带该 family 给出的建议 allow
   通道(及 `display.footer`),并写 legacy 键 `__piPermissionModes` /
   `__pmWorkingStats`。
 - **Session entry**:`modes` 类型(契约钉住,P0-CT-08)。
+- **消息**:`pi-modes-event` custom 消息(`display:false`,不触发也不 steer run;契约 MODES-MSG-01):`mode`(会话启动与每次切换落定后发 `[PERMISSION MODE <mode>]`;plan 附计划文件;plan 执行是 `mode: auto` + `phase: executing` 并附剩余步骤,恢复会话时重发)、`compliance`(调用被拦后立刻发——auto 拒绝、ask 拒绝、无 UI 路径都一样;正文保留 `[Auto]` 前缀)、`injection`(同一信号在会话内只发一次)。
 
 ## 内部地图
 
@@ -107,7 +108,7 @@ fail-closed,但 block reason 现在原样携带该 family 给出的建议 allow
 | 规则族(接缝) | `rule-families.ts` | `registerRuleFamily` —— web-gov/mcp-gov/core-tools 使用的扩展点;会话授权、裁定缓存、bypass 状态。`core-tools`(`extensions/core-tools/`,规则在 `lib/core-internal-tools.ts`)是唯一默认 **allow** 的族:core 自有效果有界的工具(goal lifecycle、`session_recall`、`obs_recall`、`pi_review_report`)与只点名它们的 codemode 脚本不进分类器、不弹审批,分类器掉线不再卡住 goal 完成;用户显式规则仍然优先(deny > ask > allow,`Core(update_goal)` / `Core*`),脚本只要碰到别的工具、工具发现、`models`、转义或 `constructor` 就退回今天的分类器路径 |
 | auto 分类器 | `classifier-client.ts`、`classifier-prompt.ts`、`classifier-prompts/`、`classifier-transcript.ts`、`classifier-tool*.ts`、`classifier-redact.ts`、`classifier-messages.ts` | auto 模式的可选 LLM 分类器;读取 AGENTS.md 上下文、脱敏、缓存裁定 |
 | 子代理集成 | `permission-forwarding.ts`、`mode-inherit.ts`、`forwarding-responder.ts` | 审批转发经 `~/.pi/agent/sessions/permission-modes-forwarding/sessions/<id>/{requests,responses}`(P0-CT-05)——父侧响应器(轮询 + claimed ids + 响应写入)在 `forwarding-responder.ts`;`PERMISSION_MODES_INHERITED_MODE` 继承(P0-CT-04) |
-| Profiles | `profiles.ts` | 模型 profile(`provider/model[:effort]` 经 `lib/model-id.ts`);未设置时 `applyProfileModelForMode` 返回 undefined——没有静默 medium 默认 |
+| Profiles | `profiles.ts` | 模型 profile(`provider/model[:effort]` 经 `lib/model-id.ts`);未设置时 `applyProfileModelForMode` 返回 undefined——没有静默 medium 默认。按模式的 `skills` / `tools` 键已退役(BREAKING 2026-11-29):忽略并告警一次——技能清单不再随模式变化,plan 在调用期门禁工具 |
 | Plan 模式 | `plan-session.ts`、`session-branch.ts`、`branch-stats.ts`、`fusion-tools.ts`、`injection-probe.ts`、`config.ts`、`plan.ts`、`plan-gate.ts` | `plan-session.ts` = PlanSession 状态属主(E13b/CORE-17:executing 标志、阶段、todos、offer 冷却/suppress、工具快照;注册 /plan-execute + plan_ready);plan 文本/文件原语在 `plan.ts`;`plan-gate.ts` = 纯 plan 硬限制块(P0-1);index.ts 保留模式状态与持久化 entry 的拼装 |
 | 工作统计 presenter | `stats-presenter.ts`、`working-stats.ts` | 流式计数器、working-stats 快照推导、工作消息刷新（C4 批次 1） |
 | auto 模式引擎 | `auto-engine.ts`、`denial-tracking.ts`、`classifier-retry.ts` | 本地 tier-3 阶梯、classifier 调用与拒绝计数（C4 批次 2）；`PERMISSION_MODES_CLASSIFIER_DEBUG=1` 打开分类器调试日志 |
@@ -115,12 +116,13 @@ fail-closed,但 block reason 现在原样携带该 family 给出的建议 allow
 | Bash 风险分析 | `bash-analysis.ts` | safe/destructive/auto-fallback/auto-approvable 分级裁决（自旧 `utils.ts` 拆出，arch review C3） |
 | 路径安全与项目身份 | `path-safety.ts` | outside-cwd/敏感路径检测；project root/id/tmp-dir（自 `utils.ts` 拆出） |
 | Outside-write 快照 | `outside-writes.ts`、`outside-writes-commands.ts` | `<ts>__<hash>.json` track/list/restore/pop 引擎（自 `utils.ts` 拆出）；`/outside-writes` + `/undo-outside-writes` 命令层在 `outside-writes-commands.ts` |
-| Mode prompt 手术 | `mode-prompt.ts` | 锚点式 mode 提醒注入 + skill 块过滤（自 `utils.ts` 拆出） |
+| Mode prompt | `mode-prompt.ts` | `MODES_MODE_SKELETON`——modes 对 system prompt 的唯一常量贡献(四种模式的契约 + untrusted-output 纪律),幂等地注入 `<!-- permission-modes:context -->` 标记之间;`modeEventText` / `complianceEventText` 构造 `pi-modes-event` 正文。按模式过滤 skill 已删除(2026-11-29) |
 | Auto 风险 | `auto-risk.ts` | auto 模式的 bash 分类模式 + outside-cwd 写入风险（自 `utils.ts` 拆出） |
 | UI | `ui/footer.ts`、`ui/meta.ts`、`ui/confirm.ts`、`ui/plan-widget.ts`、`ui/plan-approval-dialog.ts` | `MODE_META` 单点维护 icon/label/role(总线 `meta` 通道) |
 
 ## 不变量与坑
 
+- **system prompt 在会话内静态。**modes 只写常量 `MODES_MODE_SKELETON`;模式、plan 阶段、提醒、compliance、注入告警全部走只追加的 `pi-modes-event` 消息,`context` 投影不再编辑任何消息(旧的 `modes-context` 只留最后一条的改写已删)。进入 plan 不碰声明集——`plan_ready` 始终声明、非 plan 下在执行期拒绝;plan 门禁(`plan-gate.ts`,在 `adjudicate.ts` 里先于 allowlist)在调用期拦下所有有副作用的调用。由 `test/contracts/core-prompt-stability.host.test.ts` 钉住(CORE-STAB-01:ask → plan → auto → bypass、一次被拦调用、一次注入信号,system prompt 字节相同)。
 - **[C4] 自修改边界**(`protected-paths.ts`、`protected-writes.ts`):`write`/`edit` 写 `~/.pi/agent/permission-modes.json`、`~/.pi/agent/settings.json`、`~/.pi/agent/rules/`、`<cwd>/.pi/rules/`、`<cwd>/.claude/rules/` 在任何模式下都被阻断,包括 bypass;bash 的重定向/mv/cp 由 bash 路径检查拦截。`session_start` 取 sha256 基线、`agent_end` 对比,被其他手段改过只告警一次。这道守卫与笔记目录无关:2026-11-28 起对笔记目录的写入走普通权限路径(笔记可能在 Obsidian vault 里)。
 - 会话授权/裁定状态在 `rule-families.ts` —— 各规则族必须经过它,不得自持
   授权状态。
