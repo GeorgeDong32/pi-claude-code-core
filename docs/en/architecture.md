@@ -112,6 +112,13 @@ per-module implementation status in `PROGRESS.md`.
 - **contracts** (`pnpm run contracts`): `test/contracts/` pins cross-package
   surfaces; includes a host-semantics suite (`pi-host-semantics.test.ts`)
   that is the first red light when a pi upgrade breaks an assumed behavior.
+- **Real-host prompt contracts**: `goal-prompt-stability.host.test.ts`
+  (GOAL-STAB-01) and `core-prompt-stability.host.test.ts` (CORE-STAB-01)
+  drive a real `AgentSession` through the whole lifecycle and assert one
+  byte-identical system prompt — the enforcement of invariant 11.
+- **Cache backtest**: `node scripts/cache-backtest.mjs` scans the local
+  session logs, attributes prefix misses to the custom entries that landed
+  between two requests, and probes whether cache TTL alone explains misses.
 - **tsc gate** (`pnpm run check`): two projects, main + contracts.
 
 Run everything through the script entries (`pnpm run check|test|contracts`);

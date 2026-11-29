@@ -82,6 +82,14 @@ contract table), published types in `types/`, architecture docs per module in
 10. **JSON settings** go through `lib/settings.ts`: read returns fallback for
     missing/malformed input (never throws, except the `onInvalid` callback);
     write is atomic (tmp + rename in the same directory).
+11. **The system prompt is session-static.** A module may put only
+    session-level static config into it (rules, the notes index, the goal and
+    modes skeletons) — never state that changes within a session. Time-varying
+    state travels as append-only custom messages (`pi-goal-event`,
+    `pi-modes-event`), and no `context` handler may edit or drop a
+    model-visible message. The declared tool set is constant across modes and
+    lifecycle states; limits are enforced at call time. Pinned on a real
+    `AgentSession` by GOAL-STAB-01 and CORE-STAB-01 (`test/contracts/`).
 
 ## Conventions
 

@@ -1,5 +1,12 @@
 # PROGRESS
 
+## 2026-11-29 前缀稳定性批 · 收尾 lane
+
+- **硬不变量 11**（AGENTS.md / AGENTS.zh.md）：system prompt 会话内静态——只放会话级静态配置，状态走只追加消息，`context` handler 不得编辑模型可见消息，声明集恒定、限制在调用期执行；GOAL-STAB-01 + CORE-STAB-01 执行。
+- **回测脚本**：`scripts/cache-backtest.mjs`（Python 版 `/tmp/goal-cache-backtest2.py` + `/tmp/ttl-probe.py` 的 JS 合体：前缀失效归因 + 同 run tool-call 对的 TTL 探针）。改造前基线（2026-09-30 起 1,385 个会话）：goal 相关 104 次 / $22.5（完成/审计 $12.4、激活/聚焦 $7.8），全部失效 913 次 / $153；TTL 探针 32,617 对，0–30 s 1.2%、5–10 min 14.5%——TTL 不是原因。
+- **待办**：改造后的会话攒够后重跑回测，确认 goal/modes 相关失效归零。
+- **项目记忆**：三条过时笔记（goal 块在 system prompt 的设计/不变量/回测）合并为 `core-system-prompt-session-static.md`。
+
 ## 2026-11-29 前缀稳定性批 Lane 2：modes 状态改走消息层（spec 2026-11-29-lane2-modes-messages v1.1）
 
 - **改动**：`MODES_MODE_SKELETON` 常量骨架（`mode-prompt.ts`，幂等 `injectModePrompt`）；`index.ts` before_agent_start 只注入骨架，compliance 经 `setCompliance` 立即发 `pi-modes-event{compliance}`，注入扫描命中同一信号只发一次 `injection`；`announceMode` 在 `setMode` 落定后（plan 文件已建）与 session_start 发 `mode` 事件，plan 执行由 `onExecutionStart` 发 mode=auto + phase=executing 并附剩余步骤（`plan-session.ts#executingBlock`，恢复会话时经 session_start 重发）；删 `applyToolRestrictions`（声明集恒定）、`modes-context` 投影、`resolveModePrompt`、`filterSkillsFromPrompt`、`resolveSkillFilter`、`resolveToolFilter`、ask/bypass 一次性提醒状态；`profiles.ts` 的 `skills`/`tools` 键退役（忽略 + 告警一次，BREAKING）。

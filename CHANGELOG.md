@@ -2,6 +2,7 @@
 
 ### Added
 
+- **`scripts/cache-backtest.mjs`**: scans the local pi session logs, attributes prefix-cache misses to the custom entries that landed between two requests (goal / modes events, compaction) and probes the cache TTL — the measurement behind the prefix-stability batch.
 - **core-internal rule family (`extensions/core-tools/`)**: core's own bounded-effect tools — the goal lifecycle tools,
   `session_recall`, `obs_recall`, `pi_review_report` — and codemode scripts that only name them are allowed
   without the classifier or a prompt, in every mode (plan still rejects codemode first). A classifier outage

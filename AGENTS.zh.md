@@ -68,6 +68,7 @@ pi 对每个 manifest 条目只加载一个工厂(见 `package.json` 的 `pi` �
    TUI 渲染、原生压缩与会话恢复均不受影响。
 10. **JSON 设置**一律走 `lib/settings.ts`:读遇到缺失/畸形输入返回 fallback
     (不抛错,`onInvalid` 回调是唯一例外);写是原子的(同目录 tmp + rename)。
+11. **system prompt 在会话内静态。**模块只能往里放会话级静态配置(规则、笔记索引、goal 与 modes 的骨架),绝不放会话内会变的状态。随时间变化的状态走只追加的 custom 消息(`pi-goal-event`、`pi-modes-event`),任何 `context` handler 不得编辑或丢弃模型可见的消息。声明集在各模式与生命周期状态下恒定,限制在调用期执行。由 GOAL-STAB-01 与 CORE-STAB-01(`test/contracts/`)在真实 `AgentSession` 上钉住。
 
 ## 约定
 

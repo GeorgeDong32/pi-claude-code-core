@@ -97,6 +97,8 @@ P4 mcp-gov/web-gov,另有 0.2.0 吸收 SoL-Pi economy 的 SPEC 2026-09-29)。
 - **契约**(`pnpm run contracts`):`test/contracts/` 钉住跨包表面;内含
   pi 宿主语义套件(`pi-host-semantics.test.ts`),pi 升级破坏被依赖行为时
   第一个亮红灯。
+- **真实宿主 prompt 契约**:`goal-prompt-stability.host.test.ts`(GOAL-STAB-01)与 `core-prompt-stability.host.test.ts`(CORE-STAB-01)在真实 `AgentSession` 上走完整个生命周期,断言 system prompt 字节相同——硬不变量 11 的执行机制。
+- **缓存回测**:`node scripts/cache-backtest.mjs` 扫本机会话日志,把前缀失效归因到两次请求之间落入的 custom 条目,并探测单靠缓存 TTL 能否解释失效。
 - **tsc 门**(`pnpm run check`):两个 project,主工程 + 契约工程。
 
 一律通过 script 入口运行(`pnpm run check|test|contracts`);不要直接调
