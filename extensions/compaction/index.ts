@@ -5,8 +5,8 @@ import { join } from "node:path";
 import { randomUUID } from "node:crypto";
 
 import { versionAtLeast } from "../../lib/pi-compat.ts";
-import { notifyAfter, notifyBefore } from "../../lib/compaction-seam.ts";
-import { readActiveGoalFiles } from "../goal/storage/goal-files.ts";
+import { compactionLedgerProvider, notifyAfter, notifyBefore } from "../../lib/compaction-seam.ts";
+import type { GoalLedgerState } from "./ledger/types.ts";
 import { SessionRuntime, buildTelemetryEntry, OVERRIDE_DEGRADE_AFTER, type CompactionTelemetryData } from "./state.ts";
 import {
 	applyPointSafe,
@@ -153,19 +153,17 @@ export default function compactionController(pi: ExtensionAPI): void {
 	};
 
 	const ledgerProviders = (ctx: ExtensionContext, region?: CompressedRegionViewLike) => ({
-		goal: () => {
-			try {
-				const goals = readActiveGoalFiles({ cwd: ctx.cwd } as never);
-				if (goals.length === 0) return undefined;
-				return {
-					goalsById: new Map(goals.map((goal) => [goal.id, goal])),
-					focusedGoalId: null,
-					ledgerEvents: [],
-				};
-			} catch {
-				return undefined;
-			}
-		},
+		goal: (() => {
+			const provider = compactionLedgerProvider("goal");
+			if (!provider) return undefined;
+			return () => {
+				try {
+					return provider(ctx) as GoalLedgerState | undefined;
+				} catch {
+					return undefined;
+				}
+			};
+		})(),
 		previousSummary: (() => {
 			try {
 				return getLatestCompactionEntry(ctx.sessionManager.getBranch())?.summary;

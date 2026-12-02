@@ -13,14 +13,13 @@ import {
 import {
 	suggestAllowRuleForToolCall,
 } from "./permissions.ts";
+import { isSubagentChildProcess, resolveParentSessionId } from "../../lib/subagent.ts";
 import {
 	defaultAgentDir,
-	isSubagentChildProcess,
 	pollForwardedResponse,
-	resolveParentSessionId,
 	writeForwardedRequest,
 } from "./permission-forwarding.ts";
-import { readSessionId } from "./session-branch.ts";
+import { readSessionId } from "../../lib/session-branch.ts";
 import type { PermissionMode } from "./mode-prompt.ts";
 import type { ToolCallRequest } from "./adjudicate.ts";
 

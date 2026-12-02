@@ -1,12 +1,14 @@
-# notes-index — the only memory feature core keeps
+# notes — the only memory feature core keeps
 
 Since 2026-11-28 the `memory` module (automatic extraction, recall selection,
 consolidation, queue/drain, lookup/search tools, stats) is gone. The Obsidian
 vault under the user's global AGENTS.md is the memory system every agent
 shares ("Agent Notes"); capture is the AGENTS.md discipline plus a nightly
-dream agent run outside core. Core does one thing: it injects an index of the
-notes directory at session start, so the model knows what exists without
-being told, and reads notes on demand with `rg`/`read` like any other agent.
+dream agent run outside core. The `notes` module does two things: it injects
+an index of the notes directory at session start, so the model knows what
+exists without being told (and reads notes on demand with `rg`/`read` like any
+other agent), and it offers `session_recall`, a read-only search over past
+session logs for this project.
 
 ## What is injected
 
@@ -58,10 +60,17 @@ Pointing `dir` at `Agent Notes/<host>-<project>/` inside the Obsidian vault
 makes the vault the store. Core never writes into the notes directory: writes
 follow the normal permission path (no approval carve-out, no bash protection).
 
+## `session_recall`
+
+`extensions/notes/session-recall.ts` — the `session_recall` tool (codemode):
+an AND-matched query over user/assistant text in
+`<agentDir>/sessions/<sanitized cwd>/*.jsonl`, with optional `since` / `until`
+/ `limit`. It moved out of `memory` unchanged and always fails open (no
+sessions → a plain "no sessions found" result). Renderer:
+`recall-renderers.ts`.
+
 ## Related
 
-- `extensions/session-recall/` — the `session_recall` tool (codemode), which
-  searches past session logs; it moved out of `memory` unchanged.
 - `extensions/modes/protected-writes.ts` — the [C4] self-modification guard
   (write/edit block on pi's governance files + sha256 baseline warning), which
   also moved out of `memory`; see [modes.md](modes.md).

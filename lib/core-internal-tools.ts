@@ -14,6 +14,20 @@ export const CORE_INTERNAL_TOOL_NAMES: ReadonlySet<string> = new Set([
 	"pi_review_report",
 ]);
 
+/** Every named tool core registers, in any module (bg-shell's `bash` override
+ * of the host builtin is not listed). pi's ExtensionAPI has no runtime tool
+ * enumeration, so consumers that must tell core's own tools from MCP tools
+ * (the mcp-gov declaration meter) share this list. */
+export const CORE_DECLARED_TOOL_NAMES: ReadonlySet<string> = new Set([
+	...CORE_INTERNAL_TOOL_NAMES,
+	"create_goal",
+	"step_complete",
+	"plan_ready",
+	"TaskOutput",
+	"TaskList",
+	"TaskStop",
+]);
+
 export const CORE_ONLY_CODEMODE_ID = "Core(codemode:core-only)";
 
 export function canonicalCoreToolId(toolName: string): string | null {

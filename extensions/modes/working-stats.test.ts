@@ -5,7 +5,7 @@ import { join } from "node:path"
 import { SessionManager } from "@earendil-works/pi-coding-agent"
 
 import { createWorkingStats } from "./working-stats.ts"
-import type { BranchEntry } from "./session-branch.ts"
+import type { BranchEntry } from "../../lib/session-branch.ts"
 
 function messageEntry(id: string, usage?: Record<string, unknown>): BranchEntry {
 	return {

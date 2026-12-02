@@ -1,8 +1,7 @@
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 
-import { getSharedEffortOwner, type OwnerEffortLevel } from "../../lib/effort-owner.ts";
+import { clampToSupported, getSharedEffortOwner, type EffortLevel, type OwnerEffortLevel } from "../../lib/effort-owner.ts";
 import { modelIdentityKey } from "../../lib/model-id.ts";
-import { clampToSupported, type EffortLevel } from "../effort/effort.ts";
 import { notify as uiNotify } from "../ui/notify.ts";
 import type { PermissionMode } from "./mode-prompt.ts";
 import {

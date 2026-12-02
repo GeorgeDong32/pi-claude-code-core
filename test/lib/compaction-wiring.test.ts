@@ -22,7 +22,7 @@ const compactionFiles = collectTsFiles(join(root, "extensions", "compaction"));
 describe("ST-06 assembly", () => {
 	it("compactionController sits after notes-index and before ccPanels/economy", () => {
 		const source = readFileSync(join(root, "extensions", "index.ts"), "utf-8");
-		const notesAt = source.indexOf("notesIndexExtension,");
+		const notesAt = source.indexOf("notesExtension,");
 		expect(notesAt).toBeGreaterThan(0);
 		const compactionAt = source.indexOf("compactionController,");
 		const panelsAt = source.indexOf("function ccPanels");

@@ -37,7 +37,7 @@ import {
   readCustomEntryData,
   readGitBranch,
   readSessionId,
-} from "./session-branch.ts";
+} from "../../lib/session-branch.ts";
 import {
   accumulateBranchStats,
   emptyBranchStatsState,

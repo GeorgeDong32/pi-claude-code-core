@@ -1,19 +1,19 @@
 
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { notify as uiNotify } from "../ui/notify.ts";
-import { isSubagentChildProcess } from "../modes/permission-forwarding.ts";
+import { isSubagentChildProcess } from "../../lib/subagent.ts";
 import { coreBus } from "../bus.ts";
-import { registerCompactionSubscriber } from "../../lib/compaction-seam.ts";
+import { registerCompactionLedgerProvider, registerCompactionSubscriber, type CompactionGoalLedgerView } from "../../lib/compaction-seam.ts";
 
-import { footerStatus, truncateText, displayObjectiveTitle, pauseReasonLabel } from "./goal-core.ts";
+import { footerStatus, truncateText, displayObjectiveTitle, pauseReasonLabel, buildGoalRunningNotification } from "./goal-core.ts";
 import { renderGoalAuditEvent, renderGoalEvent, type GoalAuditEventDetails } from "./renderers.ts";
 import { registerQuestionnaireTools } from "./goal-questionnaire.ts";
 import { CREATE_GOAL_TOOL_NAME, PROPOSE_DRAFT_TOOL_NAME, SISYPHUS_STEP_TOOL_NAME } from "./goal-tool-names.ts";
-import { asRecord, cloneGoal, goalFocusDetails, normalizeGoalRecord, normalizeGoalFocusEntry, nowIso, type AssistantMessageLike, type GoalFocusEntry, type GoalFocusReason, type GoalCreationConfig, type GoalEventDetails, type GoalRecord, type GoalUsage } from "./goal-record.ts";
+import { asRecord, cloneGoal, goalFocusDetails, normalizeGoalRecord, normalizeGoalFocusEntry, nowIso, type AssistantMessageLike, type GoalFocusEntry, type GoalFocusReason, type GoalCreationConfig, type GoalEventDetails, type GoalRecord, type GoalUsage, FOCUS_ENTRY, GOAL_AUDIT_ENTRY, GOAL_EVENT_ENTRY, STATE_ENTRY, extractGoalIdFromInjectedMessage, goalDetails } from "./goal-record.ts";
 import { createGoalAccounting } from "./goal-accounting.ts";
 import { appendGoalEvent, readGoalLedger } from "./goal-ledger.ts";
 import { buildCompactionSummary } from "./goal-compaction.ts";
-import { archiveGoalFile, mergeGoalPromptFromDisk, readActiveGoalPool, sanitizeGoalPaths, writeActiveGoalFile } from "./storage/goal-files.ts";
+import { archiveGoalFile, mergeGoalPromptFromDisk, readActiveGoalFiles, readActiveGoalPool, sanitizeGoalPaths, writeActiveGoalFile } from "./storage/goal-files.ts";
 import { openGoalsFromPool, otherOpenGoalCount } from "./goal-pool.ts";
 import {
 	auditorRejectionBlock,
@@ -26,7 +26,6 @@ import {
 	pausedGoalPrompt,
 	sparseContinuationPrompt,
 } from "./prompts/goal-prompts.ts";
-import { buildGoalRunningNotification } from "./widgets/goal-notifications.ts";
 import { createGoalUi } from "./ui.ts";
 
 import { shouldArmPostCompactReminder } from "./goal-policy.ts";
@@ -34,7 +33,6 @@ import { createContinuationLoop } from "./goal-continuation.ts";
 import { createGoalLifecycle, type GoalLifecycle, type TransitionReport } from "./goal-lifecycle.ts";
 import { createPendingAchievementSlot } from "./goal-audit-flow.ts";
 import type { runGoalCompletionAuditor } from "./goal-auditor.ts";
-import { FOCUS_ENTRY, GOAL_AUDIT_ENTRY, GOAL_EVENT_ENTRY, STATE_ENTRY, extractGoalIdFromInjectedMessage, goalDetails } from "./goal-entries.ts";
 import { assistantTurnCost, assistantTurnTokens, hasAbortedAssistantMessage, isAbortedAssistantMessage, isToolUseAssistantMessage, lastAssistantStopReason, toolExecutionUsage } from "./goal-turn-usage.ts";
 import { widgetGoalProjection } from "./goal-summary.ts";
 import { createGoalCommands } from "./goal-commands.ts";
@@ -45,6 +43,7 @@ const PROVIDER_ERROR_PAUSE_PREFIX = "provider error: ";
 const PROVIDER_ERROR_PAUSE_ACTION = "Check the model provider or quota (rate limit / credits), then run /goal resume to continue.";
 
 let unregisterGoalSeam: (() => void) | undefined;
+let unregisterGoalLedger: (() => void) | undefined;
 
 /** Goal state reaches the model as append-only `pi-goal-event` messages,
  * never through the system prompt: every lifecycle transition that changes
@@ -679,6 +678,13 @@ export default function goalExtension(pi: ExtensionAPI, deps: { now?: () => numb
 
 	pi.on("session_compact", async (_event, ctx) => {
 		onCompactionAfter(ctx, false);
+	});
+
+	unregisterGoalLedger?.();
+	unregisterGoalLedger = registerCompactionLedgerProvider("goal", (ctx): CompactionGoalLedgerView | undefined => {
+		const goals = readActiveGoalFiles({ cwd: ctx.cwd });
+		if (goals.length === 0) return undefined;
+		return { goalsById: new Map(goals.map((goal) => [goal.id, goal])), focusedGoalId: null, ledgerEvents: [] };
 	});
 
 	unregisterGoalSeam?.();

@@ -1,7 +1,7 @@
 import { INCLUDE_DEPTH_LIMIT, extractIncludes, parseFrontmatter, type IncludeRef } from "./scan.ts";
 import { RULES_MAX } from "../../lib/context-budget.js";
-export { globToRegExp } from "../../lib/glob.ts";
-import { globMatches } from "../../lib/glob.ts";
+export { globToRegExp } from "./glob.ts";
+import { globMatches } from "./glob.ts";
 
 export type RuleScope = "builtin" | "global" | "compat" | "project";
 

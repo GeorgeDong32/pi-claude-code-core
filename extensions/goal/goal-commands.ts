@@ -1,4 +1,5 @@
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
+import { GOAL_EVENT_ENTRY } from "./goal-record.ts";
 import { notify as uiNotify } from "../ui/notify.ts";
 import { oneLineSummary, truncateText } from "./goal-core.ts";
 import { buildGoalListText, buildUnfocusedOpenGoalsSummary, goalSelectorLabel, otherOpenGoalCount } from "./goal-pool.ts";
@@ -10,7 +11,6 @@ import {
 } from "./goal-policy.ts";
 import { goalDraftingPrompt } from "./goal-draft.ts";
 import { goalTweakDraftingPrompt } from "./prompts/goal-prompts.ts";
-import { GOAL_EVENT_ENTRY } from "./goal-entries.ts";
 import { detailedSummary } from "./goal-summary.ts";
 import type { GoalLifecycle } from "./goal-lifecycle.ts";
 import { handleGoalSettings } from "./goal-settings.ts";

@@ -1,12 +1,4 @@
-import {
-	ABORT_GOAL_TOOL_NAME,
-	CREATE_GOAL_TOOL_NAME,
-	PROPOSE_DRAFT_TOOL_NAME,
-	QUESTIONNAIRE_TOOL_NAME,
-	QUESTION_TOOL_NAME,
-	SISYPHUS_STEP_TOOL_NAME,
-	TWEAK_APPLY_TOOL_NAME,
-} from "../goal/goal-tool-names.ts";
+import { CORE_DECLARED_TOOL_NAMES } from "../../lib/core-internal-tools.ts";
 
 export interface DeclarationSnapshot {
 	totalBytes: number;
@@ -20,28 +12,12 @@ interface MeterState {
 	last: DeclarationSnapshot | null;
 }
 
-// pi's ExtensionAPI has no runtime tool enumeration — core's own tool names are this static list.
+// The two supervisor tools come from pi-subagents, which core assembles with;
+// everything else that is not MCP is core's own and lives in the lib inventory.
 const CORE_TOOL_NAMES = new Set<string>([
-	"TaskOutput",
-	"TaskList",
-	"TaskStop",
-	"obs_recall",
-	"pi_review_report",
-	"session_recall",
+	...CORE_DECLARED_TOOL_NAMES,
 	"contact_supervisor",
 	"subagent_supervisor",
-	CREATE_GOAL_TOOL_NAME,
-	QUESTION_TOOL_NAME,
-	QUESTIONNAIRE_TOOL_NAME,
-	SISYPHUS_STEP_TOOL_NAME,
-	TWEAK_APPLY_TOOL_NAME,
-	PROPOSE_DRAFT_TOOL_NAME,
-	ABORT_GOAL_TOOL_NAME,
-	"get_goal",
-	"update_goal",
-	"pause_goal",
-	"plan_ready",
-	"bg_wait",
 ]);
 
 export function createDeclarationMeter(): {

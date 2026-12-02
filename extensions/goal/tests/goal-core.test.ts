@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import {
+	buildGoalRunningNotification,
 	displayObjectiveTitle,
 	footerStatus,
 	formatDuration,
@@ -70,4 +71,23 @@ test("formatDurationWords renders spoken-style durations at every scale", () => 
 	assert.equal(formatDurationWords(3725), "1 hour 2 minutes");
 	assert.equal(formatDurationWords(86400), "1 day");
 	assert.equal(formatDurationWords(97200), "1 day 3 hours");
+});
+
+test("buildGoalRunningNotification is a one-line ack that does not duplicate the widget", () => {
+	assert.equal(
+		buildGoalRunningNotification({
+			objective: "=== Goal ===\nObjective: 研究 pi-goal 的 compact 行为\nSuccess criteria: answer",
+			sisyphus: false,
+			autoContinue: true,
+		}),
+		"Goal set · auto-continue on",
+	);
+	assert.equal(
+		buildGoalRunningNotification({
+			objective: "=== Sisyphus Goal ===\nObjective: Ship safely",
+			sisyphus: true,
+			autoContinue: false,
+		}),
+		"Sisyphus goal set · manual mode",
+	);
 });

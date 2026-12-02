@@ -1,4 +1,4 @@
-import type { BranchEntry } from "./session-branch.ts"
+import type { BranchEntry } from "../../lib/session-branch.ts"
 
 export function msg(
 	role: "user" | "assistant" | "toolResult",

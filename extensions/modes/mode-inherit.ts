@@ -1,8 +1,5 @@
 
-import {
-	isSubagentChildProcess,
-	SUBAGENT_CHILD_ENV,
-} from "./permission-forwarding.ts";
+import { isSubagentChildProcess } from "../../lib/subagent.ts";
 
 export const PERMISSION_MODES_INHERITED_MODE_ENV =
 	"PERMISSION_MODES_INHERITED_MODE";
@@ -37,4 +34,3 @@ export function applyInheritedModeForChild(): InheritableMode | undefined {
 	return resolveInheritedPermissionMode();
 }
 
-export { SUBAGENT_CHILD_ENV };

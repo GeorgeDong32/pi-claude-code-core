@@ -7,12 +7,12 @@ import {
 	readGitBranch,
 	readSessionId,
 	type BranchEntry,
-} from "./session-branch.ts"
+} from "../../lib/session-branch.ts"
 import {
 	assistantToolCallMsg,
 	customMsg,
 	msg,
-} from "./test-fixtures.ts"
+} from "../../extensions/modes/test-fixtures.ts"
 
 // Real SessionEntry shapes from pi: messages are
 // wrapped as {type:"message", message:{role:"user"|"assistant"|"toolResult"}}.

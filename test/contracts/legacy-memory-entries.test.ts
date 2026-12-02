@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { SessionManager } from "@earendil-works/pi-coding-agent";
 
 import { sessionsDirFor } from "../../lib/agent-paths.ts";
-import { sessionRecall } from "../../extensions/session-recall/session-recall.ts";
+import { sessionRecall } from "../../extensions/notes/session-recall.ts";
 
 const FIXTURE = new URL("./fixtures/legacy-memory-entries.jsonl", import.meta.url).pathname;
 

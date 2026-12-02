@@ -5,7 +5,7 @@ import {
 	publishInheritedPermissionMode,
 	resolveInheritedPermissionMode,
 } from "./mode-inherit.ts";
-import { SUBAGENT_CHILD_ENV } from "./permission-forwarding.ts";
+import { SUBAGENT_CHILD_ENV } from "../../lib/subagent.ts";
 
 describe("mode-inherit", () => {
 	const prevMode = process.env[PERMISSION_MODES_INHERITED_MODE_ENV];

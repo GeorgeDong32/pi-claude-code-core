@@ -1,9 +1,9 @@
 import { Type } from "typebox";
+import { goalDetails, GOAL_AUDIT_ENTRY } from "./goal-record.ts";
 import { defineTool, type ExtensionAPI, type ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { Text } from "@earendil-works/pi-tui";
 import { notify as uiNotify } from "../ui/notify.ts";
 import { statusLabel, truncateText } from "./goal-core.ts";
-import { goalDetails, GOAL_AUDIT_ENTRY } from "./goal-entries.ts";
 import { detailedSummary, missingCriteriaLines, AUDIT_ATTEMPT_NOTICE } from "./goal-summary.ts";
 import { renderGoalResult, type GoalAuditEventDetails } from "./renderers.ts";
 import { buildDraftConfirmationText, validateGoalDraftProposal } from "./goal-draft.ts";

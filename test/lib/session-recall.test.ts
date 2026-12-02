@@ -13,7 +13,7 @@ import {
 	readLinesBounded,
 	recallTransparencyLine,
 	sessionRecall,
-} from "../../extensions/session-recall/session-recall.ts";
+} from "../../extensions/notes/session-recall.ts";
 
 let home: string;
 let project: string;

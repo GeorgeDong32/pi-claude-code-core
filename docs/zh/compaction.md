@@ -53,7 +53,10 @@ JSON 报告包含预压耗时/提前 token 量的 p50/p90、触发 threshold 兜
 - **兜底**（`fallback.ts`）：`session_before_compact` 供稿腿，单一总 deadline；
   原生摘要只审计（FB-08）不拦截。
 - **seam**（`lib/compaction-seam.ts`）：goal/modes 在 draft 路径每次确认提交
-  恰好一次触发；原生路径走它们自己的 pi 事件。
+  恰好一次触发；原生路径走它们自己的 pi 事件。同一条 seam 还承载 **ledger
+  provider**:拥有磁盘状态的模块把 ledger 视图交给 compaction
+  (`registerCompactionLedgerProvider`;goal 以 `goal` 之名注册,提供活动 goal
+  记录),compaction 不读别的模块的文件。
 
 配置：`~/.pi/agent/core-compaction.json`（ST-02）、环境变量
 `PI_CORE_COMPACTION=off|shadow|on`、命令 `/smart-compact [status|mode …]`。

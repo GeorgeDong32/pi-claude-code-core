@@ -7,13 +7,12 @@ import {
 	isValidForwardedResponse,
 	listPendingRequests,
 	pollForwardedResponse,
-	resolveParentSessionId,
 	setAgentDirForTests,
-	SUBAGENT_PARENT_SESSION_ENV,
 	writeForwardedRequest,
 	writeForwardedResponse,
 	type ForwardedPermissionRequest,
 } from "./permission-forwarding.ts";
+import { resolveParentSessionId, SUBAGENT_PARENT_SESSION_ENV } from "../../lib/subagent.ts";
 
 describe("permission-forwarding", () => {
 	let agentDir: string;

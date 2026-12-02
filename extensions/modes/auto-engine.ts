@@ -22,7 +22,7 @@ import {
 } from "./denial-tracking.ts";
 import { checkAutoRisk } from "./auto-risk.ts";
 import { extractEmbeddedCommandInputs } from "./fusion-tools.ts";
-import { readBranchEntries } from "./session-branch.ts";
+import { readBranchEntries } from "../../lib/session-branch.ts";
 import { isAutoFallbackBash, isSafeCommand } from "./bash-analysis.ts";
 import { isOutsideCwd } from "./path-safety.ts";
 import { resolveWorkspacePath } from "./plan.ts";

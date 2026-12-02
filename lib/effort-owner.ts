@@ -1,5 +1,44 @@
 
+import { getSupportedThinkingLevels } from "@earendil-works/pi-ai";
+import type { Model } from "@earendil-works/pi-ai";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
+
+export const ALL_LEVELS = ["off", "minimal", "low", "medium", "high", "xhigh", "max"] as const;
+export const ALL_LEVELS_WITHOUT_XHIGH = ["off", "minimal", "low", "medium", "high"] as const;
+export type EffortLevel = (typeof ALL_LEVELS)[number];
+export type EffortModel = Pick<Model<any>, "id" | "reasoning" | "thinkingLevelMap">;
+
+export function isEffortLevel(value: string): value is EffortLevel {
+	return ALL_LEVELS.includes(value as EffortLevel);
+}
+
+export function getAvailableThinkingLevels(model: EffortModel | null | undefined): EffortLevel[] {
+	if (!model) return ["off"];
+	return getSupportedThinkingLevels(model as Model<any>).filter(isEffortLevel);
+}
+
+export function clampToSupported(
+	level: EffortLevel,
+	model: EffortModel | null | undefined,
+): { level: EffortLevel; clamped: boolean } | undefined {
+	if (level === "off") return { level, clamped: false };
+	if (!model) return undefined;
+	const available = getAvailableThinkingLevels(model);
+	if (available.includes(level)) return { level, clamped: false };
+	const ranks = ALL_LEVELS as readonly EffortLevel[];
+	const requested = ranks.indexOf(level);
+	let best: EffortLevel | undefined;
+	let bestDist = Number.POSITIVE_INFINITY;
+	for (const candidate of available) {
+		const dist = Math.abs(ranks.indexOf(candidate) - requested);
+		if (dist < bestDist || (dist === bestDist && ranks.indexOf(candidate) < ranks.indexOf(best!))) {
+			best = candidate;
+			bestDist = dist;
+		}
+	}
+	if (best === undefined) return { level: "off", clamped: true };
+	return { level: best, clamped: true };
+}
 
 export type OwnerEffortLevel = ReturnType<ExtensionAPI["getThinkingLevel"]>;
 

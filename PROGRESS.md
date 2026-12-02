@@ -1,5 +1,12 @@
 # PROGRESS
 
+## 2026-11-29 架构整理批（用户 /improve-codebase-architecture）
+
+- **解耦**（横向依赖 → lib）：`lib/subagent.ts`（`isSubagentChildProcess`/`resolveParentSessionId`，modes ×3 + goal ×2）；`lib/session-branch.ts`（会话条目读取器，modes ×8 + notes；测试搬到 `test/lib/session-branch.test.ts`）；`CORE_DECLARED_TOOL_NAMES` 并入 `lib/core-internal-tools.ts`（declaration-meter 不再 import goal；顺手删掉计量清单里不存在 的 `bg_wait`）；`ALL_LEVELS`/`EffortLevel`/`clampToSupported`/`getAvailableThinkingLevels` 归 `lib/effort-owner.ts`（effort 再导出，modes/profile-apply 从 lib 引）；`registerCompactionLedgerProvider`（goal 注册 `goal` ledger 视图，compaction/index.ts 不再 `readActiveGoalFiles`）。剩余跨模块 import：规则族 → modes（registerRuleFamily seam，设计如此）、web-gov → mcp-gov（canonicalize 权威）、compaction/ledger → goal 的格式器（LED-03 复用 goal 摘要器，设计如此）、全部 → ui。
+- **整合**：`notes-index` + `session-recall` → `extensions/notes/`（index.ts 一个工厂：注入 + `session_recall`；文件 notes-dir / index-block / session-recall / recall-renderers）；`goal-entries.ts` → `goal-record.ts`，`widgets/goal-notifications.ts` → `goal-core.ts`（FORK.md 已记）；`lib/glob.ts` → `extensions/rules/glob.ts`。模块数 16 → 15。
+- **刻意不动**：modes 内部（上游 fork 结构）、review/compaction/bg-shell 内部、core-tools（规则族 seam）、web-gov 与 mcp-gov（两个独立族）、action-fusion/observation-pack（各自开关）。
+- 文档：lib.md 四行新增 + effort-owner 行、notes.md（原 notes-index.md，并入 session_recall 一节）、architecture.md 装配线/模块数/模块表、AGENTS.md 中英、README、docs/README、契约 README、CHANGELOG。
+
 ## 2026-11-29 前缀稳定性批 · 收尾 lane
 
 - **硬不变量 11**（AGENTS.md / AGENTS.zh.md）：system prompt 会话内静态——只放会话级静态配置，状态走只追加消息，`context` handler 不得编辑模型可见消息，声明集恒定、限制在调用期执行；GOAL-STAB-01 + CORE-STAB-01 执行。

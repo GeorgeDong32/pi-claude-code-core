@@ -1,32 +1,23 @@
-import { getSupportedThinkingLevels } from "@earendil-works/pi-ai";
-import type { Model, ThinkingLevel } from "@earendil-works/pi-ai";
+import type { ThinkingLevel } from "@earendil-works/pi-ai";
+import {
+  ALL_LEVELS,
+  ALL_LEVELS_WITHOUT_XHIGH,
+  clampToSupported,
+  getAvailableThinkingLevels,
+  isEffortLevel,
+  type EffortLevel,
+  type EffortModel,
+} from "../../lib/effort-owner.js";
 import { readJson, readJsonCached, writeJsonAtomic } from "../../lib/settings.js";
 
-export const ALL_LEVELS = ["off", "minimal", "low", "medium", "high", "xhigh", "max"] as const;
-export const ALL_LEVELS_WITHOUT_XHIGH = ["off", "minimal", "low", "medium", "high"] as const;
-
-export function clampToSupported(
-  level: EffortLevel,
-  model: EffortModel | null | undefined,
-): { level: EffortLevel; clamped: boolean } | undefined {
-  if (level === "off") return { level, clamped: false };
-  if (!model) return undefined;
-  const available = getAvailableThinkingLevels(model);
-  if (available.includes(level)) return { level, clamped: false };
-  const ranks = ALL_LEVELS as readonly EffortLevel[];
-  const requested = ranks.indexOf(level);
-  let best: EffortLevel | undefined;
-  let bestDist = Number.POSITIVE_INFINITY;
-  for (const candidate of available) {
-    const dist = Math.abs(ranks.indexOf(candidate) - requested);
-    if (dist < bestDist || (dist === bestDist && ranks.indexOf(candidate) < ranks.indexOf(best!))) {
-      best = candidate;
-      bestDist = dist;
-    }
-  }
-  if (best === undefined) return { level: "off", clamped: true };
-  return { level: best, clamped: true };
-}
+export {
+  ALL_LEVELS,
+  ALL_LEVELS_WITHOUT_XHIGH,
+  clampToSupported,
+  getAvailableThinkingLevels,
+  isEffortLevel,
+};
+export type { EffortLevel, EffortModel };
 
 export const USER_LEVELS = ["minimal", "low", "medium", "high", "xhigh"] as const satisfies readonly ThinkingLevel[];
 
@@ -34,16 +25,11 @@ export const SEMANTIC_ALIASES = ["min", "max"] as const;
 
 export const FAST_MODE_ACTIONS = ["on", "off"] as const;
 
-export type EffortLevel = (typeof ALL_LEVELS)[number];
 export type EffortAlias = (typeof SEMANTIC_ALIASES)[number];
 export type FastModeAction = (typeof FAST_MODE_ACTIONS)[number];
 
 export function toThinkingLevel(level: EffortLevel): ThinkingLevel | "off" {
   return level;
-}
-
-export function isEffortLevel(value: string): value is EffortLevel {
-  return ALL_LEVELS.includes(value as EffortLevel);
 }
 
 export function isEffortAlias(value: string): value is EffortAlias {
@@ -57,8 +43,6 @@ export type EffortCommand =
   | { kind: "reset" };
 
 export type FastCommand = { kind: "fast-set"; enabled: boolean } | { kind: "fast-toggle" };
-
-export type EffortModel = Pick<Model<any>, "id" | "reasoning" | "thinkingLevelMap">;
 
 
 function levenshteinDistance(a: string, b: string): number {
@@ -138,11 +122,6 @@ export function parseFastCommand(args: string): FastCommand {
   throw new Error(`Unknown fast mode "${first}".${hint}\n${FAST_USAGE}`);
 }
 
-
-export function getAvailableThinkingLevels(model: EffortModel | null | undefined): EffortLevel[] {
-  if (!model) return ["off"];
-  return getSupportedThinkingLevels(model as Model<any>).filter(isEffortLevel);
-}
 
 export function getUserFacingLevels(model: EffortModel | null | undefined): EffortLevel[] {
   return getAvailableThinkingLevels(model).filter((l) => l !== "off");

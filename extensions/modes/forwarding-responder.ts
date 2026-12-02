@@ -1,14 +1,14 @@
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
+import { isSubagentChildProcess } from "../../lib/subagent.ts";
 import {
 	createForwardingPoller,
 	defaultAgentDir,
-	isSubagentChildProcess,
 	writeForwardedResponse,
 	type ForwardedDecision,
 	type ForwardedPermissionRequest,
 	type ForwardingPoller,
 } from "./permission-forwarding.ts";
-import { readSessionId } from "./session-branch.ts";
+import { readSessionId } from "../../lib/session-branch.ts";
 
 export interface ForwardingApplyApproval {
 	(

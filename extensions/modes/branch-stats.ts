@@ -1,4 +1,4 @@
-import type { BranchEntry } from "./session-branch.ts"
+import type { BranchEntry } from "../../lib/session-branch.ts"
 
 export interface BranchStats {
 	input: number

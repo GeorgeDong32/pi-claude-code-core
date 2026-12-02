@@ -69,7 +69,10 @@ results below have not been recalibrated by adding instrumentation.
   intercepted.
 - **Seam** (`lib/compaction-seam.ts`): goal/modes hooks fire exactly
   once per confirmed commit (draft path) and once via their own pi events
-  (native path).
+  (native path). The same seam carries **ledger providers**: the module that
+  owns on-disk state hands compaction its ledger view
+  (`registerCompactionLedgerProvider`; goal registers `goal` with its active
+  goal records), so compaction never reads another module's files.
 
 Configuration: `~/.pi/agent/core-compaction.json` (ST-02), env
 `PI_CORE_COMPACTION=off|shadow|on`, command `/smart-compact [status|mode …]`.

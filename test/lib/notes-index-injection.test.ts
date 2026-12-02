@@ -5,9 +5,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { FakeHost } from "../contracts/fake-host.ts";
-import notesIndexExtension from "../../extensions/notes-index/index.ts";
-import { buildIndexBlock } from "../../extensions/notes-index/render.ts";
-import type { NoteFile } from "../../extensions/notes-index/notes-dir.ts";
+import notesExtension from "../../extensions/notes/index.ts";
+import { buildIndexBlock } from "../../extensions/notes/index-block.ts";
+import type { NoteFile } from "../../extensions/notes/notes-dir.ts";
 import { defaultNotesDir } from "../../lib/agent-paths.ts";
 import { setCoreEconomyPath } from "../../lib/core-economy.ts";
 import coreExtension from "../../extensions/index.ts";
@@ -66,7 +66,7 @@ describe("notes-index: the only memory feature core keeps", () => {
 		note(dir, "alpha", "first row");
 		note(dir, "pinned-one", "always on", true, "do this\nalways");
 		const host = new FakeHost();
-		notesIndexExtension(host.asPi());
+		notesExtension(host.asPi());
 		const prompt = await firstRun(host, host.makeCtx({ cwd }));
 		expect(prompt.startsWith("BASE\n\n# Project notes\n\nDirectory: ")).toBe(true);
 		expect(prompt).toContain(`Directory: ${dir} — read a note with rg/read when a row is relevant.`);
@@ -86,7 +86,7 @@ describe("notes-index: the only memory feature core keeps", () => {
 		const dir = defaultNotesDir(cwd, home);
 		note(dir, "alpha", "row");
 		const host = new FakeHost();
-		notesIndexExtension(host.asPi());
+		notesExtension(host.asPi());
 		const ctx = host.makeCtx({ cwd });
 		const user = await firstRun(host, ctx, "user");
 		const custom = await firstRun(host, ctx, "custom");
@@ -101,7 +101,7 @@ describe("notes-index: the only memory feature core keeps", () => {
 		writeFileSync(join(dir, "index.md"), "# hand-written index\n");
 		writeFileSync(join(dir, "MEMORY.md"), "# generated index\n");
 		const host = new FakeHost();
-		notesIndexExtension(host.asPi());
+		notesExtension(host.asPi());
 		const prompt = await firstRun(host, host.makeCtx({ cwd }));
 		expect(prompt).toContain("- plain — plain title");
 		expect(prompt).toContain("- nodesc2 — (no description)");
@@ -111,7 +111,7 @@ describe("notes-index: the only memory feature core keeps", () => {
 
 	it("a missing directory leaves the system prompt untouched", async () => {
 		const host = new FakeHost();
-		notesIndexExtension(host.asPi());
+		notesExtension(host.asPi());
 		expect(await firstRun(host, host.makeCtx({ cwd }))).toBe("BASE");
 	});
 
@@ -120,7 +120,7 @@ describe("notes-index: the only memory feature core keeps", () => {
 		mkdirSync(join(dir, ".."), { recursive: true });
 		writeFileSync(dir, "not a dir");
 		const host = new FakeHost();
-		notesIndexExtension(host.asPi());
+		notesExtension(host.asPi());
 		expect(await firstRun(host, host.makeCtx({ cwd }))).toBe("BASE");
 	});
 
@@ -128,7 +128,7 @@ describe("notes-index: the only memory feature core keeps", () => {
 		note(defaultNotesDir(cwd, home), "alpha", "row");
 		writeConfig(home, { enabled: false });
 		const host = new FakeHost();
-		notesIndexExtension(host.asPi());
+		notesExtension(host.asPi());
 		expect(await firstRun(host, host.makeCtx({ cwd }))).toBe("BASE");
 	});
 
@@ -138,7 +138,7 @@ describe("notes-index: the only memory feature core keeps", () => {
 		note(defaultNotesDir(cwd, home), "local-note", "from the default dir");
 		writeConfig(home, { dir: vaultDir });
 		const host = new FakeHost();
-		notesIndexExtension(host.asPi());
+		notesExtension(host.asPi());
 		const prompt = await firstRun(host, host.makeCtx({ cwd }));
 		expect(prompt).toContain(`Directory: ${vaultDir}`);
 		expect(prompt).toContain("- vault-note — from the vault");
@@ -149,7 +149,7 @@ describe("notes-index: the only memory feature core keeps", () => {
 		note(join(home, ".pi", "agent", "memory"), "global-rule", "pinned global", true, "always");
 		note(defaultNotesDir(cwd, home), "alpha", "row");
 		const host = new FakeHost();
-		notesIndexExtension(host.asPi());
+		notesExtension(host.asPi());
 		const prompt = await firstRun(host, host.makeCtx({ cwd }));
 		expect(prompt.indexOf("### global-rule")).toBeGreaterThan(prompt.indexOf("## Pinned memories"));
 		expect(prompt.indexOf("## Pinned memories")).toBeLessThan(prompt.indexOf("- alpha — row"));
@@ -165,7 +165,7 @@ describe("notes-index: the only memory feature core keeps", () => {
 			const dir = join(home, ".pi", "agent", "projects", realpathSync(root).replace(/[/\\]/g, "-"), "memory");
 			note(dir, "root-note", "keyed by the git root");
 			const host = new FakeHost();
-			notesIndexExtension(host.asPi());
+			notesExtension(host.asPi());
 			const prompt = await firstRun(host, host.makeCtx({ cwd: sub }));
 			expect(prompt).toContain("- root-note — keyed by the git root");
 		} finally {
@@ -177,7 +177,7 @@ describe("notes-index: the only memory feature core keeps", () => {
 		const dir = defaultNotesDir(cwd, home);
 		note(dir, "alpha", "row");
 		const host = new FakeHost();
-		notesIndexExtension(host.asPi());
+		notesExtension(host.asPi());
 		const projection: unknown[] = [];
 		const ctx = host.makeCtx({ cwd, projectionMessages: projection });
 		const first = await firstRun(host, ctx);
@@ -194,7 +194,7 @@ describe("notes-index: the only memory feature core keeps", () => {
 		chmodSync(dir, 0o000);
 		try {
 			const host = new FakeHost();
-			notesIndexExtension(host.asPi());
+			notesExtension(host.asPi());
 			const prompt = await firstRun(host, host.makeCtx({ cwd }));
 			expect(prompt).toContain("# Project notes");
 			expect(prompt).not.toContain("- alpha —");

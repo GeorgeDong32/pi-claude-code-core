@@ -14,6 +14,31 @@ export interface CompactionSubscriber {
 	after?: (info: CompactionSeamInfo) => void;
 }
 
+/** A module that owns on-disk state the compaction ledger summarizes registers
+ * a provider here, so compaction never reads another module's files itself.
+ * The view is plain data so lib can own its shape without importing the
+ * owning module's record types. */
+export interface CompactionGoalLedgerView {
+	goalsById: ReadonlyMap<string, unknown>;
+	focusedGoalId: string | null;
+	ledgerEvents: readonly unknown[];
+}
+
+export type CompactionLedgerProvider = (ctx: { cwd: string }) => CompactionGoalLedgerView | undefined;
+
+const ledgerProviders = new Map<string, CompactionLedgerProvider>();
+
+export function registerCompactionLedgerProvider(name: string, provider: CompactionLedgerProvider): () => void {
+	ledgerProviders.set(name, provider);
+	return () => {
+		if (ledgerProviders.get(name) === provider) ledgerProviders.delete(name);
+	};
+}
+
+export function compactionLedgerProvider(name: string): CompactionLedgerProvider | undefined {
+	return ledgerProviders.get(name);
+}
+
 interface RegisteredSubscriber {
 	id: number;
 	subscriber: CompactionSubscriber;
@@ -55,5 +80,6 @@ export function notifyAfter(info: CompactionSeamInfo): void {
 
 export function resetCompactionSeam(): void {
 	subscribers = [];
+	ledgerProviders.clear();
 	deliveredAfterEntryIds.clear();
 }

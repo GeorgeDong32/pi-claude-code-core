@@ -1,5 +1,5 @@
 import { accumulateBranchStats, emptyBranchStatsState, type BranchStats, type BranchStatsState } from "./branch-stats.ts";
-import { readBranchEntriesStrict, readLeafId, readSessionId } from "./session-branch.ts";
+import { readBranchEntriesStrict, readLeafId, readSessionId } from "../../lib/session-branch.ts";
 
 export interface ContextUsageLike {
 	tokens: number | null;

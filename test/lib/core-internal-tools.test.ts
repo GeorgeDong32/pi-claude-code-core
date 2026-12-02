@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+	CORE_DECLARED_TOOL_NAMES,
 	CORE_INTERNAL_TOOL_NAMES,
 	CORE_ONLY_CODEMODE_ID,
 	canonicalCoreToolId,
@@ -17,6 +18,17 @@ describe("core-internal tool names", () => {
 		}
 		expect(canonicalCoreToolId("update_goal")).toBe("Core(update_goal)");
 		expect(canonicalCoreToolId("bash")).toBeNull();
+	});
+});
+
+describe("core declared tool names", () => {
+	it("is every tool core registers: the internal set plus the draft-time, plan and bg tools", () => {
+		for (const name of CORE_INTERNAL_TOOL_NAMES) expect(CORE_DECLARED_TOOL_NAMES.has(name)).toBe(true);
+		for (const name of ["create_goal", "step_complete", "plan_ready", "TaskOutput", "TaskList", "TaskStop"]) {
+			expect(CORE_DECLARED_TOOL_NAMES.has(name)).toBe(true);
+		}
+		expect(CORE_DECLARED_TOOL_NAMES.has("bash")).toBe(false);
+		expect(CORE_DECLARED_TOOL_NAMES.has("contact_supervisor")).toBe(false);
 	});
 });
 

@@ -1,4 +1,4 @@
-# notes-index —— core 保留的唯一记忆能力
+# notes —— core 保留的唯一记忆能力
 
 2026-11-28 起 `memory` 模块(自动提取、recall 选择器、整合、队列/drain、lookup/search 工具、统计)整体下线。所有 agent 共享的记忆系统是全局 AGENTS.md 下的 Obsidian vault(「Agent Notes」);捕获靠 AGENTS.md 纪律加 core 之外的夜间 dream agent。core 只做一件事:会话开始把笔记目录的索引注入 system prompt,让模型不用被提醒就知道有什么;读笔记和其他 agent 一样用 `rg` / `read`。
 
@@ -36,6 +36,14 @@ Directory: <dir> — read a note with rg/read when a row is relevant.
 
 ## 相关
 
-- `extensions/session-recall/` —— `session_recall` 工具(codemode),搜索历史会话日志;从 `memory` 原样拆出。
+## `session_recall`
+
+`extensions/notes/session-recall.ts` —— `session_recall` 工具(codemode):对
+`<agentDir>/sessions/<sanitize cwd>/*.jsonl` 里的用户/助手文本做 AND 匹配,可选
+`since` / `until` / `limit`。从 `memory` 原样拆出,始终 fail-open(没有会话就返回「no sessions
+found」)。渲染器:`recall-renderers.ts`。
+
+## 相关
+
 - `extensions/modes/protected-writes.ts` —— [C4] 自修改边界(write/edit 对 pi 自身治理文件的阻断 + sha256 基线告警),同样从 `memory` 拆出;见 [modes.md](modes.md)。
 - 带 `pi-memory-recall`、`pi-memory-status`、`cc-core-memory-stats` 条目的旧会话文件仍能加载(`test/contracts/legacy-memory-entries.test.ts`)。

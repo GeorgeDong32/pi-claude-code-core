@@ -7,8 +7,7 @@ import goalExtension from "./goal/goal.ts";
 import reviewExtension from "./review/index.ts";
 import { createRulesExtension } from "./rules/index.ts";
 import protectedWritesExtension from "./modes/protected-writes.ts";
-import notesIndexExtension from "./notes-index/index.ts";
-import sessionRecallExtension from "./session-recall/index.ts";
+import notesExtension from "./notes/index.ts";
 import compactionController from "./compaction/index.ts";
 import mcpGovExtension from "./mcp-gov/index.ts";
 import bgShell from "./bg-shell/index.ts";
@@ -32,8 +31,7 @@ const moduleFactories: ModuleFactory[] = [
 	reviewExtension,
 	createRulesExtension(),
 	protectedWritesExtension,
-	notesIndexExtension,
-	sessionRecallExtension,
+	notesExtension,
 	function webGov() {
 		createWebRuleFamily();
 	},

@@ -6,8 +6,10 @@ import { join } from "node:path";
 import { FakeHost, clearCoreGlobals, snapshotCoreGlobals } from "../contracts/fake-host.ts";
 import { resetCoreBusForTests } from "../../extensions/bus.ts";
 import {
+	compactionLedgerProvider,
 	notifyAfter,
 	notifyBefore,
+	registerCompactionLedgerProvider,
 	registerCompactionSubscriber,
 	resetCompactionSeam,
 	type CompactionSeamInfo,
@@ -197,5 +199,29 @@ describe("SM-02/04 modes (real factory on FakeHost)", () => {
 		notifyAfter(draftInfo({ entryId: "modes-e1" }));
 		expect(host.appendEntries.filter((e) => e.type === "modes")).toHaveLength(1);
 		expect(spy).toEqual({ before: 0, after: 1 });
+	});
+});
+
+describe("ledger provider registry", () => {
+	afterEach(() => resetCompactionSeam());
+
+	it("hands a module's ledger view to compaction by name; unregister and reset clear it", () => {
+		const calls: string[] = [];
+		const unregister = registerCompactionLedgerProvider("goal", (ctx) => {
+			calls.push(ctx.cwd);
+			return { goalsById: new Map([["g1", { id: "g1" }]]), focusedGoalId: null, ledgerEvents: [] };
+		});
+		const provider = compactionLedgerProvider("goal");
+		expect(provider).toBeDefined();
+		expect(compactionLedgerProvider("missing")).toBeUndefined();
+		const view = provider!({ cwd: "/tmp/x" })!;
+		expect(view.goalsById.has("g1")).toBe(true);
+		expect(calls).toEqual(["/tmp/x"]);
+
+		const second = registerCompactionLedgerProvider("goal", () => undefined);
+		unregister();
+		expect(compactionLedgerProvider("goal")).toBeDefined();
+		second();
+		expect(compactionLedgerProvider("goal")).toBeUndefined();
 	});
 });

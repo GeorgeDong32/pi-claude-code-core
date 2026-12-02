@@ -19,7 +19,7 @@ handoff 2026-09-20 称「npm 最新 0.1.7、本地领先」。**实测(registry.
 | 文件 | 差异 | 白名单依据 |
 |---|---|---|
 | `goal.ts` | +`publishGoalChannel()`(bus goal 通道:active/paused/summary),挂 `updateUI()` 开头;+coreBus/displayObjectiveTitle import;+`isSubagentChildProcess` import(modes/permission-forwarding)——`loadState` 子会话跳过磁盘收养、`reconcileFocusedGoalFromDisk` 同判定返回、`queueContinuation` 顶部早退(goal-hijack 修复,GH-02/02b/03,DEVIATIONS #71);`assistantTurnTokens()` 改为四通道求和(input/output/cacheRead/cacheWrite,上游仅前两项)——cache-inclusive 记账,开启 prompt caching 时上游口径会把真实用量低报约一个量级(E13a 拆分 2026-11-15 后该函数居 `goal-turn-usage.ts`) | 用户指令 2026-10-01(DEVIATIONS #69);bus 通道形状零变化,仅数值口径 |
-| `goal-entries.ts` / `goal-turn-usage.ts` / `goal-summary.ts` / `goal-settings.ts` / `goal-commands.ts` / `goal-tools.ts` | core 新增文件(E13a 拆分,SPEC SR 2026-11-15):goal.ts 的冻结 entry 常量+状态投影+注入 id 解析、四通道用量提取、摘要/widget 投影/criteria 提示、`/goal-settings`、16 命令注册、8 工具注册逐字迁出,行为零变化;注册顺序由 `tests/goal-registration-order.test.ts` 钉住 | 上游无对应物;SPEC SR E13a(2026-11-15) |
+| `goal-turn-usage.ts` / `goal-summary.ts` / `goal-settings.ts` / `goal-commands.ts` / `goal-tools.ts` | core 新增文件(E13a 拆分,SPEC SR 2026-11-15):四通道用量提取、摘要/widget 投影/criteria 提示、`/goal-settings`、16 命令注册、8 工具注册逐字迁出,行为零变化;注册顺序由 `tests/goal-registration-order.test.ts` 钉住 | 上游无对应物;SPEC SR E13a(2026-11-15) |
 | `goal-accounting.ts` | core 新增文件(AR1005-GO-A,2026-10-05):活动时钟模块——段起点 + 每 goal 毫秒余数(carry),settle 不再每事件丢失亚秒碎片;注入式时钟 seam,生产单调时钟;落盘仍整数 activeSeconds(冻结格式,不加 carryMs 字段) | 上游无对应物;spec 2026-10-05 §7.2 |
 | `goal-audit-flow.ts` | AR1005-AU-01(2026-10-05):封套顺序改为「内部取消结果 → 连接外部 signal → 检查当前状态」,预中止不调用 auditor;timer/双 listener 全路径释放 | 本树 B7 拆分文件(上游无对应物);spec 2026-10-05 §5 |
 | `goal-auditor.ts` | config 读写迁 `lib/settings.ts`(readJson/writeJsonAtomic,写入获得 tmp+rename 原子性);pi 0.85 类型漂移修复(ResourceLoader 补 `getSystemPromptSource`/`getAppendSystemPromptSources`;`createAgentSession` 删 `modelRegistry` 选项——0.85 默认 modelRuntime 读同一 agentDir,auditor model 已显式解析为具体 Model);AR1005-AU-02(2026-10-05):session 全剩余生命周期 try/finally + `sessionAdapter` 测试 seam + 取消/异常路径恰好一次 dispose | P2-GO-03a;漂移修复是 fork 入树的必然(P0 时只读源包靠白名单豁免,入树后必须过 tsc);spec 2026-10-05 §5 |
@@ -28,7 +28,7 @@ handoff 2026-09-20 称「npm 最新 0.1.7、本地领先」。**实测(registry.
 | `questionnaire-layout.ts` | core 新增文件(DC4b)：问卷布局表驱动化,上游无此文件 | DC4b(同上) |
 | `tests/*.test.ts` | import 路径 `../extensions/ → ../`(布局扁平化) | P2-GO-03a(import 路径包内化;断言零改动) |
 
-其余文件(`goal-core/goal-record/goal-files/goal-ledger/goal-policy/goal-pool/goal-draft/goal-compaction/goal-tool-names/goal-notifications/goal-widget/prompts/storage`)与 npm 0.6.0 **逐字节一致**。上游 `docs/` 与 README 未随迁(core 有自己的 README;上游文档按需参考源仓库)。
+其余文件(`goal-core/goal-record/goal-files/goal-ledger/goal-policy/goal-pool/goal-draft/goal-compaction/goal-tool-names/goal-widget/prompts/storage`)与 npm 0.6.0 **逐字节一致**。`goal-record.ts` 除上游内容外还承载 core 的冻结 entry 常量、`pi-goal-state` v3 payload(`goalDetails`)与注入 goal id 解析(原 `goal-entries.ts`,2026-11-29 并入);`goal-core.ts` 另含 `buildGoalRunningNotification`(原 `widgets/goal-notifications.ts`,同日并入)。上游 `docs/` 与 README 未随迁(core 有自己的 README;上游文档按需参考源仓库)。
 
 ## 行为冻结面(实测钉住)
 
