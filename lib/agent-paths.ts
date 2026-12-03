@@ -1,5 +1,5 @@
 import { execSync } from "node:child_process";
-import { existsSync } from "node:fs";
+import { existsSync, readdirSync, statSync } from "node:fs";
 import { homedir, hostname } from "node:os";
 import { basename, join, resolve } from "node:path";
 import { coreAgentDir } from "./agent-dir.ts";
@@ -64,6 +64,28 @@ export function vaultNotesDir(cwd: string, vaultDir: string, host = localHostNam
 	const home = process.env.HOME ?? homedir();
 	const project = root === resolve(home) ? "global-agent-config" : basename(root);
 	return join(vaultDir, `${host}-${project}`);
+}
+
+/** The same project on every machine: this machine's directory first, then
+ * the other machines' directories that exist in the vault, by name. */
+export function vaultNotesDirs(cwd: string, vaultDir: string, host = localHostName()): string[] {
+	const local = vaultNotesDir(cwd, vaultDir, host);
+	const suffix = local.slice(vaultDir.length + 1 + host.length);
+	let entries: string[] = [];
+	try {
+		entries = readdirSync(vaultDir).filter((name) => name !== basename(local) && name.endsWith(suffix) && isDirectory(join(vaultDir, name)));
+	} catch {
+		return [local];
+	}
+	return [local, ...entries.sort().map((name) => join(vaultDir, name))];
+}
+
+function isDirectory(path: string): boolean {
+	try {
+		return statSync(path).isDirectory();
+	} catch {
+		return false;
+	}
 }
 
 /** Sessions dir for a cwd, named exactly like pi's SessionManager:

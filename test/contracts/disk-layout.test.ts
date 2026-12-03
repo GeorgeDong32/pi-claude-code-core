@@ -11,7 +11,7 @@ import { getModelsPath } from "../../extensions/modes/profiles.ts";
 import { GOALS_DIR, ARCHIVED_GOALS_DIR, makeActiveGoalPath } from "../../extensions/goal/storage/goal-files.ts";
 import { GOAL_LEDGER_FILE } from "../../extensions/goal/goal-ledger.ts";
 import { writeFastMode } from "../../extensions/effort/effort.js";
-import { vaultNotesDir } from "../../lib/agent-paths.ts";
+import { vaultNotesDir, vaultNotesDirs } from "../../lib/agent-paths.ts";
 import { stateRoot } from "../../extensions/bg-shell/launch.ts";
 import { completionBatchText, MESSAGE_TYPE, stallText } from "../../extensions/bg-shell/notify.ts";
 import type { Task } from "../../extensions/bg-shell/registry.ts";
@@ -63,6 +63,8 @@ describe("P0-CT §4.5 frozen disk layout", () => {
 		const sub = join(root, "packages", "a");
 		mkdirSync(sub, { recursive: true });
 		expect(vaultNotesDir(sub, "/vault", "TestHost")).toBe(join("/vault", `TestHost-${basename(realpathSync(root))}`));
+		// The same project on every machine: this machine's directory first, then the others by name.
+		expect(vaultNotesDirs("/nonexistent/plain-dir", "/vault", "TestHost")).toEqual([join("/vault", "TestHost-plain-dir")]);
 	});
 
 	it("P0-CT-09 (goal): goals dir, archive dir, active file naming, and ledger file are unchanged", () => {

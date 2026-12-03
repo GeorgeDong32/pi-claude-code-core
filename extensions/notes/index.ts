@@ -2,13 +2,13 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { Type } from "typebox";
 import { defineTool, type ExtensionAPI, type ExtensionContext } from "@earendil-works/pi-coding-agent";
-import { sessionsDirFor, vaultNotesDir } from "../../lib/agent-paths.ts";
+import { sessionsDirFor, vaultNotesDirs } from "../../lib/agent-paths.ts";
 import { loadCoreEconomy } from "../../lib/core-economy.ts";
 import { readSessionProjection } from "../../lib/session-branch.ts";
 import { renderRows } from "../../lib/tool-render.ts";
 import { notify as uiNotify } from "../ui/notify.ts";
 import { buildIndexBlock } from "./index-block.ts";
-import { isDirectory, scanNotesDirCached, type NoteScan } from "./notes-dir.ts";
+import { isDirectory, scanNotesDirCached, type NoteFile } from "./notes-dir.ts";
 import { renderSessionRecallCall, sessionRecallResultRows, type SessionRecallArgs } from "./recall-renderers.ts";
 import { recallTransparencyLine, sessionRecall } from "./session-recall.ts";
 
@@ -76,21 +76,35 @@ function registerSessionRecall(pi: ExtensionAPI): void {
 export default function notesExtension(pi: ExtensionAPI): void {
 	registerSessionRecall(pi);
 
-	let cache: { text: string; compactions: number; dir: string } | null = null;
+	let cache: { text: string; compactions: number; dirs: string } | null = null;
 	let warned = false;
 
 	function injectionFor(ctx: ExtensionContext): string | null {
 		const config = loadCoreEconomy().notesIndex;
 		if (!config.enabled) return null;
 		const cwd = ctx.cwd ?? process.cwd();
-		const dir = config.dir ?? (config.vaultDir ? vaultNotesDir(cwd, config.vaultDir) : undefined);
-		if (!dir || !isDirectory(dir)) return null;
+		const candidates = config.dir ? [config.dir] : config.vaultDir ? vaultNotesDirs(cwd, config.vaultDir) : [];
+		const dirs = candidates.filter(isDirectory);
+		if (dirs.length === 0) return null;
 		const compactions = countCompactions(ctx);
-		if (cache && cache.compactions === compactions && cache.dir === dir) return cache.text;
-		const scan: NoteScan = scanNotesDirCached(dir);
-		const pinned = scan.files.filter((n) => n.pinned);
-		const text = buildIndexBlock(dir, scan.files, pinned, scan.skipped);
-		cache = { text, compactions, dir };
+		const key = dirs.join("\n");
+		if (cache && cache.compactions === compactions && cache.dirs === key) return cache.text;
+		// Directories are in precedence order (this machine first): a note that
+		// exists on several machines is read from the first one.
+		const seen = new Set<string>();
+		const files: NoteFile[] = [];
+		let skipped = 0;
+		for (const dir of dirs) {
+			const scan = scanNotesDirCached(dir);
+			skipped += scan.skipped;
+			for (const note of scan.files) {
+				if (seen.has(note.file)) continue;
+				seen.add(note.file);
+				files.push(note);
+			}
+		}
+		const text = buildIndexBlock(dirs.join(" + "), files, [], skipped);
+		cache = { text, compactions, dirs: key };
 		return text;
 	}
 

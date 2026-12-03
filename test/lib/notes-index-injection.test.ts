@@ -8,7 +8,7 @@ import { FakeHost } from "../contracts/fake-host.ts";
 import notesExtension from "../../extensions/notes/index.ts";
 import { buildIndexBlock } from "../../extensions/notes/index-block.ts";
 import type { NoteFile } from "../../extensions/notes/notes-dir.ts";
-import { localHostName, vaultNotesDir } from "../../lib/agent-paths.ts";
+import { localHostName, vaultNotesDir, vaultNotesDirs } from "../../lib/agent-paths.ts";
 import { setCoreEconomyPath } from "../../lib/core-economy.ts";
 import coreExtension from "../../extensions/index.ts";
 
@@ -297,5 +297,45 @@ describe("vault resolution without a configured vault", () => {
 		notesExtension(host.asPi());
 		const prompt = await firstRun(host, host.makeCtx({ cwd: home }));
 		expect(prompt).toContain("- global-note — machine-wide");
+	});
+});
+
+describe("cross-machine merge", () => {
+	it("injects the same project's directories from every machine, this machine first; a duplicate file name is read from this machine", async () => {
+		const local = defaultNotesDir();
+		note(local, "shared-note", "from this machine");
+		note(local, "local-only", "mini");
+		const other = join(vault, `OtherHost-${basename(local).slice(localHostName().length + 1)}`);
+		note(other, "shared-note", "from the other machine");
+		note(other, "other-only", "air");
+		note(other, "other-pinned", "pinned elsewhere", true, "pinned on the other machine");
+		const host = new FakeHost();
+		notesExtension(host.asPi());
+		const prompt = await firstRun(host, host.makeCtx({ cwd }));
+		expect(prompt).toContain(`Directory: ${local} + ${other} —`);
+		expect(prompt.match(/- shared-note — /g)).toHaveLength(1);
+		expect(prompt).toContain("- shared-note — from this machine");
+		expect(prompt).toContain("- local-only — mini");
+		expect(prompt).toContain("- other-only — air");
+		expect(prompt).toContain("### other-pinned");
+	});
+
+	it("still injects when only another machine's directory exists", async () => {
+		const project = basename(defaultNotesDir()).slice(localHostName().length + 1);
+		note(join(vault, `OtherHost-${project}`), "other-note", "from the other machine");
+		const host = new FakeHost();
+		notesExtension(host.asPi());
+		const prompt = await firstRun(host, host.makeCtx({ cwd }));
+		expect(prompt).toContain("- other-note — from the other machine");
+		expect(prompt).not.toContain(" + ");
+	});
+
+	it("vaultNotesDirs: this machine first, then the others by name; a project that is a suffix of another is not confused", async () => {
+		const project = basename(defaultNotesDir()).slice(localHostName().length + 1);
+		mkdirSync(join(vault, `AHost-${project}-deck`), { recursive: true });
+		mkdirSync(join(vault, `ZHost-${project}`), { recursive: true });
+		mkdirSync(join(vault, `BHost-${project}`), { recursive: true });
+		mkdirSync(defaultNotesDir(), { recursive: true });
+		expect(vaultNotesDirs(cwd, vault).map((d) => basename(d))).toEqual([basename(defaultNotesDir()), `BHost-${project}`, `ZHost-${project}`]);
 	});
 });

@@ -5,6 +5,8 @@
 - **迁移**：pi 项目层 21 个目录 541 条 + 用户层 37 条 → `~/Documents/agent-notes/<LocalHostName>-<项目>/`（16 个目标目录，frontmatter 转 H1，`index.md` 补 `[[slug]] — description` 行，slug 已存在的 4 条跳过，两条 pinned 保留 `pinned: true`；临时验收沙箱目录不迁）。`note commit --harness pi` 一次提交推送（40cbc1b）。
 - **core**：`NotesIndexConfig` 改为 `{ enabled, vaultDir, dir }`（`pinnedDir` 删除，`~` 展开）；`lib/agent-paths.ts` 删 `projectsDirFor`/`defaultNotesDir`/`sanitizePath`，新增 `localHostName` + `vaultNotesDir(cwd, vaultDir)`（git 根 basename，home → `global-agent-config`）；`extensions/notes/index.ts` 置顶笔记取同目录 `pinned: true`。测试：notes-index-injection（默认目录改 vault 解析、dir 覆盖、置顶、子目录解析、未配置不注入、home → global-agent-config、`~` 展开）、core-economy、assembly-prompt-stability、agent-dir、disk-layout（P0-CT-09 notes 行重写）。契约 README、docs en/zh notes.md / lib.md / architecture.md、CHANGELOG BREAKING。
 - **旧目录**：`~/.pi/agent/projects/*/memory`、`~/.pi/agent/memory`、`memory-queue` 打包归档后删除（见本条提交后的操作记录）。
+- **跨机合并**（用户：「跨机同项目可以合并注入了」）：`vaultNotesDirs` 返回本项目在所有机器上的目录（本机优先、其余按名），notes 模块合并扫描、同名文件以本机为准、头部列出全部目录；Air 上的 core 会话因此能看到 mini 的 core 笔记。
+- **旧目录**：两机均已打包为 `~/.pi/agent/archive/pi-memory-layer-2026-11-29.tgz` 后删除（mini 690 md / Air 397 md）。
 
 ## 2026-11-29 架构整理批（用户 /improve-codebase-architecture）
 

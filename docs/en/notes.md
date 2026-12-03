@@ -50,11 +50,14 @@ Directory: <dir> — read a note with rg/read when a row is relevant.
 1. `~/.pi/agent/core-economy.json` → `notesIndex: { enabled?: boolean, vaultDir?: string, dir?: string }`
    (`enabled: false` turns the module off; paths are absolute, `~` expands,
    blank means unset).
-2. Resolution: `dir` when set (explicit override), else
-   `<vaultDir>/<LocalHostName>-<project>/` — the agent-notes vault layout.
-   The project is the **git root's** basename, so a session opened in a
+2. Resolution: `dir` when set (explicit override), else the project's
+   directories in the agent-notes vault — `<vaultDir>/<machine>-<project>/`
+   for **every machine**, this machine's directory first, then the others by
+   name. The project is the **git root's** basename, so a session opened in a
    repository subdirectory or a worktree sees the repository's notes; the home
-   directory itself is the `global-agent-config` project. The pi project layer
+   directory itself is the `global-agent-config` project. Notes with the same
+   file name on two machines are read from this machine's copy; the header
+   lists every directory that was read. The pi project layer
    (`~/.pi/agent/projects/<key>/memory`) is gone: without `vaultDir` or `dir`
    nothing is injected.
 3. A missing directory → no block, no warning.

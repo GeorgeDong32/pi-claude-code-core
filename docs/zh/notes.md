@@ -29,7 +29,7 @@ Directory: <dir> — read a note with rg/read when a row is relevant.
 ## 目录解析
 
 1. `~/.pi/agent/core-economy.json` → `notesIndex: { enabled?: boolean, vaultDir?: string, dir?: string }`(`enabled: false` 关闭模块;路径为绝对路径,`~` 会展开,空白视为未设)
-2. 解析顺序:设了 `dir` 就用它(显式覆盖),否则 `<vaultDir>/<LocalHostName>-<项目>/`——agent-notes vault 的布局。项目名取 **git 根** 的 basename,仓库子目录或 worktree 里开的会话看到仓库的那份;home 目录本身对应 `global-agent-config` 项目。pi 项目层(`~/.pi/agent/projects/<key>/memory`)已删除:不设 `vaultDir` 也不设 `dir` 就什么都不注入。
+2. 解析顺序:设了 `dir` 就用它(显式覆盖),否则读 vault 里该项目的**所有机器**目录 `<vaultDir>/<机器>-<项目>/`——本机目录排第一,其余按名字排序。项目名取 **git 根** 的 basename,仓库子目录或 worktree 里开的会话看到仓库的那份;home 目录本身对应 `global-agent-config` 项目。两台机器上同名的笔记以本机那份为准;头部列出实际读过的全部目录。pi 项目层(`~/.pi/agent/projects/<key>/memory`)已删除:不设 `vaultDir` 也不设 `dir` 就什么都不注入。
 3. 目录不存在 → 没有块,也不警告。
 4. 置顶笔记就是同目录里 frontmatter 带 `pinned: true` 的文件(原来的全局 `pinnedDir` 已删)。
 
