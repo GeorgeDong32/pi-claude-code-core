@@ -170,3 +170,42 @@ test("persisted record and bus widget snapshot carry costUsed", async () => {
 		f.cleanup();
 	}
 });
+
+test("agent_end: usage entries pi recorded during the run (classifier / subagent / auditor) are charged; cache_warm is not", async () => {
+	const f = setup();
+	try {
+		const goal = await activeGoal(f);
+		const branch: unknown[] = [{ type: "message" }, { type: "usage", kind: "cache_warm", provider: "p", model: "m", usage: { input: 999, output: 999, cost: { total: 9 } } }];
+		f.ctx.sessionManager = { getBranch: () => branch } as never;
+		await f.host.fire("session_start", { reason: "new" }, f.ctx);
+		await f.host.fire("before_agent_start", { messageType: "user", systemPrompt: "BASE", prompt: "go" }, f.ctx);
+		branch.push(
+			{ type: "usage", kind: "classifier", provider: "p", model: "m", usage: { input: 1000, output: 100, cacheRead: 0, cacheWrite: 0, cost: { total: 0.002 } } },
+			{ type: "usage", kind: "subagent", provider: "p", model: "m", usage: { input: 400000, output: 25000, cost: { total: 0.023 } }, note: "reviewer" },
+			{ type: "usage", kind: "cache_warm", provider: "p", model: "m", usage: { input: 50, output: 0, cost: { total: 0.001 } } },
+		);
+		await f.host.fire("agent_end", { messages: [] }, f.ctx);
+		const updated = await activeGoal(f);
+		assert.equal(updated?.usage.tokensUsed, (goal?.usage.tokensUsed ?? 0) + 426100);
+		assert.ok(updated && Math.abs(updated.usage.costUsed - (goal?.usage.costUsed ?? 0) - 0.025) < 1e-9, `costUsed ${updated?.usage.costUsed}`);
+	} finally {
+		f.cleanup();
+	}
+});
+
+test("agent_end: usage entries that predate the run are not charged again", async () => {
+	const f = setup();
+	try {
+		const goal = await activeGoal(f);
+		const branch: unknown[] = [{ type: "usage", kind: "subagent", provider: "p", model: "m", usage: { input: 100, output: 100, cost: { total: 0.5 } } }];
+		f.ctx.sessionManager = { getBranch: () => branch } as never;
+		await f.host.fire("session_start", { reason: "new" }, f.ctx);
+		await f.host.fire("before_agent_start", { messageType: "user", systemPrompt: "BASE", prompt: "go" }, f.ctx);
+		await f.host.fire("agent_end", { messages: [] }, f.ctx);
+		const updated = await activeGoal(f);
+		assert.equal(updated?.usage.tokensUsed, goal?.usage.tokensUsed ?? 0);
+	} finally {
+		f.cleanup();
+	}
+});
+

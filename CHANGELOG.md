@@ -20,6 +20,9 @@
 
 ### Changed
 
+- **pi 1.8.0 适配：转录外的模型用量计入页脚**：分类器（`kind: classifier`，note = 工具名）、压缩摘要器（`compaction`）、goal 审计器（`goal-audit`，note = goal id）每次调用都经 `sessionManager.appendUsage` 写成会话 `usage` entry，页脚成本、`/session` 与按模型统计都会算上（pi < 1.8 为 no-op）。
+- **goal 成本记账新增 `usage` entry 通道**：run 期间 pi 记下的 `usage` entry（含 pi-subagents 以后用 `pi.appendUsage` 上报的子代理开销）计入 goal 的 tokensUsed / costUsed；`cache_warm` 不计。
+- **依赖**：`@earendil-works/{pi-agent-core,pi-ai,pi-coding-agent,pi-tui}` devDependencies 1.7.0 → 1.8.0（peer 范围不变）。
 - **notes 索引跨机合并**：同一项目在 vault 里所有机器的目录（`<机器>-<项目>`）一起注入，本机目录优先、同名笔记以本机为准；头部 `Directory:` 列出实际读过的目录。
 - **BREAKING — notes 索引默认改读 agent-notes vault**：`notesIndex` 新增 `vaultDir`（支持 `~`），每个项目解析到 `<vaultDir>/<LocalHostName>-<项目>/`（项目名取 git 根 basename；home 目录 = `global-agent-config`）；pi 项目层 `~/.pi/agent/projects/<key>/memory` 这个默认目录与全局 `pinnedDir` 删除——两者都不设就不再注入；置顶笔记改为同目录里 `pinned: true` 的文件。pi 项目层里 570 条笔记已迁入 vault。
 - **模块间解耦（架构整理批 2026-11-29）**：五条 extensions 之间的横向依赖改经 `lib/`——`isSubagentChildProcess` → `lib/subagent.ts`（goal 不再 import modes）；会话条目读取器 → `lib/session-branch.ts`（notes 不再 import modes）；core 自家工具清单 → `lib/core-internal-tools.ts#CORE_DECLARED_TOOL_NAMES`（mcp-gov 不再 import goal）；档位词表与 `clampToSupported` → `lib/effort-owner.ts`（modes 不再 import effort）；compaction 的 goal ledger 视图改由 goal 经 `registerCompactionLedgerProvider` 注册，compaction 不再读 goal 的磁盘文件。

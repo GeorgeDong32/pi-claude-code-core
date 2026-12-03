@@ -6,6 +6,7 @@ import { randomUUID } from "node:crypto";
 
 import { versionAtLeast } from "../../lib/pi-compat.ts";
 import { compactionLedgerProvider, notifyAfter, notifyBefore } from "../../lib/compaction-seam.ts";
+import { appendSessionUsage, withUsageRecording } from "../../lib/usage-report.ts";
 import type { GoalLedgerState } from "./ledger/types.ts";
 import { SessionRuntime, buildTelemetryEntry, OVERRIDE_DEGRADE_AFTER, type CompactionTelemetryData } from "./state.ts";
 import {
@@ -118,6 +119,12 @@ export default function compactionController(pi: ExtensionAPI): void {
 			return true;
 		}
 	};
+
+	// Summarizer calls never reach the transcript; record them so the footer counts them.
+	const recordedRegistry = (ctx: ExtensionContext) =>
+		withUsageRecording(ctx.modelRegistry, (message) => {
+			appendSessionUsage(ctx, "compaction", message);
+		});
 
 	const thresholdOf = (ctx: ExtensionContext): { tn: number | null; keep: number } => {
 		try {
@@ -266,7 +273,7 @@ export default function compactionController(pi: ExtensionAPI): void {
 					apiKey,
 					headers,
 					closedIds,
-					transport: { call: (model, context, options) => ctx.modelRegistry.complete(model, context as never, options as never) as never },
+					transport: { call: (model, context, options) => recordedRegistry(ctx).complete(model, context as never, options as never) as never },
 					summaryThinking: settings.summaryThinking,
 					summaryMaxTokens: settings.summaryMaxTokens,
 					thresholds: {
@@ -733,7 +740,7 @@ export default function compactionController(pi: ExtensionAPI): void {
 				preparation,
 				model: ctx.model!,
 				closedIds,
-				transport: { call: (model, context, options) => ctx.modelRegistry.complete(model, context as never, options as never) as never },
+				transport: { call: (model, context, options) => recordedRegistry(ctx).complete(model, context as never, options as never) as never },
 				summaryThinking: settings.summaryThinking,
 				summaryMaxTokens: settings.summaryMaxTokens,
 				thresholds: { minNarrativeChars: settings.minNarrativeChars, minPrefixChars: settings.minPrefixChars, maxSummaryChars: settings.maxSummaryChars },

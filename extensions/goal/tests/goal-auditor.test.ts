@@ -255,3 +255,39 @@ test("AU-T05: signal already aborted after a late creation — cleanup only, no 
 	assert.ok(!log.calls.includes("prompt"));
 	assert.deepEqual(log.calls, ["subscribe", "unsubscribe", "dispose"]);
 });
+
+test("AU-T07: the auditor session's assistant usage is recorded in the parent session (pi.appendUsage, kind goal-audit)", async () => {
+	const dir = fs.mkdtempSync(path.join(os.tmpdir(), "au-t07-"));
+	const log: CallLog = { calls: [] };
+	let listener: ((event: unknown) => void) | null = null;
+	const usage = { input: 1200, output: 300, cacheRead: 8000, cacheWrite: 0, totalTokens: 9500, cost: { input: 0.001, output: 0.002, cacheRead: 0.0001, cacheWrite: 0, total: 0.0031 } };
+	const session: AuditorSession = {
+		subscribe(l) {
+			log.calls.push("subscribe");
+			listener = l as (event: unknown) => void;
+			return () => log.calls.push("unsubscribe");
+		},
+		prompt() {
+			log.calls.push("prompt");
+			listener?.({
+				type: "message_end",
+				message: { role: "assistant", provider: "test", model: "aud-1", content: [{ type: "text", text: "checks out <approved/>" }], usage },
+			});
+			return Promise.resolve(undefined);
+		},
+		abort: () => Promise.resolve(),
+		dispose: () => log.calls.push("dispose"),
+	};
+	const records: unknown[] = [];
+	const ctx = { cwd: dir, hasUI: false, sessionManager: { appendUsage: (...args: unknown[]) => records.push(args) } } as unknown as ExtensionContext;
+	const result = await runGoalCompletionAuditor({
+		ctx,
+		goal: goal(),
+		detailedSummary: "s",
+		sessionAdapter: async () => ({ session }),
+	});
+	assert.ok(result.approved);
+	assert.deepEqual(records, [["goal-audit", "test", "aud-1", usage, "g1"]]);
+	assert.deepEqual(log.calls, ["subscribe", "prompt", "unsubscribe", "dispose"]);
+});
+

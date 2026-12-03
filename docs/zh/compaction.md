@@ -46,6 +46,7 @@ JSON 报告包含预压耗时/提前 token 量的 p50/p90、触发 threshold 兜
   合法性复刻宿主规则，语义打分（user/idle-gap/plain-turn/tool-turn + W7/W8 信号）。
 - **摘要器**（`summarizer.ts`）：pi 公开 `compact()` 经 `streamFn` 包装器——逐子调用
   分类/捕获、`maxTokens` 注入、关 reasoning、SUM-04 双层校验、一次硬化重试。
+  每次摘要调用都写进会话的 `usage` entry(`kind: compaction`),页脚成本计入(pi ≥ 1.8)。
 - **提议**（`apply.ts`）：V1–V10 前置校验（V10=避让不丢弃）、带对账 nonce 的 draft、
   分支扫描对账 → committed/lost、提交后冲突编辑审计。
 - **台账**（`ledger/`）：确定性、落盘时重生成、12 000 字符预算 + 六级降级阶梯 +

@@ -12,6 +12,7 @@ import {
 	type ResourceLoader,
 } from "@earendil-works/pi-coding-agent";
 import type { GoalRecord } from "./goal-record.ts";
+import { appendSessionUsage, type UsageBearingMessage } from "../../lib/usage-report.js";
 
 export interface AuditorSession {
 	subscribe(listener: (event: unknown) => void): () => void;
@@ -257,6 +258,7 @@ export async function runGoalCompletionAuditor(args: {
 				if ((event as { type?: string }).type !== "message_end") return;
 				const message = (event as { message?: { role?: string; content?: Array<{ type?: string; text?: string }> } }).message;
 				if (message?.role !== "assistant") return;
+				appendSessionUsage(args.ctx, "goal-audit", message as UsageBearingMessage, args.goal.id);
 				for (const part of message.content ?? []) {
 					if (part.type === "text" && typeof part.text === "string") outputParts.push(part.text);
 				}

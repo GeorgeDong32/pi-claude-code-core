@@ -33,7 +33,7 @@ import { createContinuationLoop } from "./goal-continuation.ts";
 import { createGoalLifecycle, type GoalLifecycle, type TransitionReport } from "./goal-lifecycle.ts";
 import { createPendingAchievementSlot } from "./goal-audit-flow.ts";
 import type { runGoalCompletionAuditor } from "./goal-auditor.ts";
-import { assistantTurnCost, assistantTurnTokens, hasAbortedAssistantMessage, isAbortedAssistantMessage, isToolUseAssistantMessage, lastAssistantStopReason, toolExecutionUsage } from "./goal-turn-usage.ts";
+import { assistantTurnCost, assistantTurnTokens, hasAbortedAssistantMessage, isAbortedAssistantMessage, isToolUseAssistantMessage, lastAssistantStopReason, toolExecutionUsage, usageEntriesAccounting } from "./goal-turn-usage.ts";
 import { widgetGoalProjection } from "./goal-summary.ts";
 import { createGoalCommands } from "./goal-commands.ts";
 import { registerGoalTools } from "./goal-tools.ts";
@@ -154,6 +154,7 @@ export default function goalExtension(pi: ExtensionAPI, deps: { now?: () => numb
 		pauseActiveGoal,
 	});
 	let runningGoalId: string | null = null;
+	let usageScanFrom = 0;
 
 	let postCompactReminderPending = false;
 	const checkpointCount = new Map<string, number>();
@@ -333,6 +334,23 @@ export default function goalExtension(pi: ExtensionAPI, deps: { now?: () => numb
 		const live = cloneGoal(display);
 		live.usage.activeSeconds += liveSeconds;
 		return live;
+	}
+
+	function branchEntriesAfter(ctx: ExtensionContext, from: number): unknown[] {
+		try {
+			const branch = (ctx.sessionManager as { getBranch?: () => unknown[] } | undefined)?.getBranch?.() ?? [];
+			return branch.slice(from);
+		} catch {
+			return [];
+		}
+	}
+
+	function branchLength(ctx: ExtensionContext): number {
+		try {
+			return ((ctx.sessionManager as { getBranch?: () => unknown[] } | undefined)?.getBranch?.() ?? []).length;
+		} catch {
+			return 0;
+		}
 	}
 
 	function accountProgress(ctx: ExtensionContext, opts: { completedTurnTokens?: number; completedTurnCost?: number } = {}): void {
@@ -737,6 +755,7 @@ export default function goalExtension(pi: ExtensionAPI, deps: { now?: () => numb
 		reconcileFocusedGoalFromDisk(ctx);
 		const focused = lifecycle.focused();
 		runningGoalId = focused?.status === "active" ? focused.id : null;
+		usageScanFrom = branchLength(ctx);
 		if (postCompactReminderPending && focused?.status === "active") {
 			postCompactReminderPending = false;
 			let summary = "The conversation was just compacted. Re-read the objective and continue from the actual artifacts and state; do not rely on memory of the earlier chat.";
@@ -766,6 +785,14 @@ export default function goalExtension(pi: ExtensionAPI, deps: { now?: () => numb
 			);
 		if ((aborted.tokens > 0 || aborted.cost > 0) && endedGoalId && lifecycle.focused()?.id === endedGoalId) {
 			accountProgress(ctx, { completedTurnTokens: aborted.tokens, completedTurnCost: aborted.cost });
+		}
+		// Spend pi recorded outside the transcript during this run (classifier,
+		// compaction, subagent or auditor calls) belongs to the goal's cost too.
+		if (endedGoalId && lifecycle.focused()?.id === endedGoalId) {
+			const recorded = usageEntriesAccounting(branchEntriesAfter(ctx, usageScanFrom));
+			if (recorded.tokens > 0 || recorded.cost > 0) {
+				accountProgress(ctx, { completedTurnTokens: recorded.tokens, completedTurnCost: recorded.cost });
+			}
 		}
 
 		continuationLoop.clearQueued();

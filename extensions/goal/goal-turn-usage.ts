@@ -59,6 +59,25 @@ export function assistantTurnCost(message: unknown): number {
 	return usageCostTotal(usage);
 }
 
+/** A `usage` session entry pi recorded outside the transcript (pi.appendUsage):
+ * classifier, compaction, subagent or auditor spend. Cache warming is pi's
+ * own housekeeping and is not charged to the goal. */
+export function usageEntryAccounting(entry: unknown): { tokens: number; cost: number } | null {
+	const raw = asRecord(entry);
+	if (!raw || raw.type !== "usage" || raw.kind === "cache_warm") return null;
+	return toolExecutionUsage(raw);
+}
+
+export function usageEntriesAccounting(entries: unknown[]): { tokens: number; cost: number } {
+	return entries.reduce<{ tokens: number; cost: number }>(
+		(sum, entry) => {
+			const usage = usageEntryAccounting(entry);
+			return usage ? { tokens: sum.tokens + usage.tokens, cost: sum.cost + usage.cost } : sum;
+		},
+		{ tokens: 0, cost: 0 },
+	);
+}
+
 export function toolExecutionUsage(event: unknown): { tokens: number; cost: number } | null {
 	const raw = asRecord(event);
 	if (!raw) return null;

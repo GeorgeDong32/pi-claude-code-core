@@ -34,6 +34,13 @@ describe("ST-06 assembly", () => {
 });
 
 describe("INV-2 no timers/polling", () => {
+	it("every summarizer model call goes through the recording registry (usage entries, kind compaction)", () => {
+		const source = readFileSync(join(root, "extensions", "compaction", "index.ts"), "utf-8");
+		expect(source.match(/recordedRegistry\(ctx\)\.complete\(/g)).toHaveLength(2);
+		expect(source).not.toContain("ctx.modelRegistry.complete(");
+		expect(source).toContain('appendSessionUsage(ctx, "compaction", message)');
+	});
+
 	it("extensions/compaction has no setInterval and no recursive setTimeout", () => {
 		for (const file of compactionFiles) {
 			const source = readFileSync(file, "utf-8");

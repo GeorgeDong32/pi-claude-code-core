@@ -23,6 +23,7 @@ import {
 import { checkAutoRisk } from "./auto-risk.ts";
 import { extractEmbeddedCommandInputs } from "./fusion-tools.ts";
 import { readBranchEntries } from "../../lib/session-branch.ts";
+import { appendSessionUsage, withUsageRecording } from "../../lib/usage-report.ts";
 import { isAutoFallbackBash, isSafeCommand } from "./bash-analysis.ts";
 import { isOutsideCwd } from "./path-safety.ts";
 import { resolveWorkspacePath } from "./plan.ts";
@@ -148,7 +149,9 @@ export function createAutoEngine(deps: AutoEngineDeps) {
             modelRef: deps.getClassifierConfig().model,
             session: collectClassifierSessionContext(ctx, reviewHint),
             pendingTool: { name: tool, input },
-            registry: ctx.modelRegistry,
+            registry: withUsageRecording(ctx.modelRegistry, (message) => {
+              appendSessionUsage(ctx, "classifier", message, tool);
+            }),
             autoMode: deps.getAutoModeConfig(),
             timeoutMs: deps.getClassifierConfig().timeoutMs,
             jsonlTranscript: deps.getClassifierConfig().jsonlTranscript,

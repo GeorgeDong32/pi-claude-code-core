@@ -1,5 +1,13 @@
 # PROGRESS
 
+## 2026-12-03 pi 1.8.0 适配批（用户：pi 加了 `pi.appendUsage()`，看看有没有帮助并适配）
+
+- **升级**：四个 dev 依赖 1.7.0 → 1.8.0；canary 先跑；两处 fake host 补 `appendUsage`（modes/index.test.ts、test/contracts/fake-host.ts 记 `usageRecords`）；三门禁在 1.8.0 上全绿。
+- **pi 1.8.0 事实**：`ExtensionAPI.appendUsage({kind, provider, model, usage, note?})` → `sessionManager.appendUsage(kind, provider, model, usage, note)` 写 `type:"usage"` entry；pi 自己只写 `cache_warm`；`usage-totals.js` 把 assistant 消息 + usage entry 一起算进页脚 / `/session`；工具返回的 `usage` 仍走 tool result 持久化（老机制）。
+- **core 适配**：`lib/usage-report.ts`（`appendSessionUsage` 结构化探测 `sessionManager.appendUsage`，`withUsageRecording` Proxy 包装 registry.complete）；生产方：auto-engine 的分类器 registry、compaction 两处摘要 transport、goal auditor 的 message_end；goal 记账在 before_agent_start 记分支长度、agent_end 把 run 期间新增的 usage entry（`cache_warm` 除外）计入。
+- **测试**：`test/lib/usage-report.test.ts`、auto-engine「classifier usage recording」、`compaction-wiring` 源码钉、`goal-cost-accounting` 两条、`goal-auditor` AU-T07；契约 README：P0-CT-08 行加 kind 集，新增 GO-COST-04 行。docs en/zh modes/compaction/goal/lib。
+- **pi-subagents 侧待办**：子代理用量现在只在其 tool result details 里（`results[].usage`，无 cost），异步/后台 run 的用量 pi 完全看不到；应改为 run 结束时 `pi.appendUsage({kind:"subagent", …})`——同步 tool result 路径若已返回 `usage` 则不重复上报。
+
 ## 2026-11-29 memory 全量迁 vault（用户：「那就全部挪到 vault 吧」）
 
 - **迁移**：pi 项目层 21 个目录 541 条 + 用户层 37 条 → `~/Documents/agent-notes/<LocalHostName>-<项目>/`（16 个目标目录，frontmatter 转 H1，`index.md` 补 `[[slug]] — description` 行，slug 已存在的 4 条跳过，两条 pinned 保留 `pinned: true`；临时验收沙箱目录不迁）。`note commit --harness pi` 一次提交推送（40cbc1b）。

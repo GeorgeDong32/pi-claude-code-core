@@ -58,7 +58,8 @@ results below have not been recalibrated by adding instrumentation.
 - **Summarizer** (`summarizer.ts`): pi's public `compact()` through a
   `streamFn` wrapper — per-sub-call classification/capture, `maxTokens`
   injection, reasoning off, two-layer validation (SUM-04), one hardened
-  retry.
+  retry. Every summarizer call is recorded in the session as a `usage` entry
+  (`kind: compaction`) so the footer's cost counts it (pi ≥ 1.8).
 - **Apply** (`apply.ts`): V1–V10 prechecks (V10 = hold), draft with a
   reconciliation nonce, branch-scan reconcile → committed/lost, post-commit
   conflict-edit audit.

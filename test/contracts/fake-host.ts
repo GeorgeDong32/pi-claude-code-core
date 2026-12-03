@@ -80,6 +80,7 @@ export class FakeHost {
 	readonly widgetCalls: WidgetCall[] = [];
 	readonly workingMessageCalls: Array<unknown[]> = [];
 	readonly appendEntries: Array<{ type: string; data: unknown }> = [];
+	readonly usageRecords: unknown[] = [];
 	readonly sentMessages: SentMessage[] = [];
 	readonly userMessages: Array<{ text: string; opts?: unknown }> = [];
 	readonly activeToolsCalls: string[][] = [];
@@ -157,6 +158,9 @@ export class FakeHost {
 			registerMessageRenderer() {},
 			registerEntryRenderer() {},
 			registerMarkdownTransformer() {},
+			appendUsage(record: unknown): void {
+				host.usageRecords.push(record);
+			},
 			appendEntry(type: string, data: unknown) {
 				host.appendEntries.push({ type, data });
 			},
