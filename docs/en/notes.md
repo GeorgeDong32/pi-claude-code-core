@@ -47,17 +47,23 @@ Directory: <dir> — read a note with rg/read when a row is relevant.
 
 ## Directory resolution
 
-1. `~/.pi/agent/core-economy.json` → `notesIndex: { enabled?: boolean, dir?: string, pinnedDir?: string }`
-   (`enabled: false` turns the module off; `dir` and `pinnedDir` are absolute
-   paths, blank means unset).
-2. Default: `~/.pi/agent/projects/<sanitizePath(git root or cwd)>/memory`
-   — keyed by the **git root**, so a session opened in a repository
-   subdirectory sees the same notes as one at the root. Default pinned
-   directory: `~/.pi/agent/memory`.
+1. `~/.pi/agent/core-economy.json` → `notesIndex: { enabled?: boolean, vaultDir?: string, dir?: string }`
+   (`enabled: false` turns the module off; paths are absolute, `~` expands,
+   blank means unset).
+2. Resolution: `dir` when set (explicit override), else
+   `<vaultDir>/<LocalHostName>-<project>/` — the agent-notes vault layout.
+   The project is the **git root's** basename, so a session opened in a
+   repository subdirectory or a worktree sees the repository's notes; the home
+   directory itself is the `global-agent-config` project. The pi project layer
+   (`~/.pi/agent/projects/<key>/memory`) is gone: without `vaultDir` or `dir`
+   nothing is injected.
 3. A missing directory → no block, no warning.
+4. Pinned notes are the files with `pinned: true` frontmatter in the same
+   directory (the old global `pinnedDir` is gone).
 
-Pointing `dir` at `Agent Notes/<host>-<project>/` inside the Obsidian vault
-makes the vault the store. Core never writes into the notes directory: writes
+The vault is the store on every machine (`~/Documents/agent-notes`, synced
+through a private GitHub repo; the layout is `<LocalHostName>-<project>/` per
+machine and project). Core never writes into the notes directory: writes
 follow the normal permission path (no approval carve-out, no bash protection).
 
 ## `session_recall`

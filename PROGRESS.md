@@ -1,5 +1,11 @@
 # PROGRESS
 
+## 2026-11-29 memory 全量迁 vault（用户：「那就全部挪到 vault 吧」）
+
+- **迁移**：pi 项目层 21 个目录 541 条 + 用户层 37 条 → `~/Documents/agent-notes/<LocalHostName>-<项目>/`（16 个目标目录，frontmatter 转 H1，`index.md` 补 `[[slug]] — description` 行，slug 已存在的 4 条跳过，两条 pinned 保留 `pinned: true`；临时验收沙箱目录不迁）。`note commit --harness pi` 一次提交推送（40cbc1b）。
+- **core**：`NotesIndexConfig` 改为 `{ enabled, vaultDir, dir }`（`pinnedDir` 删除，`~` 展开）；`lib/agent-paths.ts` 删 `projectsDirFor`/`defaultNotesDir`/`sanitizePath`，新增 `localHostName` + `vaultNotesDir(cwd, vaultDir)`（git 根 basename，home → `global-agent-config`）；`extensions/notes/index.ts` 置顶笔记取同目录 `pinned: true`。测试：notes-index-injection（默认目录改 vault 解析、dir 覆盖、置顶、子目录解析、未配置不注入、home → global-agent-config、`~` 展开）、core-economy、assembly-prompt-stability、agent-dir、disk-layout（P0-CT-09 notes 行重写）。契约 README、docs en/zh notes.md / lib.md / architecture.md、CHANGELOG BREAKING。
+- **旧目录**：`~/.pi/agent/projects/*/memory`、`~/.pi/agent/memory`、`memory-queue` 打包归档后删除（见本条提交后的操作记录）。
+
 ## 2026-11-29 架构整理批（用户 /improve-codebase-architecture）
 
 - **解耦**（横向依赖 → lib）：`lib/subagent.ts`（`isSubagentChildProcess`/`resolveParentSessionId`，modes ×3 + goal ×2）；`lib/session-branch.ts`（会话条目读取器，modes ×8 + notes；测试搬到 `test/lib/session-branch.test.ts`）；`CORE_DECLARED_TOOL_NAMES` 并入 `lib/core-internal-tools.ts`（declaration-meter 不再 import goal；顺手删掉计量清单里不存在 的 `bg_wait`）；`ALL_LEVELS`/`EffortLevel`/`clampToSupported`/`getAvailableThinkingLevels` 归 `lib/effort-owner.ts`（effort 再导出，modes/profile-apply 从 lib 引）；`registerCompactionLedgerProvider`（goal 注册 `goal` ledger 视图，compaction/index.ts 不再 `readActiveGoalFiles`）。剩余跨模块 import：规则族 → modes（registerRuleFamily seam，设计如此）、web-gov → mcp-gov（canonicalize 权威）、compaction/ledger → goal 的格式器（LED-03 复用 goal 摘要器，设计如此）、全部 → ui。

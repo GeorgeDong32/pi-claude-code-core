@@ -60,7 +60,7 @@ Details: [bus.md](bus.md).
 | `goal` | capyup/pi-goal 0.6.0 fork | goal lifecycle tools/commands, sisyphus loop, completion auditor |
 | `review` | @georgedong32/pi-review 0.8.6 | /review fan-out pipeline, pi_review_report tool |
 | `rules` | new (P3) | repo rule files → system prompt injection, /rules |
-| `notes` | new (2026-11-28, replaces `memory`; notes-index and session-recall merged 2026-11-29) | index injection of the notes directory (default project layer, or the Obsidian vault) at session start plus the `session_recall` tool; nothing else |
+| `notes` | new (2026-11-28, replaces `memory`; notes-index and session-recall merged 2026-11-29) | index injection of this machine's project directory in the agent-notes vault (`<vault>/<LocalHostName>-<project>`) at session start plus the `session_recall` tool; nothing else |
 | `web-gov` | new (P4) | webfetch(domain:host) family + preapproved domains |
 | `mcp-gov` | new (P4) | MCP rule family, broker mirror, /core panel |
 | `action-fusion` | NVlabs/SoL-Pi port | write/edit + `then_run` in one turn |

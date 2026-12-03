@@ -55,7 +55,7 @@ UI 适配器。发布形状在 `types/`(JS + 手工维护的声明孪生,由
 | `goal` | capyup/pi-goal 0.6.0 fork | goal 生命周期工具/命令、sisyphus 循环、完成度审计 |
 | `review` | @georgedong32/pi-review 0.8.6 | /review 扇出流水线、pi_review_report 工具 |
 | `rules` | 新写(P3) | 仓库规则文件 → system prompt 注入,/rules |
-| `notes` | 新写(2026-11-28,替代 `memory`;2026-11-29 并入 session-recall) | 会话开始把笔记目录的索引注入 system prompt(默认项目层,可指向 Obsidian vault)+ `session_recall` 工具;只做这两件事 |
+| `notes` | 新写(2026-11-28,替代 `memory`;2026-11-29 并入 session-recall) | 会话开始把 agent-notes vault 里本机本项目目录(`<vault>/<LocalHostName>-<项目>`)的索引注入 system prompt + `session_recall` 工具;只做这两件事 |
 | `web-gov` | 新写(P4) | webfetch(domain:host) 规则族 + 预批准域名 |
 | `mcp-gov` | 新写(P4) | MCP 规则族、broker 镜像、/core 面板 |
 | `action-fusion` | NVlabs/SoL-Pi 移植 | write/edit + `then_run` 同轮融合 |

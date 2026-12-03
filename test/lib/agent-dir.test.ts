@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { getAgentDir } from "@earendil-works/pi-coding-agent";
-import { agentDir, defaultNotesDir, projectsDirFor, sessionsDirFor } from "../../lib/agent-paths.ts";
+import { agentDir, sessionsDirFor } from "../../lib/agent-paths.ts";
 import { getConfigPath, setConfigPath } from "../../extensions/modes/config.ts";
 import { getModelsPath, setModelsPath } from "../../extensions/modes/profiles.ts";
 import { setCoreEconomyPath } from "../../lib/core-economy.ts";
@@ -38,8 +38,6 @@ describe("core follows the host's agent dir (--agent-dir / PI_CODING_AGENT_DIR)"
 		process.env.PI_CODING_AGENT_DIR = moved;
 		expect(getAgentDir()).toBe(moved);
 		expect(agentDir()).toBe(moved);
-		expect(projectsDirFor("/nonexistent/project")).toBe(join(moved, "projects", "-nonexistent-project"));
-		expect(defaultNotesDir("/nonexistent/project")).toBe(join(moved, "projects", "-nonexistent-project", "memory"));
 		expect(sessionsDirFor("/nonexistent/project")).toBe(join(moved, "sessions", "--nonexistent-project--"));
 
 		setConfigPath(undefined);

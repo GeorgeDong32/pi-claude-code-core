@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, basename } from "node:path";
 
 import { writeProjectPermissionsFile } from "../../extensions/modes/permissions-loader.ts";
 import { getPlanFilePath } from "../../extensions/modes/plan.ts";
@@ -11,7 +11,7 @@ import { getModelsPath } from "../../extensions/modes/profiles.ts";
 import { GOALS_DIR, ARCHIVED_GOALS_DIR, makeActiveGoalPath } from "../../extensions/goal/storage/goal-files.ts";
 import { GOAL_LEDGER_FILE } from "../../extensions/goal/goal-ledger.ts";
 import { writeFastMode } from "../../extensions/effort/effort.js";
-import { defaultNotesDir, projectsDirFor, sanitizePath } from "../../lib/agent-paths.ts";
+import { vaultNotesDir } from "../../lib/agent-paths.ts";
 import { stateRoot } from "../../extensions/bg-shell/launch.ts";
 import { completionBatchText, MESSAGE_TYPE, stallText } from "../../extensions/bg-shell/notify.ts";
 import type { Task } from "../../extensions/bg-shell/registry.ts";
@@ -52,19 +52,17 @@ describe("P0-CT §4.5 frozen disk layout", () => {
 		expect(parsed["pi-effort"]).toEqual({ fastMode: true });
 	});
 
-	it("P0-CT-09 (notes): the default notes directory is the project layer keyed by the git root", () => {
-		// Outside any repository the cwd itself is the key.
-		expect(defaultNotesDir("/nonexistent/plain-dir", "/home/tester")).toBe(
-			join("/home/tester", ".pi", "agent", "projects", "-nonexistent-plain-dir", "memory"),
+	it("P0-CT-09 (notes): the notes directory is <vault>/<LocalHostName>-<project>, keyed by the git root", () => {
+		// Outside any repository the cwd's basename is the project; the host is explicit here.
+		expect(vaultNotesDir("/nonexistent/plain-dir", "/vault", "TestHost")).toBe(
+			join("/vault", "TestHost-plain-dir"),
 		);
-		// Inside a repository a subdirectory resolves to the root-keyed directory.
+		// Inside a repository a subdirectory resolves to the repository's directory.
 		const root = mkdtempSync(join(tmpdir(), "ct-notes-"));
 		execFileSync("git", ["init", "-q", root]);
 		const sub = join(root, "packages", "a");
 		mkdirSync(sub, { recursive: true });
-		// git reports the real path (tmpdir is a symlink on macOS)
-		expect(projectsDirFor(sub, "/home/tester")).toBe(join("/home/tester", ".pi", "agent", "projects", sanitizePath(realpathSync(root))));
-		expect(defaultNotesDir(sub, "/home/tester")).toBe(projectsDirFor(root, "/home/tester") + "/memory");
+		expect(vaultNotesDir(sub, "/vault", "TestHost")).toBe(join("/vault", `TestHost-${basename(realpathSync(root))}`));
 	});
 
 	it("P0-CT-09 (goal): goals dir, archive dir, active file naming, and ledger file are unchanged", () => {

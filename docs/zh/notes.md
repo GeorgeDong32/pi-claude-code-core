@@ -28,11 +28,12 @@ Directory: <dir> — read a note with rg/read when a row is relevant.
 
 ## 目录解析
 
-1. `~/.pi/agent/core-economy.json` → `notesIndex: { enabled?: boolean, dir?: string, pinnedDir?: string }`(`enabled: false` 关闭模块;`dir`、`pinnedDir` 为绝对路径,空白视为未设)。
-2. 默认:`~/.pi/agent/projects/<sanitizePath(git 根或 cwd)>/memory`——按 **git 根**键控,仓库子目录里开的会话和根目录开的看到同一份笔记。默认置顶目录:`~/.pi/agent/memory`。
+1. `~/.pi/agent/core-economy.json` → `notesIndex: { enabled?: boolean, vaultDir?: string, dir?: string }`(`enabled: false` 关闭模块;路径为绝对路径,`~` 会展开,空白视为未设)
+2. 解析顺序:设了 `dir` 就用它(显式覆盖),否则 `<vaultDir>/<LocalHostName>-<项目>/`——agent-notes vault 的布局。项目名取 **git 根** 的 basename,仓库子目录或 worktree 里开的会话看到仓库的那份;home 目录本身对应 `global-agent-config` 项目。pi 项目层(`~/.pi/agent/projects/<key>/memory`)已删除:不设 `vaultDir` 也不设 `dir` 就什么都不注入。
 3. 目录不存在 → 没有块,也不警告。
+4. 置顶笔记就是同目录里 frontmatter 带 `pinned: true` 的文件(原来的全局 `pinnedDir` 已删)。
 
-把 `dir` 指向 Obsidian vault 里的 `Agent Notes/<机器名>-<项目>/`,vault 就是存储。core 不往笔记目录写任何文件:写入走普通权限路径(没有免审批例外,也没有 bash 保护)。
+vault 在每台机器上都是存储(`~/Documents/agent-notes`,经私有 GitHub 仓库同步;布局是按机器按项目的 `<LocalHostName>-<项目>/`)。core 不往笔记目录写任何文件:写入走普通权限路径(没有免审批例外,也没有 bash 保护)。
 
 ## 相关
 

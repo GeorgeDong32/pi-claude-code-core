@@ -1,12 +1,8 @@
 import { execSync } from "node:child_process";
 import { existsSync } from "node:fs";
-import { homedir } from "node:os";
-import { join, resolve } from "node:path";
+import { homedir, hostname } from "node:os";
+import { basename, join, resolve } from "node:path";
 import { coreAgentDir } from "./agent-dir.ts";
-
-export function sanitizePath(p: string): string {
-	return p.replace(/[/\\]/g, "-");
-}
 
 const gitRootCache = new Map<string, string | null>();
 
@@ -56,15 +52,18 @@ export function agentDir(home?: string): string {
 	return base(home);
 }
 
-/** Project layer directory, keyed by the git root (falls back to cwd). */
-export function projectsDirFor(cwd: string, home?: string): string {
-	const root = gitCanonicalRoot(cwd) ?? cwd;
-	return join(agentDir(home), "projects", sanitizePath(root));
+export function localHostName(): string {
+	return hostname().replace(/\.local$/, "");
 }
 
-/** Default notes directory: `<projects dir>/memory`. */
-export function defaultNotesDir(cwd: string, home?: string): string {
-	return join(projectsDirFor(cwd, home), "memory");
+/** This machine's notes directory for a project inside the agent-notes vault:
+ * `<vault>/<LocalHostName>-<project>`, keyed by the git root (falls back to
+ * cwd); the home directory itself is the `global-agent-config` project. */
+export function vaultNotesDir(cwd: string, vaultDir: string, host = localHostName()): string {
+	const root = gitCanonicalRoot(cwd) ?? resolve(cwd);
+	const home = process.env.HOME ?? homedir();
+	const project = root === resolve(home) ? "global-agent-config" : basename(root);
+	return join(vaultDir, `${host}-${project}`);
 }
 
 /** Sessions dir for a cwd, named exactly like pi's SessionManager:

@@ -2,21 +2,15 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { Type } from "typebox";
 import { defineTool, type ExtensionAPI, type ExtensionContext } from "@earendil-works/pi-coding-agent";
-import { agentDir, defaultNotesDir, sessionsDirFor } from "../../lib/agent-paths.ts";
+import { sessionsDirFor, vaultNotesDir } from "../../lib/agent-paths.ts";
 import { loadCoreEconomy } from "../../lib/core-economy.ts";
 import { readSessionProjection } from "../../lib/session-branch.ts";
 import { renderRows } from "../../lib/tool-render.ts";
 import { notify as uiNotify } from "../ui/notify.ts";
 import { buildIndexBlock } from "./index-block.ts";
-import { isDirectory, scanNotesDirCached, type NoteFile, type NoteScan } from "./notes-dir.ts";
+import { isDirectory, scanNotesDirCached, type NoteScan } from "./notes-dir.ts";
 import { renderSessionRecallCall, sessionRecallResultRows, type SessionRecallArgs } from "./recall-renderers.ts";
 import { recallTransparencyLine, sessionRecall } from "./session-recall.ts";
-
-function pinnedNotes(): NoteFile[] {
-	const dir = loadCoreEconomy().notesIndex.pinnedDir ?? join(agentDir(), "memory");
-	if (!isDirectory(dir)) return [];
-	return scanNotesDirCached(dir).files.filter((n) => n.pinned);
-}
 
 function countCompactions(ctx: ExtensionContext): number {
 	let n = 0;
@@ -75,10 +69,10 @@ function registerSessionRecall(pi: ExtensionAPI): void {
 	}));
 }
 
-// The notes directory is the only memory core keeps: the store (default: the
-// project layer; the Obsidian vault when configured), an index injected at
-// session start so the model knows what exists, and a recall tool over past
-// session logs. Capture lives in the global AGENTS.md discipline.
+// The notes directory is the only memory core keeps: the agent-notes vault,
+// an index injected at session start so the model knows what exists, and a
+// recall tool over past session logs. Capture lives in the global AGENTS.md
+// discipline.
 export default function notesExtension(pi: ExtensionAPI): void {
 	registerSessionRecall(pi);
 
@@ -88,12 +82,14 @@ export default function notesExtension(pi: ExtensionAPI): void {
 	function injectionFor(ctx: ExtensionContext): string | null {
 		const config = loadCoreEconomy().notesIndex;
 		if (!config.enabled) return null;
-		const dir = config.dir ?? defaultNotesDir(ctx.cwd ?? process.cwd());
-		if (!isDirectory(dir)) return null;
+		const cwd = ctx.cwd ?? process.cwd();
+		const dir = config.dir ?? (config.vaultDir ? vaultNotesDir(cwd, config.vaultDir) : undefined);
+		if (!dir || !isDirectory(dir)) return null;
 		const compactions = countCompactions(ctx);
 		if (cache && cache.compactions === compactions && cache.dir === dir) return cache.text;
 		const scan: NoteScan = scanNotesDirCached(dir);
-		const text = buildIndexBlock(dir, scan.files, pinnedNotes(), scan.skipped);
+		const pinned = scan.files.filter((n) => n.pinned);
+		const text = buildIndexBlock(dir, scan.files, pinned, scan.skipped);
 		cache = { text, compactions, dir };
 		return text;
 	}

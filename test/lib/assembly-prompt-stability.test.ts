@@ -5,7 +5,8 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 import coreExtension from "../../extensions/index.ts";
 import { FakeHost, type Handler } from "../contracts/fake-host.ts";
-import { defaultNotesDir } from "../../lib/agent-paths.ts";
+import { vaultNotesDir } from "../../lib/agent-paths.ts";
+import { setCoreEconomyPath } from "../../lib/core-economy.ts";
 
 let home: string;
 let cwd: string;
@@ -16,7 +17,11 @@ beforeAll(() => {
 	home = mkdtempSync(join(tmpdir(), "prompt-stability-home-"));
 	cwd = mkdtempSync(join(tmpdir(), "prompt-stability-cwd-"));
 	process.env.HOME = home;
-	const notesDir = defaultNotesDir(cwd, home);
+	const vault = join(home, "vault");
+	const notesDir = vaultNotesDir(cwd, vault);
+	mkdirSync(notesDir, { recursive: true });
+	writeFileSync(join(home, "core-economy.json"), JSON.stringify({ notesIndex: { vaultDir: vault } }));
+	setCoreEconomyPath(join(home, "core-economy.json"));
 	mkdirSync(notesDir, { recursive: true });
 	writeFileSync(
 		join(notesDir, "stability-note.md"),

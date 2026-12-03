@@ -20,6 +20,7 @@
 
 ### Changed
 
+- **BREAKING — notes 索引默认改读 agent-notes vault**：`notesIndex` 新增 `vaultDir`（支持 `~`），每个项目解析到 `<vaultDir>/<LocalHostName>-<项目>/`（项目名取 git 根 basename；home 目录 = `global-agent-config`）；pi 项目层 `~/.pi/agent/projects/<key>/memory` 这个默认目录与全局 `pinnedDir` 删除——两者都不设就不再注入；置顶笔记改为同目录里 `pinned: true` 的文件。pi 项目层里 570 条笔记已迁入 vault。
 - **模块间解耦（架构整理批 2026-11-29）**：五条 extensions 之间的横向依赖改经 `lib/`——`isSubagentChildProcess` → `lib/subagent.ts`（goal 不再 import modes）；会话条目读取器 → `lib/session-branch.ts`（notes 不再 import modes）；core 自家工具清单 → `lib/core-internal-tools.ts#CORE_DECLARED_TOOL_NAMES`（mcp-gov 不再 import goal）；档位词表与 `clampToSupported` → `lib/effort-owner.ts`（modes 不再 import effort）；compaction 的 goal ledger 视图改由 goal 经 `registerCompactionLedgerProvider` 注册，compaction 不再读 goal 的磁盘文件。
 - **模块整合（架构整理批 2026-11-29）**：`notes-index` 与 `session-recall` 合并为 `notes` 模块（笔记目录索引注入 + `session_recall` 工具，一个工厂、一篇文档；`notesIndex` 配置键不变）；`goal-entries.ts` 并入 `goal-record.ts`，`widgets/goal-notifications.ts` 并入 `goal-core.ts`；`lib/glob.ts` 挪进 `extensions/rules/`（唯一消费者）。模块数 16 → 15。
 - **modes 状态改走消息层(Lane 2,前缀稳定性批)**:system prompt 里 modes 只剩常量骨架 `## Permission modes`(四种模式的契约 + untrusted-output 纪律,幂等注入),plan 块、ask/bypass 一次性提醒、被拦后的 compliance、注入告警、按模式过滤 skill 全部改为只追加的 `pi-modes-event` 消息(mode / compliance / injection);进入 plan 不再改声明集(`plan_ready` 始终声明、非 plan 下执行期拒绝);`modes-context` 只留最后一条的投影改写删除。至此 core 的 system prompt 在会话内完全静态(GOAL-STAB-01 + CORE-STAB-01 在真实宿主上钉住)。

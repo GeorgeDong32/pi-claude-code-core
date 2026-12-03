@@ -5,10 +5,10 @@ import { coreAgentDir } from "./agent-dir.ts";
 
 export interface NotesIndexConfig {
 	readonly enabled: boolean;
-	// Absolute path of the notes directory; empty = the default project layer.
+	// The agent-notes vault; each project reads `<vault>/<LocalHostName>-<project>`.
+	readonly vaultDir: string | undefined;
+	// Explicit notes directory; when set it wins over the vault resolution.
 	readonly dir: string | undefined;
-	// Directory whose pinned notes are injected in every project; empty = <agentDir>/memory.
-	readonly pinnedDir: string | undefined;
 }
 
 export interface CoreEconomyConfig {
@@ -20,11 +20,15 @@ export interface CoreEconomyConfig {
 export const DEFAULT_CORE_ECONOMY: CoreEconomyConfig = Object.freeze({
 	actionFusion: true,
 	observationPack: true,
-	notesIndex: Object.freeze({ enabled: true, dir: undefined, pinnedDir: undefined }),
+	notesIndex: Object.freeze({ enabled: true, vaultDir: undefined, dir: undefined }),
 });
 
-function stringField(value: unknown): string | undefined {
-	return typeof value === "string" && value.trim() !== "" ? value.trim() : undefined;
+function pathField(value: unknown): string | undefined {
+	if (typeof value !== "string" || value.trim() === "") return undefined;
+	const trimmed = value.trim();
+	if (trimmed === "~") return process.env.HOME;
+	if (trimmed.startsWith("~/")) return join(process.env.HOME ?? "", trimmed.slice(2));
+	return trimmed;
 }
 
 let configPath: string | undefined;
@@ -46,8 +50,8 @@ export function loadCoreEconomy(): CoreEconomyConfig {
 		observationPack: typeof parsed.observationPack === "boolean" ? parsed.observationPack : true,
 		notesIndex: {
 			enabled: typeof notesIndex.enabled === "boolean" ? notesIndex.enabled : true,
-			dir: stringField(notesIndex.dir),
-			pinnedDir: stringField(notesIndex.pinnedDir),
+			vaultDir: pathField(notesIndex.vaultDir),
+			dir: pathField(notesIndex.dir),
 		},
 	};
 }

@@ -2,19 +2,24 @@ import { describe, expect, it, beforeEach, afterEach } from "vitest";
 import { execFileSync } from "node:child_process";
 import { chmodSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, basename } from "node:path";
 
 import { FakeHost } from "../contracts/fake-host.ts";
 import notesExtension from "../../extensions/notes/index.ts";
 import { buildIndexBlock } from "../../extensions/notes/index-block.ts";
 import type { NoteFile } from "../../extensions/notes/notes-dir.ts";
-import { defaultNotesDir } from "../../lib/agent-paths.ts";
+import { localHostName, vaultNotesDir } from "../../lib/agent-paths.ts";
 import { setCoreEconomyPath } from "../../lib/core-economy.ts";
 import coreExtension from "../../extensions/index.ts";
 
 let home: string;
 let prevHome: string | undefined;
 let cwd: string;
+let vault: string;
+
+function defaultNotesDir(): string {
+	return vaultNotesDir(cwd, vault);
+}
 
 function note(dir: string, slug: string, description?: string, pinned = false, body = "body"): string {
 	mkdirSync(dir, { recursive: true });
@@ -49,8 +54,9 @@ beforeEach(() => {
 	prevHome = process.env.HOME;
 	home = mkdtempSync(join(tmpdir(), "notes-home-"));
 	cwd = mkdtempSync(join(tmpdir(), "notes-cwd-"));
+	vault = join(home, "vault");
 	process.env.HOME = home;
-	setCoreEconomyPath(join(home, "core-economy.json"));
+	writeConfig(home, { vaultDir: vault });
 });
 afterEach(() => {
 	if (prevHome === undefined) delete process.env.HOME;
@@ -61,7 +67,7 @@ afterEach(() => {
 
 describe("notes-index: the only memory feature core keeps", () => {
 	it("appends the notes block: pinned first, then one row per note sorted by slug, with the directory line", async () => {
-		const dir = defaultNotesDir(cwd, home);
+		const dir = defaultNotesDir();
 		note(dir, "zeta", "last row");
 		note(dir, "alpha", "first row");
 		note(dir, "pinned-one", "always on", true, "do this\nalways");
@@ -83,7 +89,7 @@ describe("notes-index: the only memory feature core keeps", () => {
 	});
 
 	it("is injected into custom-message runs too, with the same text", async () => {
-		const dir = defaultNotesDir(cwd, home);
+		const dir = defaultNotesDir();
 		note(dir, "alpha", "row");
 		const host = new FakeHost();
 		notesExtension(host.asPi());
@@ -94,7 +100,7 @@ describe("notes-index: the only memory feature core keeps", () => {
 	});
 
 	it("a note without frontmatter falls back to its first heading, one without any heading to (no description); index files are not notes", async () => {
-		const dir = defaultNotesDir(cwd, home);
+		const dir = defaultNotesDir();
 		note(dir, "plain");
 		note(dir, "nodesc", undefined);
 		writeFileSync(join(dir, "nodesc2.md"), "---\nname: nodesc2\nmetadata:\n  type: project\n---\nbody\n");
@@ -116,7 +122,7 @@ describe("notes-index: the only memory feature core keeps", () => {
 	});
 
 	it("a path that exists but is not a directory is treated as missing", async () => {
-		const dir = defaultNotesDir(cwd, home);
+		const dir = defaultNotesDir();
 		mkdirSync(join(dir, ".."), { recursive: true });
 		writeFileSync(dir, "not a dir");
 		const host = new FakeHost();
@@ -125,29 +131,29 @@ describe("notes-index: the only memory feature core keeps", () => {
 	});
 
 	it("enabled: false disables the module even when the directory exists", async () => {
-		note(defaultNotesDir(cwd, home), "alpha", "row");
+		note(defaultNotesDir(), "alpha", "row");
 		writeConfig(home, { enabled: false });
 		const host = new FakeHost();
 		notesExtension(host.asPi());
 		expect(await firstRun(host, host.makeCtx({ cwd }))).toBe("BASE");
 	});
 
-	it("notesIndex.dir overrides the default directory", async () => {
-		const vaultDir = join(home, "vault", "Agent Notes", "host-project");
-		note(vaultDir, "vault-note", "from the vault");
-		note(defaultNotesDir(cwd, home), "local-note", "from the default dir");
-		writeConfig(home, { dir: vaultDir });
+	it("notesIndex.dir overrides the vault resolution", async () => {
+		const explicit = join(home, "elsewhere", "host-project");
+		note(explicit, "explicit-note", "from the explicit dir");
+		note(defaultNotesDir(), "vault-note", "from the vault");
+		writeConfig(home, { dir: explicit });
 		const host = new FakeHost();
 		notesExtension(host.asPi());
 		const prompt = await firstRun(host, host.makeCtx({ cwd }));
-		expect(prompt).toContain(`Directory: ${vaultDir}`);
-		expect(prompt).toContain("- vault-note — from the vault");
-		expect(prompt).not.toContain("local-note");
+		expect(prompt).toContain(`Directory: ${explicit}`);
+		expect(prompt).toContain("- explicit-note — from the explicit dir");
+		expect(prompt).not.toContain("vault-note");
 	});
 
-	it("pinned notes from pinnedDir (default <agentDir>/memory) are injected in every project", async () => {
-		note(join(home, ".pi", "agent", "memory"), "global-rule", "pinned global", true, "always");
-		note(defaultNotesDir(cwd, home), "alpha", "row");
+	it("pinned notes (pinned: true in the same directory) are injected first, ahead of the index rows", async () => {
+		note(defaultNotesDir(), "global-rule", "pinned global", true, "always");
+		note(defaultNotesDir(), "alpha", "row");
 		const host = new FakeHost();
 		notesExtension(host.asPi());
 		const prompt = await firstRun(host, host.makeCtx({ cwd }));
@@ -155,14 +161,15 @@ describe("notes-index: the only memory feature core keeps", () => {
 		expect(prompt.indexOf("## Pinned memories")).toBeLessThan(prompt.indexOf("- alpha — row"));
 	});
 
-	it("a session opened in a repository subdirectory resolves the root-keyed directory", async () => {
+	it("a session opened in a repository subdirectory resolves the repository's vault directory", async () => {
 		const root = mkdtempSync(join(tmpdir(), "notes-repo-"));
 		try {
 			execFileSync("git", ["init", "-q", root]);
 			const sub = join(root, "packages", "a");
 			mkdirSync(sub, { recursive: true });
-			// git reports the real path (tmpdir is a symlink on macOS); the key is the sanitized real root
-			const dir = join(home, ".pi", "agent", "projects", realpathSync(root).replace(/[/\\]/g, "-"), "memory");
+			// git reports the real path (tmpdir is a symlink on macOS); the project is the root's basename
+			const dir = vaultNotesDir(sub, vault);
+			expect(basename(dir)).toBe(`${localHostName()}-${basename(realpathSync(root))}`);
 			note(dir, "root-note", "keyed by the git root");
 			const host = new FakeHost();
 			notesExtension(host.asPi());
@@ -174,7 +181,7 @@ describe("notes-index: the only memory feature core keeps", () => {
 	});
 
 	it("stays byte-identical within a session (a new note does not move it) and rebuilds after a compaction", async () => {
-		const dir = defaultNotesDir(cwd, home);
+		const dir = defaultNotesDir();
 		note(dir, "alpha", "row");
 		const host = new FakeHost();
 		notesExtension(host.asPi());
@@ -189,7 +196,7 @@ describe("notes-index: the only memory feature core keeps", () => {
 	});
 
 	it("an unreadable directory yields a header-only block instead of throwing", async () => {
-		const dir = defaultNotesDir(cwd, home);
+		const dir = defaultNotesDir();
 		note(dir, "alpha", "row");
 		chmodSync(dir, 0o000);
 		try {
@@ -204,7 +211,7 @@ describe("notes-index: the only memory feature core keeps", () => {
 	});
 
 	it("the assembled core injects the block and declares session_recall but no memory tools", async () => {
-		note(defaultNotesDir(cwd, home), "alpha", "row");
+		note(defaultNotesDir(), "alpha", "row");
 		const host = new FakeHost();
 		await coreExtension(host.piObject() as never);
 		const prompt = await firstRun(host, host.makeCtx({ cwd }));
@@ -270,5 +277,25 @@ describe("buildIndexBlock budget", () => {
 		expect(text).toContain("- long — " + "y".repeat(81) + " ⚠");
 		expect(text).toContain("<!-- notes: 2 file(s) unreadable -->");
 		expect(text).toContain("<!-- notes: 1 pinned note(s) dropped (over budget) -->");
+	});
+});
+
+describe("vault resolution without a configured vault", () => {
+	it("injects nothing when neither vaultDir nor dir is configured (the pi project layer is gone)", async () => {
+		note(vaultNotesDir(cwd, vault), "alpha", "row");
+		writeConfig(home, {});
+		const host = new FakeHost();
+		notesExtension(host.asPi());
+		expect(await firstRun(host, host.makeCtx({ cwd }))).toBe("BASE");
+	});
+
+	it("the home directory maps to the global-agent-config project; `~` in vaultDir expands", async () => {
+		const dir = join(vault, `${localHostName()}-global-agent-config`);
+		note(dir, "global-note", "machine-wide");
+		writeConfig(home, { vaultDir: "~/vault" });
+		const host = new FakeHost();
+		notesExtension(host.asPi());
+		const prompt = await firstRun(host, host.makeCtx({ cwd: home }));
+		expect(prompt).toContain("- global-note — machine-wide");
 	});
 });
