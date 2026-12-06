@@ -704,6 +704,7 @@ export default function compactionController(pi: ExtensionAPI): void {
 				weights: settings.weights as unknown as Record<string, number>,
 				lambda: settings.lambda,
 				idleGapMs: settings.idleGapMs,
+				signals: [runClosedSignal, goalStepSignal, gitCommitSignal, verifiedSignal],
 			});
 			if (cut.status === "infeasible") return undefined;
 			const previous = getLatestCompactionEntry(ctx.sessionManager.getBranch());

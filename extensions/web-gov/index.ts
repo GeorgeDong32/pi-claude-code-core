@@ -111,6 +111,13 @@ export function extractHost(input: Record<string, unknown>): string | null {
 
 const URL_TOOL_HINT = /search|crawl|fetch|browse|webfetch|web/i;
 
+function domainRuleMatchesHost(rule: PermissionRule, host: string): boolean {
+	const m = /^webfetch\(domain:(.+)\)$/.exec(ruleValueText(rule));
+	if (!m) return false;
+	const domain = m[1].toLowerCase();
+	return host === domain || (rule.behavior !== "allow" && host.endsWith(`.${domain}`));
+}
+
 export function createWebRuleFamily(agentDir = coreAgentDir()): RuleFamily {
 	const knownServers = new Set(directKnownServersFromEnv().map((s) => s.toLowerCase()));
 	const family: RuleFamily = {
@@ -127,11 +134,7 @@ export function createWebRuleFamily(agentDir = coreAgentDir()): RuleFamily {
 			for (const behavior of ["deny", "ask", "allow"] as const) {
 				for (const rule of rules) {
 					if (rule.behavior !== behavior) continue;
-					const m = /^webfetch\(domain:(.+)\)$/.exec(ruleValueText(rule));
-					if (!m) continue;
-					const domain = m[1].toLowerCase();
-					if (host === domain) return behavior;
-					if (behavior !== "allow" && host.endsWith(`.${domain}`)) return behavior;
+					if (domainRuleMatchesHost(rule, host)) return behavior;
 				}
 			}
 			const preapprovedEligible =
@@ -143,9 +146,7 @@ export function createWebRuleFamily(agentDir = coreAgentDir()): RuleFamily {
 			return `webfetch(domain:${targetHost(id)})`;
 		},
 		matchesRule(rule, canonicalId) {
-			const id = targetHost(canonicalId);
-			const m = /^webfetch\(domain:(.+)\)$/.exec(ruleValueText(rule));
-			return m !== null && m[1].toLowerCase() === id;
+			return domainRuleMatchesHost(rule, targetHost(canonicalId));
 		},
 	};
 	registerRuleFamily(family);

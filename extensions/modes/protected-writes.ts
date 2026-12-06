@@ -23,7 +23,7 @@ function sha256Of(file: string): string | null {
 function takeBaseline(ctx: ExtensionContext): Baseline {
 	try {
 		return new Map(
-			protectedPathFiles({ home: homedir(), agentDir: coreAgentDir(), cwd: ctx.cwd ?? process.cwd() }).map((f) => [f, sha256Of(f)] as const),
+			protectedPathFiles({ home: process.env.HOME ?? homedir(), agentDir: coreAgentDir(), cwd: ctx.cwd ?? process.cwd() }).map((f) => [f, sha256Of(f)] as const),
 		);
 	} catch {
 		return new Map();

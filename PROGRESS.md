@@ -8,6 +8,8 @@
 - **auto/bypass 对齐**：auto 的 edit/write 分支改查 `pathSensitive || pathCcSafety`（cwd 内写 `.mcp.json`/`.vscode`/`.gitmodules`/`.zshrc`/`.claude.json`/`.ENV` 不再直接放行而 bypass 反而弹窗）；`isCcSafetyPath` 用 `realpathNearestExisting` 解析尚不存在文件的上层链接（cwd 内链接指向 `.git/hooks` 不再漏过）。`expandUserPath` 与 protected-writes 的 home 改读 `process.env.HOME ?? homedir()`，与 `coreAgentDir()` 同源。
 - **web-gov**：`resolve` 对 `deny`/`ask` 的 `domain:` 规则覆盖子域（与 `isPreapproved` 同口径），父域 deny 不再经预批准子域绕过；`allow` 仍精确匹配（待用户定）。
 - **顺手**：compaction `reserveTokens` 加括号；`path-permission-match.ts` 删不可达的 `~/` 分支（`~/x` 展开后已是绝对路径，被 `isAbsolute` 接住）与同值三元 `ruleForGlob`。
+- **复查补修（第二轮 review）**：web-gov `matchesRule` 没跟 `resolve` 一起改，`hasExplicitAskRule` 在子域上仍为 false → 显式 ask 规则在 bypass 下被静默放行；现在两者共用 `domainRuleMatchesHost`（deny/ask 含子域，allow 精确）。`takeBaseline` 与 `tool_call` 同读 `process.env.HOME`；`regenerateNow` 的 `selectCut` 补传 `signals`（兜底重算也能吃到业务边界加分）。
+- **回测工具 `scripts/compaction-replay.mjs` 的 6 处保真度问题已核实但未改**（rate-adaptive 公式除反、`cutView` 不按上次压缩切片且无 signals、`sessionThreshold` 不过滤 `fromHook:true`/切模型/手动、V8b 漏 overhead 且无 supply/wait 腿、M8 `void est`、缺前缀缓存成本维度）——用它调比例之前必须先修，见 review 根因记录。
 - **文档/测试**：docs en/zh modes.md、web-gov.md；CHANGELOG Fixed；无 DEVIATIONS（spec P4-MCP-WEB 未规定子域语义）。门禁：check exit 0；vitest 1036/1036；node:test fail 0；contracts 109 + 4 todo。
 
 ## 2026-12-03 pi 1.8.0 适配批（用户：pi 加了 `pi.appendUsage()`，看看有没有帮助并适配）
