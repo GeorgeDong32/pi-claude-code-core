@@ -156,6 +156,9 @@ Findings:
    fixed-ratio**; adopting fixed-lead is the only marginally better
    candidate on this sample (M10 0.00) but M1 does not move — O2 decision
    stays open for the user (no default change without it).
+   *Superseded 2026-12-06:* the M10 0.51 / V8b 0.50 numbers were an artifact
+   of an inverted trigger formula in the replay, not of the idea — see
+   [Replay Fidelity Fixes](#replay-fidelity-fixes-2026-12-06).
 3. **Scale calibration**: persisted message chars/4 ≈ 22–40 % of the usage
    the host thresholds on (system prompt + tool definitions — POL-10's
    overhead). The replay scales cut-view message sizes per session
@@ -342,3 +345,65 @@ session survived). This closes the earlier note that CPA's fallback routing made
 a persistently dead model unconstructible. Still pending evidence: S3-GPT (the
 CPA deployment has no gpt backend, 400 unknown provider; resume condition = a
 routable GPT endpoint); SC-1's three unattributed misses still have no reason codes.
+
+## Replay Fidelity Fixes (2026-12-06)
+
+A second audit of `scripts/compaction-replay.mjs` found six model defects; five
+are fixed and the W2 finding 2 above turned out to be an artifact of the first:
+
+1. **Rate-adaptive trigger inverted.** The formula divided the window by the
+   summary's share of it, so a slow session (long window, small share) got a
+   *negative* trigger and precomputed at turn 1 — only sessions growing
+   ≥ 60 K/min behaved. Now `trigger = T_n − window × fraction` (slow → starts
+   at the precompute line, fast → near the threshold).
+2. **cutView never sliced at the previous compaction** — every evaluation
+   re-fed the whole history. The window now starts at the last compaction's
+   `firstKeptEntryId`; the turn a native compaction lands on is not evaluated
+   as a boundary. The view carries real text, tool-call arguments and
+   tool-result output (length-padded to the calibrated scale), and the four
+   production boundary signals are passed, so they can fire. `native-equivalent`
+   cuts are reported separately (`m3c`) instead of failing the tail-floor rate.
+3. **Threshold inference polluted.** `sessionThreshold` took the median of all
+   `compaction` entries; controller drafts (`fromHook: true`, 0.75·T_n) and
+   manual `/compact` pulled it down (375 K / 327 K instead of 500 K on today's
+   corpus). It now takes the upper cluster of native entries; sessions with
+   controller commits are excluded from the counterfactual
+   (`sessionsExcludedControllerEra`); manual compactions reset the window and
+   are reported (`manualCompactions` / `manualServed`). `--tn` overrides;
+   `--keep-recent` and `--window` replace the hardcoded 20 K / T_n+16 K.
+4. **V8b and the fallback legs.** The efficiency gate runs production's
+   `estimatePost` on real content lengths (summary + kept tail + measured
+   overhead). A crossing settles as `precommitted`, `fallbackSupply` (draft
+   ready on the crossing turn), `fallbackWait` (computing, ready within
+   `fallbackDeadlineMs`) or `nativeFull` with a reason code; the report gains
+   `m1b_takeoverRate` and `m6b_savedBlockingShare` (blocking ms avoided /
+   native proxy).
+5. **M8 evaluates `estimatePost`** instead of the hardcoded chars/4 + 20 K
+   (the `void est` is gone). Caveat: the replay view omits thinking blocks,
+   custom entries and prior summaries, so M8 (p50 ≈ 2.0) measures view
+   completeness more than the estimator; a faithful M8 needs a real
+   projection.
+6. Not done (phase 2): compaction-count / prefix-cache cost of an earlier
+   `applyRatio`, measured latency profiles, parameter sweep, dedup.
+
+Re-run on the local corpus (1 533 files; 11 sessions / 12 native threshold
+crossings; 13 manual compactions; 7 controller-era sessions excluded):
+
+| Scheme | M1 | M1b takeover | M6b saved blocking | M3b V8b | M10 wasted |
+|---|---|---|---|---|---|
+| fixed-ratio 0.60 | 1.00 | 1.00 | 1.00 | 1.00 | 0.17 |
+| fixed-lead-25k | 1.00 | 1.00 | 1.00 | 1.00 | 0.00 |
+| fixed-lead-50k | 1.00 | 1.00 | 1.00 | 1.00 | 0.00 |
+| fixed-lead-75k | 1.00 | 1.00 | 1.00 | 1.00 | 0.05 |
+| rate-adaptive (fixed) | 0.75 | 1.00 | 1.00 | 1.00 | 0.00 |
+
+Reading: W2's "11 misses" were the small-window session's eight events (now
+read as manual compactions — they never crossed 0.9·T_n) plus three manual
+`/compact` calls at 122–441 K in a 500 K session; the controller cannot
+precommit before a manual call, so they were never misses. Two of today's
+12 crossings (445 K, 167 K) are likewise probably manual — the known limit of
+inferring T_n from the data alone; a per-model window table is phase-2 work.
+Fixed-ratio's remaining waste is the post-commit re-compute on trajectories
+that never shrink. The corrected rate-adaptive is no longer "strictly
+worse" (0.00 waste, 1.00 takeover, 3/12 served by fallback-supply). Tests:
+`test/lib/compaction-replay.test.ts` ("replay fidelity" block).

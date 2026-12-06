@@ -9,7 +9,7 @@
 - **web-gov**：`resolve` 对 `deny`/`ask` 的 `domain:` 规则覆盖子域（与 `isPreapproved` 同口径），父域 deny 不再经预批准子域绕过；`allow` 仍精确匹配（待用户定）。
 - **顺手**：compaction `reserveTokens` 加括号；`path-permission-match.ts` 删不可达的 `~/` 分支（`~/x` 展开后已是绝对路径，被 `isAbsolute` 接住）与同值三元 `ruleForGlob`。
 - **复查补修（第二轮 review）**：web-gov `matchesRule` 没跟 `resolve` 一起改，`hasExplicitAskRule` 在子域上仍为 false → 显式 ask 规则在 bypass 下被静默放行；现在两者共用 `domainRuleMatchesHost`（deny/ask 含子域，allow 精确）。`takeBaseline` 与 `tool_call` 同读 `process.env.HOME`；`regenerateNow` 的 `selectCut` 补传 `signals`（兜底重算也能吃到业务边界加分）。
-- **回测工具 `scripts/compaction-replay.mjs` 的 6 处保真度问题已核实但未改**（rate-adaptive 公式除反、`cutView` 不按上次压缩切片且无 signals、`sessionThreshold` 不过滤 `fromHook:true`/切模型/手动、V8b 漏 overhead 且无 supply/wait 腿、M8 `void est`、缺前缀缓存成本维度）——用它调比例之前必须先修，见 review 根因记录。
+- **回测工具 `scripts/compaction-replay.mjs` 保真度修复（阶段 1）**：review 的 6 处全部核实属实，修了 5 处——rate-adaptive 公式除反（实跑：增速 ≤20K/min 的会话触发点 −300K～−227K，Turn 1 就预压；W2「朴素自适应严格更差」是它的产物）、`cutView` 按上次压缩的 `firstKeptEntryId` 切片 + 携带真实正文/工具参数/工具输出 + 传入四个边界信号、`sessionThreshold` 只取原生 entry 上簇（本机语料全量中位数 375K、只排 fromHook 327K，真实 500K）、含控制器提交的会话排除出反事实、V8b 用生产 `estimatePost` 在真实长度上算、穿越结算四腿 + 原因码 + `m1b`/`m6b` 新指标、M8 真正评估 `estimatePost`（但视图缺 thinking/custom/旧摘要，M8 p50≈2.0 测的是视图完整度）。复跑（11 会话/12 穿越/13 手动）：fixed-lead 系列 M1 1.00 白做 0.00；修正后速率自适应 M1 0.75 接管 1.00 白做 0.00。W2 的「11 次遗漏」= 小窗口会话 8 次手动 + 500K 会话 3 次手动 `/compact`，从不是遗漏。新增 5 个回归用例；docs en/zh compaction.md 新增「回放保真度修复」节。阶段 2（经济学：实测延迟分布、压缩次数/缓存成本帕累托）由用户另出方案。
 - **文档/测试**：docs en/zh modes.md、web-gov.md；CHANGELOG Fixed；无 DEVIATIONS（spec P4-MCP-WEB 未规定子域语义）。门禁：check exit 0；vitest 1036/1036；node:test fail 0；contracts 109 + 4 todo。
 
 ## 2026-12-03 pi 1.8.0 适配批（用户：pi 加了 `pi.appendUsage()`，看看有没有帮助并适配）
