@@ -65,3 +65,16 @@ matching paths. `/rules` shows what is active and rendered.
 ## Tests
 
 `test/lib/rules-render.test.ts`, `rules-wiring.test.ts` (vitest).
+
+**Reads and caches (2026-12-06).** `renderRules` returns the collected
+`rules` alongside `output` / `activated`, so `renderFor` no longer calls
+`collectRules` a second time (one read per rule file per render) and the
+`tool_call` activation path reuses the same result. `cachedRules` keeps only
+the glob-conditional subset (always-inline rule text already lives in
+`cachedOutput`); `session_shutdown` drops the fingerprint, the rendered
+output and the glob subset. The module-level memo maps are FIFO-bounded via
+`lib/bounded-map.ts#remember`: `lib/settings.ts#cachedReads` 64,
+`classifier-client.ts#agentsMdCache` 32, `rules/glob.ts#globRegExpCache`
+256, `path-safety.ts#projectIdCache` 64 — a miss falls back to the original
+read/compile path. Pinned in `test/lib/rules-single-read.test.ts` and
+`test/lib/bounded-map.test.ts` (MEM-05).

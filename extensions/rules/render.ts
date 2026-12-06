@@ -153,6 +153,7 @@ export function setRulesHome(home: string): void {
 export interface RenderResult {
 	output: string;
 	activated: string[];
+	rules: RenderedRule[];
 }
 
 export function renderRules(input: RenderRulesInput): RenderResult {
@@ -241,7 +242,7 @@ export function renderRules(input: RenderRulesInput): RenderResult {
 		parts.push(INDEX_SECTION_HEADER + indexRows.join("\n"));
 	}
 	const output = `${parts.join("\n\n")}\n<!-- rules: skipped ${invalidCount} invalid -->\n`;
-	return { output, activated };
+	return { output, activated, rules };
 }
 
 const HEADER = "## Rules\n";

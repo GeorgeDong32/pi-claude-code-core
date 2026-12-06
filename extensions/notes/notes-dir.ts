@@ -1,6 +1,9 @@
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 
+import { remember } from "../../lib/bounded-map.ts";
+import { PINNED_BODY_MAX } from "./index-block.ts";
+
 export interface NoteFile {
 	/** Absolute path: identity across the notes dir and the pinned dir. */
 	path: string;
@@ -70,14 +73,16 @@ function loadNote(dir: string, file: string): NoteFile | null {
 		const slug = fields.name || file.replace(/\.md$/, "");
 		const body = (close >= 0 ? content.split("\n").slice(close + 1).join("\n") : content).replace(/^\n+/, "");
 		const description = fields.description?.trim() || undefined;
+		const heading = firstHeading(body);
+		const pinned = fields.pinned === "true";
 		return {
 			path,
 			file,
 			slug,
-			title: fields.name || firstHeading(body) || slug,
-			description: description ?? firstHeading(body),
-			pinned: fields.pinned === "true",
-			body,
+			title: fields.name || heading || slug,
+			description: description ?? heading,
+			pinned,
+			body: pinned && body.length <= PINNED_BODY_MAX ? body : "",
 		};
 	} catch {
 		return null;
@@ -108,7 +113,12 @@ function dirFingerprint(dir: string, names: string[]): string {
 		.join("|");
 }
 
+const MAX_CACHED_DIRS = 4;
 const cache = new Map<string, { fingerprint: string; scan: NoteScan }>();
+
+export function notesDirCacheSize(): number {
+	return cache.size;
+}
 
 // Mid-session note writes must not flip the system prompt and kill the KV
 // cache: a scan is reused while the directory's name/mtime/size fingerprint
@@ -119,7 +129,7 @@ export function scanNotesDirCached(dir: string): NoteScan {
 	const cached = cache.get(dir);
 	if (cached && cached.fingerprint === fingerprint) return cached.scan;
 	const scan = scanNotesDir(dir);
-	cache.set(dir, { fingerprint, scan });
+	remember(cache, dir, { fingerprint, scan }, MAX_CACHED_DIRS);
 	return scan;
 }
 

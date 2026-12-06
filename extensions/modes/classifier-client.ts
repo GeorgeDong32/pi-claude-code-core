@@ -1,3 +1,4 @@
+import { remember } from "../../lib/bounded-map.ts"
 import { existsSync, readFileSync, statSync } from "node:fs"
 import { join } from "node:path"
 import type { ModelRegistry } from "@earendil-works/pi-coding-agent"
@@ -128,6 +129,10 @@ export function resolveClassifierStage(
 
 const agentsMdCache = new Map<string, { mtimeMs: number; text: string }>()
 
+export function agentsMdCacheSize(): number {
+	return agentsMdCache.size
+}
+
 export function readAgentsMdForClassifier(cwd: string): string | null {
 	for (const name of ["AGENTS.md", "CLAUDE.md"]) {
 		const path = join(cwd, name)
@@ -138,7 +143,7 @@ export function readAgentsMdForClassifier(cwd: string): string | null {
 			if (cached && cached.mtimeMs === mtimeMs) return cached.text
 			const text = readFileSync(path, "utf-8").trim()
 			if (text) {
-				agentsMdCache.set(path, { mtimeMs, text })
+				remember(agentsMdCache, path, { mtimeMs, text }, 32)
 				return text
 			}
 		} catch {

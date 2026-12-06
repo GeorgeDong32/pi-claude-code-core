@@ -48,3 +48,5 @@ found」)。渲染器:`recall-renderers.ts`。
 
 - `extensions/modes/protected-writes.ts` —— [C4] 自修改边界(write/edit 对 pi 自身治理文件的阻断 + sha256 基线告警),同样从 `memory` 拆出;见 [modes.md](modes.md)。
 - 带 `pi-memory-recall`、`pi-memory-status`、`cc-core-memory-stats` 条目的旧会话文件仍能加载(`test/contracts/legacy-memory-entries.test.ts`)。
+
+**缓存占用（2026-12-06）。** `loadNote` 只在笔记为 pinned 且不超过 `PINNED_BODY_MAX`（1 200 字符）时保留 `body`——`body` 的唯一读者是 pinned 区块；其余笔记只留 `title` / `description`、`body` 为空，大笔记库不再整库常驻内存。目录缓存（`scanNotesDirCached`）最多保留 4 个目录（`lib/bounded-map.ts#remember` 的 FIFO）。钉在 `test/lib/notes-dir-cache.test.ts`（MEM-04）。

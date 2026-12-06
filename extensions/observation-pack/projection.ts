@@ -5,9 +5,12 @@ import {
 	estimateTokens,
 	FULL_SENDS,
 	isPureTextResult,
+	observationMeta,
 	placeholderFor,
 	RECALL_TOOL_NAME,
+	textFromResult,
 	type Observation,
+	type ObservationMeta,
 } from "./observation.ts";
 
 export const SENTINEL_STREAK_LIMIT = 3;
@@ -21,7 +24,7 @@ export interface ProjectionState {
 	readonly sentCounts: Map<string, number>;
 	/** toolCallId alone is NOT unique — different tools can share call ids
 	 * across messages (pi transcript data); the key adds root + toolName. */
-	readonly identity: Map<string, Observation | null>;
+	readonly identity: Map<string, ObservationMeta | null>;
 	readonly stored: Set<string>;
 	readonly placeholder: Map<string, { text: string; tokens: number }>;
 	placeholderConstructions: number;
@@ -35,7 +38,7 @@ export interface ProjectionState {
 export function createProjectionState(): ProjectionState {
 	return {
 		sentCounts: new Map<string, number>(),
-		identity: new Map<string, Observation | null>(),
+		identity: new Map<string, ObservationMeta | null>(),
 		stored: new Set<string>(),
 		placeholder: new Map<string, { text: string; tokens: number }>(),
 		placeholderConstructions: 0,
@@ -83,29 +86,30 @@ export async function projectContext(args: {
 		try {
 			if (!message || !isPureTextResult(message) || message.toolName === RECALL_TOOL_NAME) continue;
 			const memoKey = `${args.root}\0${message.toolName}\0${message.toolCallId}`;
-			let observation = args.state.identity.get(memoKey);
-			if (observation === undefined) {
-				observation = createObservation(message, args.root) ?? null;
-				args.state.identity.set(memoKey, observation);
+			let meta = args.state.identity.get(memoKey);
+			if (meta === undefined) {
+				const created = createObservation(message, args.root);
+				meta = created ? observationMeta(created) : null;
+				args.state.identity.set(memoKey, meta);
 			}
-			if (!observation) continue;
-			if (!args.state.stored.has(observation.id)) {
-				await args.ports.store(observation);
-				args.state.stored.add(observation.id);
+			if (!meta) continue;
+			if (!args.state.stored.has(meta.id)) {
+				await args.ports.store({ ...meta, text: textFromResult(message) });
+				args.state.stored.add(meta.id);
 			}
 
-			const sendCountKey = `${args.root}\0${observation.id}`;
+			const sendCountKey = `${args.root}\0${meta.id}`;
 			const previousSends = args.state.sentCounts.get(sendCountKey) ?? priorAssistantCounts[index] ?? 0;
 			if (previousSends >= FULL_SENDS) eligiblePastFullSends += 1;
 			if (previousSends < FULL_SENDS) {
 				await args.ports.appendLedger({
 					event: "full",
-					id: observation.id,
-					tool: observation.toolName,
-					originalBytes: observation.bytes,
-					originalLines: observation.lines,
-					originalTokens: observation.tokens,
-					contentHash: observation.contentHash,
+					id: meta.id,
+					tool: meta.toolName,
+					originalBytes: meta.bytes,
+					originalLines: meta.lines,
+					originalTokens: meta.tokens,
+					contentHash: meta.contentHash,
 				});
 				args.state.sentCounts.set(sendCountKey, previousSends + 1);
 				continue;
@@ -113,22 +117,22 @@ export async function projectContext(args: {
 
 			let memo = args.state.placeholder.get(memoKey);
 			if (memo === undefined) {
-				const text = placeholderFor(observation);
+				const text = placeholderFor({ ...meta, text: textFromResult(message) });
 				memo = { text, tokens: estimateTokens(text) };
 				args.state.placeholder.set(memoKey, memo);
 				args.state.placeholderConstructions += 1;
 			}
 			const placeholder = memo.text;
 			const placeholderTokens = memo.tokens;
-			const removedTokens = Math.max(0, observation.tokens - placeholderTokens);
+			const removedTokens = Math.max(0, meta.tokens - placeholderTokens);
 			if (!args.state.placeholderLedgered.has(sendCountKey)) {
 				await args.ports.appendLedger({
 					event: "placeholder",
-					id: observation.id,
+					id: meta.id,
 					sendNumber: previousSends + 1,
-					tool: observation.toolName,
-					originalBytes: observation.bytes,
-					originalTokens: observation.tokens,
+					tool: meta.toolName,
+					originalBytes: meta.bytes,
+					originalTokens: meta.tokens,
 					placeholderTokens,
 					removedTokens,
 				});
@@ -141,8 +145,8 @@ export async function projectContext(args: {
 				args.state.placeholderCount += 1;
 				args.state.savedTokens += removedTokens;
 				firstReplacementSites.push({
-					tool: observation.toolName,
-					id: observation.id,
+					tool: meta.toolName,
+					id: meta.id,
 					avoidedTokens: removedTokens,
 					...(typeof message.toolCallId === "string" ? { toolCallId: message.toolCallId } : {}),
 				});
@@ -174,4 +178,41 @@ export async function projectContext(args: {
 				? { tokensAvoided: args.state.savedTokens, placeholders: args.state.placeholderCount, sites: firstReplacementSites }
 				: null,
 	};
+}
+
+export function resetProjectionState(state: ProjectionState): void {
+	state.sentCounts.clear();
+	state.identity.clear();
+	state.stored.clear();
+	state.placeholder.clear();
+	state.placeholderLedgered.clear();
+	state.placeholderConstructions = 0;
+	state.placeholderCount = 0;
+	state.savedTokens = 0;
+	state.sentinelWarned = false;
+	state.sentinelStreak = 0;
+}
+
+// After a compaction the window no longer carries every memo key; what fell out
+// cannot be projected again, so its identity, placeholder and send counts go.
+// Cumulative counters and disk facts stay.
+export function pruneProjectionState(state: ProjectionState, activeMemoKeys: ReadonlySet<string>): void {
+	const activeIds = new Set<string>();
+	for (const key of state.identity.keys()) {
+		if (!activeMemoKeys.has(key)) state.identity.delete(key);
+	}
+	for (const meta of state.identity.values()) if (meta) activeIds.add(meta.id);
+	for (const key of state.placeholder.keys()) if (!activeMemoKeys.has(key)) state.placeholder.delete(key);
+	for (const key of state.sentCounts.keys()) if (!activeIds.has(key.slice(key.lastIndexOf("\0") + 1))) state.sentCounts.delete(key);
+	for (const key of state.placeholderLedgered.keys()) if (!activeIds.has(key.slice(key.lastIndexOf("\0") + 1))) state.placeholderLedgered.delete(key);
+}
+
+export function activeMemoKeys(messages: readonly AgentMessage[], root: string): Set<string> {
+	const keys = new Set<string>();
+	for (const message of messages) {
+		if (message?.role === "toolResult" && typeof message.toolName === "string" && typeof message.toolCallId === "string") {
+			keys.add(`${root}\0${message.toolName}\0${message.toolCallId}`);
+		}
+	}
+	return keys;
 }

@@ -56,3 +56,5 @@ v1 只读(`/rules` 命令);生命周期对象(setEnabled/lint/subscribe)刻意
 ## 测试
 
 `test/lib/rules-render.test.ts`、`rules-wiring.test.ts`(vitest)。
+
+**读盘与缓存（2026-12-06）。** `renderRules` 随 `output` / `activated` 一并返回收集到的 `rules`，`renderFor` 不再二次调用 `collectRules`（每次渲染每个规则文件只读一次），`tool_call` 激活路径复用同一结果。`cachedRules` 只保留 glob 条件规则子集（常驻 inline 规则正文已在 `cachedOutput` 里）；`session_shutdown` 清掉 fingerprint、渲染输出与 glob 子集。模块级 memo Map 经 `lib/bounded-map.ts#remember` 做 FIFO 封顶：`lib/settings.ts#cachedReads` 64、`classifier-client.ts#agentsMdCache` 32、`rules/glob.ts#globRegExpCache` 256、`path-safety.ts#projectIdCache` 64——miss 时退回原读盘/编译路径。钉在 `test/lib/rules-single-read.test.ts` 与 `test/lib/bounded-map.test.ts`（MEM-05）。

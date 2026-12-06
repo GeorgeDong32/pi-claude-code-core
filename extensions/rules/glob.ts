@@ -1,11 +1,17 @@
 
+import { remember } from "../../lib/bounded-map.ts";
+
 const globRegExpCache = new Map<string, RegExp>();
+
+export function globRegExpCacheSize(): number {
+	return globRegExpCache.size;
+}
 
 export function globToRegExp(glob: string): RegExp {
 	const cached = globRegExpCache.get(glob);
 	if (cached) return cached;
 	const compiled = compileGlob(glob);
-	globRegExpCache.set(glob, compiled);
+	remember(globRegExpCache, glob, compiled, 256);
 	return compiled;
 }
 

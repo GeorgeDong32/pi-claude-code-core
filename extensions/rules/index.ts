@@ -7,7 +7,7 @@ import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-a
 import { CONTEXT_BUDGET } from "../../lib/context-budget.js";
 import { createRuleActivation } from "./activation.ts";
 import { coreBus } from "../bus.js";
-import { collectRules, globToRegExp, renderRules, setRulesHome, type RenderedRule, type RuleDir, type RuleFs } from "./render.ts";
+import { globToRegExp, renderRules, setRulesHome, type RenderedRule, type RuleDir, type RuleFs } from "./render.ts";
 
 function globMatches(path: string, glob: string): boolean {
 	return globToRegExp(glob).test(path);
@@ -101,13 +101,7 @@ export function createRulesExtension(options?: RulesExtensionOptions) {
 					fs: realFs,
 				});
 				cachedOutput = rendered.output;
-				cachedRules = collectRules({
-					dirs,
-					cwd,
-					projectTrusted: trusted(ctx),
-					touchedPaths: [],
-					fs: realFs,
-				}).rules;
+				cachedRules = rendered.rules.filter((rule) => rule.globs !== undefined);
 			}
 			return cachedOutput;
 		}
@@ -130,6 +124,12 @@ export function createRulesExtension(options?: RulesExtensionOptions) {
 				budgetPublished = true;
 				coreBus().publish({ contextBudget: { ...CONTEXT_BUDGET } });
 			}
+		});
+
+		pi.on("session_shutdown", () => {
+			fingerprint = null;
+			cachedOutput = null;
+			cachedRules = null;
 		});
 
 		pi.on("turn_start", () => {
@@ -160,7 +160,7 @@ export function createRulesExtension(options?: RulesExtensionOptions) {
 				activation.activate(fresh.map((ruleName) => cachedRules!.find((r) => r.name === ruleName)!));
 				return undefined;
 			}
-			const { activated } = renderRules({
+			const rendered = renderRules({
 				dirs,
 				cwd: ctx.cwd,
 				projectTrusted: trusted(ctx),
@@ -169,13 +169,8 @@ export function createRulesExtension(options?: RulesExtensionOptions) {
 				inlineThresholdChars: options?.inlineThresholdChars,
 				fs: realFs,
 			});
-			if (activated.length === 0) return undefined;
-			const rules = collectRules({ dirs, cwd: ctx.cwd, projectTrusted: trusted(ctx), touchedPaths: [], fs: realFs }).rules;
-			activation.activate(
-				activated
-					.filter((ruleName) => rules.some((r) => r.name === ruleName))
-					.map((ruleName) => rules.find((r) => r.name === ruleName)!),
-			);
+			if (rendered.activated.length === 0) return undefined;
+			activation.activate(rendered.rules.filter((rule) => rendered.activated.includes(rule.name)));
 			return undefined;
 		});
 

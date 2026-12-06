@@ -5,7 +5,8 @@ import type { AgentMessage } from "@earendil-works/pi-agent-core";
 import type { ToolResultMessage } from "@earendil-works/pi-ai";
 
 import { FULL_SENDS, THRESHOLD_BYTES } from "../observation.ts";
-import { createProjectionState, projectContext, SENTINEL_STREAK_LIMIT, type ProjectionPorts } from "../projection.ts";
+import { createProjectionState, projectContext, pruneProjectionState, resetProjectionState, SENTINEL_STREAK_LIMIT, type ProjectionPorts } from "../projection.ts";
+import { placeholderFor } from "../observation.ts";
 
 function bigResult(text: string, toolName = "bash", toolCallId = "tc-1"): ToolResultMessage {
 	return {
@@ -434,3 +435,90 @@ test("BH-E3c: a message that throws in the candidate check fails open for itself
 	assert.equal(outcome!.messages[0], malformed, "the malformed message keeps its place, unprojected");
 	assert.notEqual(outcome!.messages[1], good, "the healthy one was replaced");
 });
+
+test("MEM-01: identity keeps only metadata — the placeholder is built from the live message and is byte-identical", async () => {
+	const state = createProjectionState();
+	const { ports } = fakePorts();
+	const message = bigResult(BIG, "bash", "tc-mem");
+	await projectContext({ messages: [message], root: "/t", state, ports });
+	await projectContext({ messages: [message], root: "/t", state, ports });
+	assert.equal(state.placeholderConstructions, 0, "no placeholder before FULL_SENDS");
+	const meta = state.identity.get("/t\0bash\0tc-mem");
+	assert.ok(meta);
+	assert.equal("text" in meta, false, "identity must not retain the tool result text");
+	const outcome = await projectContext({ messages: [message], root: "/t", state, ports });
+	assert.equal(state.placeholderConstructions, 1);
+	assert.equal(outcome.replacedThisRequest, 1);
+	const expected = placeholderFor({ ...meta, text: BIG });
+	assert.deepEqual((outcome.messages[0] as ToolResultMessage).content[0], { type: "text", text: expected });
+	assert.equal(state.placeholder.get("/t\0bash\0tc-mem")?.text, expected);
+});
+
+test("MEM-01: a store that failed once is retried from the live message on the next request", async () => {
+	const state = createProjectionState();
+	const { ports, stored } = fakePorts();
+	let fail = true;
+	const flaky: ProjectionPorts = {
+		...ports,
+		store: async (observation) => {
+			if (fail) {
+				fail = false;
+				throw new Error("disk hiccup");
+			}
+			await ports.store(observation);
+		},
+	};
+	const message = bigResult(BIG, "bash", "tc-retry");
+	const first = await projectContext({ messages: [message], root: "/t", state, ports: flaky });
+	assert.equal(first.failOpenReasons.length, 1);
+	assert.equal(first.messages[0], message, "fail-open passes the original through");
+	const second = await projectContext({ messages: [message], root: "/t", state, ports: flaky });
+	assert.equal(second.failOpenReasons.length, 0);
+	assert.deepEqual(stored, [state.identity.get("/t\0bash\0tc-retry")?.id]);
+	assert.equal(state.sentCounts.get(`/t\0${stored[0]}`), 1, "the full send is counted once the store succeeded");
+});
+
+test("MEM-02: 200 × 100 KB results leave well under 350 KB in the projection state; reset empties it", async () => {
+	const state = createProjectionState();
+	const { ports } = fakePorts();
+	const messages: AgentMessage[] = [];
+	for (let i = 0; i < 200; i += 1) {
+		messages.push(assistantMessage(), bigResult(`${i}` + "y".repeat(100 * 1024), "bash", `tc-${i}`));
+	}
+	for (let round = 0; round < 3; round += 1) {
+		await projectContext({ messages, root: "/t", state, ports });
+	}
+	let bytes = 0;
+	for (const [key, value] of state.identity) bytes += key.length + JSON.stringify(value)?.length;
+	for (const [key, value] of state.placeholder) bytes += key.length + value.text.length + 8;
+	assert.equal(state.identity.size, 200);
+	assert.equal(state.placeholder.size, 200, "every result is past FULL_SENDS by the third round");
+	assert.ok(bytes < 350 * 1024, `state holds ${bytes} bytes`);
+	resetProjectionState(state);
+	assert.equal(state.identity.size + state.placeholder.size + state.sentCounts.size + state.stored.size + state.placeholderLedgered.size, 0);
+	assert.equal(state.placeholderConstructions + state.placeholderCount + state.savedTokens + state.sentinelStreak, 0);
+});
+
+test("prune keeps the live window's identities and send counts and drops what compaction removed", async () => {
+	const state = createProjectionState();
+	const { ports } = fakePorts();
+	const kept = bigResult(BIG, "bash", "tc-kept");
+	const gone = bigResult(BIG, "bash", "tc-gone");
+	for (let round = 0; round < 3; round += 1) {
+		await projectContext({ messages: [assistantMessage(), gone, assistantMessage(), kept], root: "/t", state, ports });
+	}
+	const keptId = state.identity.get("/t\0bash\0tc-kept")?.id;
+	assert.ok(keptId);
+	assert.equal(state.sentCounts.get(`/t\0${keptId}`), 3);
+	pruneProjectionState(state, new Set(["/t\0bash\0tc-kept", "/t\0bash\0tc-small"]));
+	assert.equal(state.identity.has("/t\0bash\0tc-gone"), false);
+	assert.equal(state.placeholder.has("/t\0bash\0tc-gone"), false);
+	assert.equal(state.sentCounts.has(`/t\0${state.identity.get("/t\0bash\0tc-gone")?.id}`), false);
+	assert.deepEqual([...state.identity.keys()], ["/t\0bash\0tc-kept"]);
+	assert.deepEqual([...state.placeholder.keys()], ["/t\0bash\0tc-kept"]);
+	assert.equal(state.sentCounts.get(`/t\0${keptId}`), 3, "the kept tail keeps its send count");
+	assert.equal(state.placeholderLedgered.has(`/t\0${keptId}`), true);
+	assert.equal(state.stored.has(keptId), true, "disk facts stay");
+	assert.equal(state.placeholderCount, 2, "cumulative counters stay");
+});
+

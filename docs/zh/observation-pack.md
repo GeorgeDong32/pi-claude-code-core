@@ -69,3 +69,7 @@ fail-open——适配器任何一处抛错(会话根解析、ledger 接线、总
 
 `extensions/observation-pack/tests/` —— node:test 经 tsx(P0-2 见 `recall-selection.test.ts`);投影的宿主语义
 另在 `test/contracts/pi-host-semantics.test.ts` 钉住。
+
+## 内存占用（2026-12-06）
+
+`ProjectionState.identity` 只存 `ObservationMeta`（`id`、`contentHash`、`filePath`、`toolName`、`bytes`、`lines`、`tokens`），不再持有工具结果原文。原文在落盘时从当前消息取（`ensureStored`；首次落盘失败则下次从当前消息重试），在 `previousSends >= FULL_SENDS` 构造占位符时再取一次；占位符 memo 仍是每个 identity 约 1 KB。实测 200 条 × 100 KB 结果、三轮投影后：identity 49 KB + 占位符 141 KB，而原先常驻原文 20.5 MB（−99%）；`FULL_SENDS` 之前 `placeholderConstructions` 仍为 0（MEM-01/02）。生命周期：`session_start`、`session_shutdown` 重置状态与 ledger 缓存（`resetProjectionState`——计数经 `priorAssistantCounts` 恢复，与 reload 后完全一致；两者只出现在会话切换前后，root 本就不同）。树导航刻意不重置：对改动前代码的差分实测显示，重置会让每次 `/tree` 移动后多发两次全文，而换来的内存只有每条约 1 KB；`session_compact` 后在下一次投影结束执行一次 `pruneProjectionState(state, activeMemoKeys(messages, root))`，只清掉出窗 memo key 的 identity / 占位符 / 发送计数，保留尾部仍在窗口内条目的计数（MEM-03）。钉在 `tests/projection.test.ts` 与 `tests/state-lifecycle.test.ts`。

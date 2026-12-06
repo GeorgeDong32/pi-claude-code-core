@@ -29,6 +29,15 @@ export interface Observation {
 	readonly tokens: number;
 }
 
+// Everything but the text: what the projection keeps per result between requests.
+// The text itself is re-read from the live message when a placeholder is due.
+export type ObservationMeta = Omit<Observation, "text">;
+
+export function observationMeta(observation: Observation): ObservationMeta {
+	const { text: _text, ...meta } = observation;
+	return meta;
+}
+
 export function hash(value: string | Buffer): string {
 	return createHash("sha256").update(value).digest("hex");
 }
@@ -70,7 +79,7 @@ export function isPureTextResult(message: AgentMessage): message is ToolResultMe
 	);
 }
 
-function textFromResult(message: ToolResultMessage): string {
+export function textFromResult(message: ToolResultMessage): string {
 	return (message.content as TextContent[]).map((block) => block.text).join("\n");
 }
 

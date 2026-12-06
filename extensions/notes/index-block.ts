@@ -4,7 +4,7 @@ import type { NoteFile } from "./notes-dir.ts";
 export const DESCRIPTION_MAX = 80;
 export const PINNED_MAX_FILES = 5;
 export const PINNED_TOTAL_MAX = 2_000;
-const PINNED_BODY_MAX = 1_200;
+export const PINNED_BODY_MAX = 1_200;
 
 const bytes = (s: string) => Buffer.byteLength(s, "utf8");
 

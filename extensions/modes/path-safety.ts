@@ -1,4 +1,5 @@
 import { existsSync, mkdirSync, readdirSync, realpathSync } from "node:fs"
+import { remember } from "../../lib/bounded-map.ts"
 import { createHash } from "node:crypto"
 import { homedir } from "node:os"
 import path from "node:path"
@@ -187,6 +188,10 @@ export function findProjectRoot(cwd: string): string | null {
 
 const projectIdCache = new Map<string, string>()
 
+export function projectIdCacheSize(): number {
+	return projectIdCache.size
+}
+
 export function getProjectId(cwd: string): string {
 	const cached = projectIdCache.get(cwd)
 	if (cached) return cached
@@ -199,7 +204,7 @@ export function getProjectId(cwd: string): string {
 			)
 			if (match) {
 				const id = match.replace(/^permission-modes-/, "").replace(/\.md$/, "")
-				projectIdCache.set(cwd, id)
+				remember(projectIdCache, cwd, id, 64)
 				return id
 			}
 		}

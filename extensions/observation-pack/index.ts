@@ -24,7 +24,7 @@ import {
 	RECALL_TOOL_NAME,
 	THRESHOLD_BYTES,
 } from "./observation.ts";
-import { createProjectionState, projectContext } from "./projection.ts";
+import { activeMemoKeys, createProjectionState, projectContext, pruneProjectionState, resetProjectionState } from "./projection.ts";
 import { renderRecallCall, renderRecallResult, type RecallCallArgs } from "./renderers.ts";
 
 const RECALL_MAX_BYTES = 16 * 1024;
@@ -66,6 +66,18 @@ export function createObservationPackExtension(hostExports: {
 		const ledgers = new Map<string, Ledger>();
 		const projectionState = createProjectionState();
 		let noSessionWarned = false;
+		let pruneAfterProjection = false;
+
+		const resetState = () => {
+			resetProjectionState(projectionState);
+			ledgers.clear();
+			pruneAfterProjection = false;
+		};
+		pi.on("session_start", resetState);
+		pi.on("session_shutdown", resetState);
+		pi.on("session_compact", () => {
+			pruneAfterProjection = true;
+		});
 
 		const ledgerFor = (root: string): Ledger => {
 			let ledger = ledgers.get(root);
@@ -149,6 +161,10 @@ export function createObservationPackExtension(hostExports: {
 						appendLedger: ledgerFor(root),
 					},
 				});
+				if (pruneAfterProjection) {
+					pruneAfterProjection = false;
+					pruneProjectionState(projectionState, activeMemoKeys(event.messages, root));
+				}
 				for (const reason of outcome.failOpenReasons) {
 					console.error(`[observation-pack] fail-open for tool result: ${reason}`);
 				}

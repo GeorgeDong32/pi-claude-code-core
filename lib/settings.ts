@@ -7,6 +7,7 @@ import {
 	unlinkSync,
 	writeFileSync,
 } from "node:fs";
+import { remember } from "./bounded-map.ts";
 import { dirname, join } from "node:path";
 import { randomUUID } from "node:crypto";
 
@@ -97,8 +98,12 @@ export function readJsonCached<T extends object>(
 		return cached.value as T;
 	}
 	const value = readJson(path, fallback, onInvalid);
-	cachedReads.set(path, { mtimeMs, value });
+	remember(cachedReads, path, { mtimeMs, value }, 64);
 	return value;
+}
+
+export function cachedReadsSize(): number {
+	return cachedReads.size;
 }
 
 export function clearCachedReads(): void {

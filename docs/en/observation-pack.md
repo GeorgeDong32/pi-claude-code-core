@@ -79,3 +79,25 @@ inside packs.
 `extensions/observation-pack/tests/` — node:test via tsx (`recall-selection.test.ts`
 for P0-2); host semantics of the projection are additionally pinned in
 `test/contracts/pi-host-semantics.test.ts`.
+
+## Memory footprint (2026-12-06)
+
+`ProjectionState.identity` stores `ObservationMeta` only (`id`, `contentHash`,
+`filePath`, `toolName`, `bytes`, `lines`, `tokens`) — never the tool result
+text. The text is taken from the live message when the object is stored
+(`ensureStored`, retried from the live message if a store failed) and again
+when the placeholder is constructed at `previousSends >= FULL_SENDS`; the
+placeholder memo still holds ~1 KB per identity. Measured with 200 × 100 KB
+results over three rounds: identity 49 KB + placeholders 141 KB in state,
+versus 20.5 MB of retained text before (−99 %); `placeholderConstructions`
+stays 0 before `FULL_SENDS` (MEM-01/02). Lifecycle: `session_start` and
+`session_shutdown` reset the state and the ledger cache (`resetProjectionState`
+— counts recover through `priorAssistantCounts` exactly as after a reload;
+both fire only around a session switch, where the root differs anyway). Tree
+navigation deliberately does NOT reset: the differential run against the
+pre-change code showed a reset there costs two extra full sends after every
+`/tree` move for ~1 KB of memory per entry. `session_compact` schedules one
+`pruneProjectionState(state, activeMemoKeys(messages, root))` after the next
+projection, which drops identities, placeholders and send counts whose memo
+key left the window and keeps the retained tail's counts (MEM-03). Pinned in
+`tests/projection.test.ts` and `tests/state-lifecycle.test.ts`.

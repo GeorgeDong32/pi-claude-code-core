@@ -85,3 +85,11 @@ sessions → a plain "no sessions found" result). Renderer:
   also moved out of `memory`; see [modes.md](modes.md).
 - Old session files that carry `pi-memory-recall`, `pi-memory-status` or
   `cc-core-memory-stats` entries still load (`test/contracts/legacy-memory-entries.test.ts`).
+
+**Cache footprint (2026-12-06).** `loadNote` keeps a note's `body` only when
+it is pinned and fits `PINNED_BODY_MAX` (1 200 chars) — the only reader of
+`body` is the pinned section; every other note keeps `title` / `description`
+and an empty body, so a vault of large notes no longer resides in memory.
+The directory cache (`scanNotesDirCached`) holds at most 4 directories
+(FIFO via `lib/bounded-map.ts#remember`). Pinned in
+`test/lib/notes-dir-cache.test.ts` (MEM-04).
