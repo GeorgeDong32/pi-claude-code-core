@@ -58,12 +58,14 @@ export function summarizeCompactionMetrics(sessions: ReadonlyArray<ReadonlyArray
 	let fallbackCompleted = 0;
 	let fallbackFailed = 0;
 	const computeDurations: number[] = [];
+	const computeMsSamples: Array<{ inputTokens: number; elapsedMs: number }> = [];
 	const fallbackDurations: number[] = [];
 	const computeLeadTokens: number[] = [];
 	const thresholdFallbackPhases = { idle: 0, computing: 0, ready: 0, proposed: 0, refused: 0, "infeasible-window": 0 };
 	for (const rows of sessions) {
 		if (rows.length) sessionsWithMetrics += 1;
 		const seen = new Set<string>();
+		const computeStartTokens = new Map<string, number>();
 		for (const row of rows) {
 			const id = row.proposalId ?? row.attemptId ?? row.cycleId;
 			if (!id) continue;
@@ -74,10 +76,15 @@ export function summarizeCompactionMetrics(sessions: ReadonlyArray<ReadonlyArray
 				case "compute-start":
 					computeStarts += 1;
 					if (typeof row.tn === "number" && typeof row.tokens === "number") computeLeadTokens.push(row.tn - row.tokens);
+					if (typeof row.tokens === "number") computeStartTokens.set(id, row.tokens);
 					break;
 				case "compute-ready":
 					computeReady += 1;
-					if (row.elapsedMs !== undefined) computeDurations.push(row.elapsedMs);
+					if (row.elapsedMs !== undefined) {
+						computeDurations.push(row.elapsedMs);
+						const inputTokens = computeStartTokens.get(id);
+						if (inputTokens !== undefined) computeMsSamples.push({ inputTokens, elapsedMs: row.elapsedMs });
+					}
 					break;
 				case "proposal": proposals += 1; break;
 				case "applied":
@@ -111,6 +118,7 @@ export function summarizeCompactionMetrics(sessions: ReadonlyArray<ReadonlyArray
 		thresholdFallbackPhases,
 		computeLeadTokens: sampleStats(computeLeadTokens),
 		computeMs: sampleStats(computeDurations),
+		computeMsSamples,
 		fallbackMs: sampleStats(fallbackDurations),
 	};
 }

@@ -407,3 +407,82 @@ Fixed-ratio's remaining waste is the post-commit re-compute on trajectories
 that never shrink. The corrected rate-adaptive is no longer "strictly
 worse" (0.00 waste, 1.00 takeover, 3/12 served by fallback-supply). Tests:
 `test/lib/compaction-replay.test.ts` ("replay fidelity" block).
+
+## Phase 2: Economics Replay (2026-12-06)
+
+Spec: `spec/2026-12-06-smart-compaction-phase2-economics.md` (W2-1…W2-3 done;
+W2-4's second-machine corpus no longer exists — the Air's `~/.pi/agent/sessions`
+was emptied on 2026-12-05 and no copy survives). The replay is now three
+modules: `scripts/compaction-replay-core.mjs` (parsing, view, Track A),
+`scripts/compaction-replay-economics.mjs` (dedup, thresholds, candidates,
+Track B, frontier, report) and the `compaction-replay.mjs` entry.
+`pnpm exec tsx scripts/compaction-replay.mjs <corpus> --latency-profile
+metrics.json --model-windows windows.json --sweep [--json]
+[--target-post-sensitivity] [--tn N] [--keep-recent N] [--no-dedup]`.
+
+**Two corrections to the phase-1 record.** (1) The phase-1 view dropped
+assistant `thinking` blocks, counted tool-call arguments but not tool results
+(persisted as `text` blocks on `toolResult` messages), and shaped tool results
+as fixed-size image blocks — so `chars/3.5` covered ~40 % of the real usage,
+`sessionCharScale` was a fudge for that, and M8 ≈ 2.0 measured the view, not
+`estimatePost`. With the complete view, `chars/3.5 ≈ usage` (ratio 0.7–1.2
+across the 500 K windows), the scale is ≈ 1 and production's estimator is
+fine. (2) Track A re-cuts at propose time as production does, so the
+compute→apply growth lands in the kept tail; the phase-1 frozen view hid it
+in the overhead term.
+
+**Model.** Track A (crossing-aligned) answers "would a draft have been ready
+before each real native crossing" (M1 / M1b / M6b / waste, fallback legs).
+Track B (continuous synthetic trajectory with the real per-turn deltas)
+answers "how many compactions would this candidate need over the whole
+session, at what post size" — Δ_cycle = commit point − post is the
+frequency lever (§1.2 of the spec). Economics per candidate: extra
+uncached prefill α·(Σpost_scheme − Σpost_native) with α measured (≈ 1.0:
+the first post-compaction request is fully uncached), plus the summarizer
+input difference — the controller's summarizer sees the prepared region,
+calibrated at 0.59 of context-minus-tail from the `usage` entries since
+2026-12-04; native's summarizer sees the whole region minus the tail.
+Candidates: ratio grid 0.50–0.75 × 0.65–0.85, fixed leads 25/40/50/75 K ×
+apply 0.75/0.80/0.85, the spec's rate-adaptive (anchored at the apply line)
+and a rate-aware lead anchored at the threshold (`lead-adaptive`). Guardrails
+m1b ≥ 0.95 and m6b ≥ 0.95; recommendation needs n ≥ 20 crossings or a ≥ 3 pt
+m6b gain / ≥ 15 % cost saving.
+
+**Result on the local corpus** (1 533 files → 1 532 after dedup; with the
+model-windows table 478 sessions simulable, 37 large-window excluded, 7
+controller-era excluded; 10 crossings / 10 sessions carry Track A; latency
+p50 constant from 33 measured `computeMs` samples, p90 / linear sensitivity
+identical):
+
+| Candidate | Takeover M1b | Saved blocking M6b | Waste | Compactions (× native 9) | Extra tokens vs native | USD (cacheRead 0.8×) |
+|---|---|---|---|---|---|---|
+| **ratio 0.60/0.75 (default)** | 1.00 | 1.00 | 0.50 | 28 (3.11×) | +7.9 M | +4.53 |
+| lead-50k | 1.00 | 1.00 | 0.00 | 15 (1.67×) | +1.0 M | −0.88 |
+| lead-75k | 1.00 | 1.00 | 0.17 | 15 (1.67×) | +0.9 M | −0.97 |
+| adaptive (apply-anchored) | 1.00 | 1.00 | 0.22 | 22 (2.44×) | +3.7 M | +1.39 |
+| lead-adaptive (rate-aware) | 1.00 | 1.00 | 0.94 | 12 (1.33×) | +0.3 M | −1.34 |
+| **lead-25k (frontier)** | 1.00 | 1.00 | 0.00 | 10 (1.11×) | −0.4 M | −1.99 |
+
+Reading: the default is dominated on every axis — it compacts three times as
+often as native because its Δ_cycle is ~160 K (commit ≈ 375 K + growth, post
+≈ 200 K) against native's 450 K, and it wastes half of its computes on
+sessions that never reach the apply line. A threshold-anchored lead of 25 K
+compacts at native frequency, with full takeover and no waste, and its
+prep-trimmed summarizer input makes the whole cycle slightly cheaper than
+native's foreground compaction. Raising `applyRatio` inside the ratio family
+helps (0.72–0.85 → ~1.8× native) but cannot reach the lead family because
+the apply line caps the commit point while the window growth keeps inflating
+the post size. The label stays **directional-candidate**: 10 crossings is
+below the n ≥ 20 bar, and the corpus has no fast-growing session — at 30
+K/min a 25 K lead is shorter than the p50 summary latency, so every crossing
+would take the wait-for-ready leg (tens of seconds of blocking) where
+`lead-adaptive` would not; that trade is unmeasured here. Post sizes are
+the estimator's (~1.5× the 125 K measured in the field), which inflates every
+candidate's compaction count alike.
+
+Tests: `test/lib/compaction-replay.test.ts` ("phase 2 economics": dedup,
+threshold priority, dynamic re-cut, Track B frequency, session tally,
+lead-adaptive) plus the phase-1 block; `extensions/compaction/tests/metrics.test.ts`
+pins the new `computeMsSamples` export (`{ inputTokens, elapsedMs }`, no
+identifiers). INV-7: all three modules are scanned for identifiers; the
+report carries counts, quantiles and token sums only.

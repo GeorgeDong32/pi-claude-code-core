@@ -44,6 +44,11 @@ test("SC-MET-01: only confirmed early commits count; fallback reasons and unknow
 	assert.equal(report.fallbackFailed, 1);
 	assert.deepEqual(report.computeMs, { samples: 1, p50: 40, p90: 40 });
 	assert.deepEqual(report.fallbackMs, { samples: 2, p50: 10, p90: 60 });
+	assert.deepEqual(summarizeCompactionMetrics([[
+		metric("compute-start", { cycleId: "c1", tokens: 150_000, tn: 500_000 }),
+		metric("compute-ready", { cycleId: "c1", elapsedMs: 40 }),
+		metric("compute-ready", { cycleId: "orphan", elapsedMs: 9 }),
+	]]).computeMsSamples, [{ inputTokens: 150_000, elapsedMs: 40 }]);
 });
 
 test("SC-MET-01: proposal alone is not success; duplicate rows dedupe within, not across, sessions", () => {

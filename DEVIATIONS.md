@@ -350,6 +350,8 @@
 
 134. **bypass CC 对齐剩余缺口 W1-W5（2026-11-07，用户逐项拍板，handoff `.pi/handoff/2026-11-07-core-bypass-cc-alignment.md`）**：四项有意偏差 CC 的设计——①W1：family 合成默认-ask（MCP 首见/web-gov 非预批域名）在 bypass 下自动放行（CC 只对显式 ask 规则弹窗）；②W2：bypass edit/write 敏感集 = CC DANGEROUS_FILES/DIRECTORIES ∪ pi 额外（.env 前缀、密钥、.ssh/.gnupg）——比 CC 更严（有意超集），Windows 特有模式（UNC/8.3/ADS）未移植；③W3：bash 写目标安全检查仅 bypass、复合命令近似 CC（其余段非只读则不触发，交由整体审批）；④W4：Read/Edit deny 规则作用于 bash 路径类命令、所有模式、整条 deny——CC 无此跨工具行为（pi 加强，用户 deny 语义拍板）；开关 PI_CORE_BASH_PATH_CHECKS（all/safety/deny/off 四档）同时控制 W3 与 W4，关闭即恢复改动前行为。另：sudo 弹窗主案（2026-11-07 前期排查）真拦截源为用户侧 `~/.pi/agent/extensions/codeisland.ts`（非 core），CodeIsland 侧另行修复，本批不涉及。
 
+135. **Smart Compaction 阶段 2 对 spec 的三处有意偏离（2026-12-06，用户拍板 D3/D4）**：① §7.6 宿主 `settings.json`/`models.json` 不默认自动读取，改为显式 `--model-windows <file>`（同一语料在不同机器上结果可复现；两机语料各带一份窗口表）；② §7.7 分叉日志不隔离丢弃，改为保留最长分支（分叉 = 同会话换 cwd 续写，丢两支会丢掉真实穿越）；③ §7.5 的 rate-adaptive 按 D4 替换阶段 1 的修正版，另加锚在阈值的 `lead-adaptive`（spec 的自适应锚在 apply 线，Δ_cycle 被 apply 线封顶，追不上提前量家族）。另：spec 未预见阶段 1 视图缺 thinking/工具结果的问题，本批一并修正（见 docs/zh/compaction.md 阶段 2 节）。
+
 **#134 增补（2026-11-08 复核修复批）**：
 - **P0-1 前提更正**：上批 W3 的「其它模式本来就会问」不成立——allow 规则命中时 ask/auto 不问；allow 收紧（命令替换/敏感重定向不匹配）归入 safety 档后该缺口闭合。CC isSafeHeredoc 已移植（`git commit -m "$(cat <<'EOF'…EOF)"` 豁免）。双机 14 天 11251 条 bash 回放：allow 基线命中 0、收紧后新增询问 0。
 - **P1-2**：install 不在 CC COMMAND_OPERATION_TYPE（保持 destination-only）；mv/cp 已按 CC 改为全位置参数。

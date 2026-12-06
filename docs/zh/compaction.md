@@ -326,3 +326,53 @@ openai-completions 适配器全链路，3,041 字符正文）；H-SC-6 严格腿
 T_n 的已知边界，按模型的窗口表是阶段 2 的事。fixed-ratio 剩余白做是轨迹永不收缩时
 提交后的重复计算。修正后的速率自适应不再「严格更差」（白做 0.00、接管 1.00、3/12 由
 fallback-supply 服务）。测试：`test/lib/compaction-replay.test.ts`（「replay fidelity」块）。
+
+## 阶段 2：经济学回放（2026-12-06）
+
+Spec：`spec/2026-12-06-smart-compaction-phase2-economics.md`（W2-1…W2-3 已做；W2-4 的第二台机器
+语料已不存在——Air 的 `~/.pi/agent/sessions` 于 2026-12-05 被清空，无副本留存）。回放拆成三个模块：
+`scripts/compaction-replay-core.mjs`（解析、视图、Track A）、`scripts/compaction-replay-economics.mjs`
+（去重、阈值、候选、Track B、前沿、报告）与入口 `compaction-replay.mjs`。
+`pnpm exec tsx scripts/compaction-replay.mjs <语料> --latency-profile metrics.json --model-windows windows.json --sweep [--json] [--target-post-sensitivity] [--tn N] [--keep-recent N] [--no-dedup]`。
+
+**对阶段 1 记录的两处更正。**（1）阶段 1 的视图丢了 assistant 的 `thinking` 块、算了工具调用参数却没算
+工具结果（落盘为 `toolResult` 消息上的 `text` 块）、还把工具结果整成定长图片块——于是 `chars/3.5` 只覆盖
+真实 usage 的 ~40%，`sessionCharScale` 是对此的补丁，M8 ≈ 2.0 测的是视图而不是 `estimatePost`。视图补全后
+`chars/3.5 ≈ usage`（各 500 K 窗口比值 0.7–1.2），scale ≈ 1，生产的估算器没有问题。（2）Track A 像生产
+一样在提议时重切，compute→apply 的增长落在保留尾部里；阶段 1 的冻结视图把它藏进了 overhead 项。
+
+**模型。** Track A（对齐真实穿越）回答「每次真实原生穿越前草稿是否就绪」（M1 / M1b / M6b / 白做、兜底腿）。
+Track B（用真实逐轮增量的连续合成轨迹）回答「该候选整个会话需要压几次、压缩后多大」——
+Δ_cycle = 提交点 − 压缩后体积，是频率杠杆（spec §1.2）。每个候选的经济学量：额外未缓存 prefill
+α·(Σpost_scheme − Σpost_native)，α 实测（≈ 1.0：压缩后首请求完全未缓存），加摘要器输入差——控制器
+的摘要器看的是准备层裁剪后的区域，按 2026-12-04 起的 `usage` entry 标定为 context−tail 的 0.59；原生
+摘要器看的是整段减尾部。候选：比例网格 0.50–0.75 × 0.65–0.85、固定提前量 25/40/50/75 K × apply
+0.75/0.80/0.85、spec 的速率自适应（锚在 apply 线）与锚在阈值的速率感知提前量（`lead-adaptive`）。
+护栏 m1b ≥ 0.95、m6b ≥ 0.95；推荐需 n ≥ 20 次穿越，或 m6b 增益 ≥ 3 个点 / 成本节省 ≥ 15%。
+
+**本机语料结果**（1 533 文件 → 去重后 1 532；带模型窗口表可模拟 478 个会话，排除 37 个大窗口、7 个控制器
+时代会话；Track A 由 10 次穿越 / 10 个会话承载；延迟取 33 个实测 `computeMs` 样本的 p50 常数，p90 / 线性
+敏感性结果相同）：
+
+| 候选 | 接管 M1b | 省阻塞 M6b | 白做 | 压缩次数（原生 9 次） | 相对原生额外 token | USD（cacheRead 0.8×） |
+|---|---|---|---|---|---|---|
+| **ratio 0.60/0.75（现默认）** | 1.00 | 1.00 | 0.50 | 28（3.11×） | +7.9 M | +4.53 |
+| lead-50k | 1.00 | 1.00 | 0.00 | 15（1.67×） | +1.0 M | −0.88 |
+| lead-75k | 1.00 | 1.00 | 0.17 | 15（1.67×） | +0.9 M | −0.97 |
+| adaptive（锚 apply 线） | 1.00 | 1.00 | 0.22 | 22（2.44×） | +3.7 M | +1.39 |
+| lead-adaptive（速率感知） | 1.00 | 1.00 | 0.94 | 12（1.33×） | +0.3 M | −1.34 |
+| **lead-25k（前沿）** | 1.00 | 1.00 | 0.00 | 10（1.11×） | −0.4 M | −1.99 |
+
+解读：现默认在每个维度都被支配——它的 Δ_cycle 只有 ~160 K（提交 ≈ 375 K + 增长，压缩后 ≈ 200 K），原生是
+450 K，所以压缩频率是原生的三倍；一半的计算白做在从未到达 apply 线的会话上。锚在阈值的 25 K 提前量以
+原生频率压缩、全额接管、零白做，加上准备层裁剪后的摘要器输入，整个周期比原生前台压缩还略便宜。比例
+家族里抬高 `applyRatio` 有帮助（0.72–0.85 → ~1.8× 原生）但追不上提前量家族：apply 线封顶了提交点，而
+窗口增长持续抬高压缩后体积。标签仍是 **directional-candidate**：10 次穿越低于 n ≥ 20 门槛，且语料里没有
+快增速会话——30 K/min 时 25 K 提前量短于 p50 摘要耗时，每次穿越都要走 wait-for-ready 腿（几十秒阻塞），
+而 `lead-adaptive` 不会；这个取舍本语料测不到。压缩后体积用的是估算器（约为现场实测 125 K 的 1.5×），
+对所有候选的压缩次数同向放大。
+
+测试：`test/lib/compaction-replay.test.ts`（「phase 2 economics」：去重、阈值优先级、动态重切、Track B
+频率、会话分类、lead-adaptive）+ 阶段 1 用例；`extensions/compaction/tests/metrics.test.ts` 钉住新增的
+`computeMsSamples` 导出（`{ inputTokens, elapsedMs }`，无标识符）。INV-7：三个模块都扫描标识符；报告只含
+计数、分位与 token 求和。
