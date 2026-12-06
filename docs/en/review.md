@@ -7,17 +7,22 @@
 
 ## What it does
 
-A three-step fan-out code review pipeline:
+A three-step fan-out code review pipeline (slimmed 2026-12-06):
 
 1. `/review` resolves the target (branch/PR/diff), prepares the diff + target
-   repo checkout, and writes `.pi/pi-review/runs/<runId>/manifest.json`.
-2. A hidden directive tells the main agent to call `subagent({...})` once
-   with a generated workflow script. The script fans out reviewer subagents
-   via `runs.all([...])` and feeds their `structuredOutput` objects into
-   `runs.run("gate")`. Every child passes `cwd` and `outputSchema`.
+   repo checkout, writes `.pi/pi-review/runs/<runId>/manifest.json` and the
+   review workflow `runs/<runId>/workflow.js` (`src/workflow-script.ts`).
+2. A hidden directive (≤ 2 000 chars, `src/directive.ts`) tells the main agent
+   to call `subagent({ label, workflow: "<path>", async: false, … })` once —
+   pi-subagents reads the script file itself; the script never travels through
+   the model (the installed pi-subagents rejects model-supplied
+   `workflowScript`). The script fans out reviewer subagents via `runs.all([...])`
+   and feeds their reports into `runs.run("gate")`; every child passes `cwd`
+   and `outputSchema`.
 3. The main agent calls the **`pi_review_report`** tool with the workflow
    return value. The tool re-validates outputs, enforces the verdict in code,
-   persists a session entry, and renders deterministic markdown.
+   persists a session entry and posts the markdown to the chat itself
+   (`display: true`, no turn); the model only confirms delivery in one line.
 
 No project-level permission files are written — diff/clone/fetch go through
 the extension's own `pi.exec`; reviewer children need only read/grep and a
@@ -42,7 +47,8 @@ few read-only git commands.
 |---|---|
 | `index.ts` | Assembly: commands, report tool, TUI renderer |
 | `src/review-run.ts` | `prepareRun`: target resolution, diff prep, manifest. **AR1005-RV (2026-10-05)**: rule discovery (`discoverRulePathsLocal`) runs AFTER the workspace retries/HEAD checks settle, against the FINAL `workspacePath` — the TARGET repo owns which rules apply (its AGENTS.md / .pi/rules), while config loading, run artifacts and manifest/diff/workflow writes stay anchored on the CALLER's cwd. manifest.rulePaths, ChangeProfile.rulePaths, rulesheriff routing and the directive consume the ONE prepared value; the frozen relative-path array shape is unchanged. Baseline defect: a caller with no rules reviewing a target WITH rules got `rulePaths: []` and silently skipped rulesheriff |
-| `src/directive.ts` | Hidden directive text (workflow-script contract) |
+| `src/directive.ts` | Hidden directive text: names the prepared workflow file and the two calls; no bash verification, checklist or verbatim echo (≤ `REVIEW_DIRECTIVE_MAX_CHARS` = 2 000) |
+| `src/workflow-script.ts` | Workflow-script generator (pi-subagents acceptance contract) |
 | `src/gate-enforce.ts` | Verdict enforcement in code (report tool side) |
 | `src/report.ts`, `review-report.ts` | Deterministic markdown rendering |
 | `src/tool-wrapper.ts` | `pi_review_report` registration/validation |
@@ -99,8 +105,8 @@ few read-only git commands.
 - The generated workflow script emits reviewer prompt lines shared across
   reviewers ONCE (E12: `baseTask` / `diffOnlyExtra` / `userTask` consts);
   each reviewer's runtime prompt is byte-identical to the pre-dedup form
-  (pinned by `tests/workflow-task-golden.json`), and the whole directive is
-  capped by `REVIEW_DIRECTIVE_MAX_CHARS`.
+  (pinned by `tests/workflow-task-golden.json`); the directive is capped by
+  `REVIEW_DIRECTIVE_MAX_CHARS` (2 000 chars).
 
 ## Tests
 

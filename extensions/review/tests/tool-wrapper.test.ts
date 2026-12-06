@@ -16,22 +16,22 @@ function fakeSuccess(markdown: string): ReportToolSuccess {
 	} as unknown as ReportToolSuccess;
 }
 
-describe("buildReportReply (v0.8.6 chat-verbatim delivery)", () => {
-	test("carries the full markdown verbatim", () => {
-		const md = "## pi-review — PR #1\n\n**Verdict: COMMENT** (0 blocker · 1 major · 2 minor · 3 nit)\n\nbody line";
+describe("buildReportReply (the tool posts the report; the model only confirms)", () => {
+	test("does not hand the markdown back for verbatim echoing", () => {
+		const md = "## pi-review — PR #1\n\n**Verdict: COMMENT**\n\nbody line";
 		const reply = buildReportReply(fakeSuccess(md));
-		assert.ok(reply.includes(md), "reply must embed the full markdown");
+		assert.ok(!reply.includes("body line"), "the report must not travel back through the model");
+		assert.doesNotMatch(reply, /verbatim as your final chat message/i);
 	});
 
-	test("includes the summary anchor with severity counts", () => {
+	test("includes the delivery line with severity counts and the runId", () => {
 		const reply = buildReportReply(fakeSuccess("x"));
-		assert.ok(reply.includes("pi-review result: comment · 0 blocker · 1 major · 2 minor · 3 nit"));
+		assert.ok(reply.includes("Report delivered to the user (runId run-test): pi-review result: comment · 0 blocker · 1 major · 2 minor · 3 nit"));
 	});
 
-	test("includes an explicit verbatim-output instruction", () => {
+	test("asks for a one-line confirmation only", () => {
 		const reply = buildReportReply(fakeSuccess("x"));
-		assert.match(reply, /verbatim as your final chat message/);
-		assert.match(reply, /no summarizing/i);
-		assert.match(reply, /runId run-test/);
+		assert.match(reply, /one-line confirmation/);
+		assert.match(reply, /do not repeat, summarize or reformat/);
 	});
 });

@@ -7,16 +7,19 @@
 
 ## 做什么
 
-三步扇出代码评审流水线:
+三步扇出代码评审流水线(2026-12-06 瘦身):
 
 1. `/review` 解析目标(分支/PR/diff),准备 diff + 目标仓库检出,写入
-   `.pi/pi-review/runs/<runId>/manifest.json`。
-2. 隐藏 directive 指示主 agent 用生成的 workflow script 调一次
-   `subagent({...})`。脚本经 `runs.all([...])` 扇出评审子代理,把各子代理的
-   `structuredOutput` 喂给 `runs.run("gate")`。每个子代理都传 `cwd` 与
-   `outputSchema`。
+   `.pi/pi-review/runs/<runId>/manifest.json` 与评审 workflow `runs/<runId>/workflow.js`
+   (`src/workflow-script.ts`)。
+2. 隐藏 directive(≤ 2 000 字符,`src/directive.ts`)指示主 agent 调一次
+   `subagent({ label, workflow: "<path>", async: false, … })`——脚本文件由
+   pi-subagents 自己读取,不再经模型抄写(已安装的 pi-subagents 会拒绝模型传入的
+   `workflowScript`)。脚本经 `runs.all([...])` 扇出评审子代理,把报告喂给
+   `runs.run("gate")`;每个子代理都传 `cwd` 与 `outputSchema`。
 3. 主 agent 携 workflow 返回值调用 **`pi_review_report`** 工具。工具重新
-   校验输出、在代码中强制裁定、持久化 session entry、渲染确定性 markdown。
+   校验输出、在代码中强制裁定、持久化 session entry,并自己把 markdown 贴到聊天
+   (`display: true`,不触发新 turn);模型只需一行确认。
 
 不写任何项目级权限文件 —— diff/clone/fetch 走扩展自己的 `pi.exec`;评审
 子代理只需要 read/grep 和几条只读 git 命令。
@@ -87,7 +90,7 @@
 - 生成的 workflow script 中,各评审者共用的提示行只生成一次(E12:
   `baseTask` / `diffOnlyExtra` / `userTask` 常量);每个评审者的最终
   prompt 与去重前逐字节一致(由 `tests/workflow-task-golden.json` 钉住),
-  整个 directive 受 `REVIEW_DIRECTIVE_MAX_CHARS` 上限约束。
+  整个 directive 受 `REVIEW_DIRECTIVE_MAX_CHARS`(2 000 字符)上限约束。
 
 ## 测试
 

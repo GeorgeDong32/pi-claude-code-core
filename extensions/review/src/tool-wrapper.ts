@@ -6,13 +6,9 @@ import { runReportTool, type ReportToolSuccess } from "./report-tool.js";
 
 export function buildReportReply(result: ReportToolSuccess): string {
 	const t = result.report.totals.bySeverity;
-	const summary = `pi-review result: ${result.verdict} · ${t.blocker} blocker · ${t.major} major · ${t.minor} minor · ${t.nit} nit`;
 	return [
-		summary,
-		"",
-		`Report finalized and persisted (runId ${result.runId}). Now output the FULL markdown below verbatim as your final chat message — every line unchanged, no summarizing, no reformatting, no extra commentary before or after. The chat message IS the user's report.`,
-		"",
-		result.markdown,
+		`Report delivered to the user (runId ${result.runId}): pi-review result: ${result.verdict} · ${t.blocker} blocker · ${t.major} major · ${t.minor} minor · ${t.nit} nit.`,
+		"Reply with a one-line confirmation only — the report is already in the chat; do not repeat, summarize or reformat it. Answer follow-up questions from it.",
 	].join("\n");
 }
 
@@ -21,7 +17,7 @@ export function registerReviewReportTool(pi: ExtensionAPI): void {
 		name: "pi_review_report",
 		label: "pi-review Report",
 		description:
-			"Finalize a pi-review run. Inputs: runId + the workflow return value from the reviewer's `runs.all`/`runs.run` call. Loads the manifest, enforces the verdict in code, persists a session entry, and returns the report markdown — which you must then output verbatim as your final chat message.",
+			"Finalize a pi-review run. Inputs: runId + the workflow return value from the `subagent({ workflow })` call. Loads the manifest, enforces the verdict in code, posts the report to the user and persists a session entry; the reply only confirms delivery.",
 		parameters: Type.Object({
 			runId: Type.String({ description: "Run id from the prepared manifest (e.g. 'xyz123-abc')." }),
 			workflowReturn: Type.Any({
@@ -61,6 +57,7 @@ export function registerReviewReportTool(pi: ExtensionAPI): void {
 				});
 			} catch {
 			}
+			pi.sendMessage({ customType: "pi-review", content: result.markdown, display: true }, { triggerTurn: false });
 			return {
 				content: [{ type: "text", text: buildReportReply(result) }],
 				details: { runId: result.runId, verdict: result.verdict, report: result.report },

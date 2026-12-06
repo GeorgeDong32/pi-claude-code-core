@@ -2,6 +2,7 @@
 
 ### Changed
 
+- **`review` 编排去 LLM 化（2026-12-06，瘦身 spec Batch B / W-P3）**：隐藏 directive 从 10–12 KB 缩到 ≤ 2 KB（`REVIEW_DIRECTIVE_MAX_CHARS` = 2 000）——主模型只需 `subagent({ label, workflow: "<runDir>/workflow.js", … })` 一次，脚本由 pi-subagents 自己从文件读取（已安装的 pi-subagents 会拒绝模型传入的 `workflowScript`，旧写法已失效）；删掉 bash 校验仪式、`- [ ]` 表演、反引号/`$` 模板字面量限制与 parse-error 重试段。`pi_review_report` 自己把报告以 `display: true` 贴到聊天并持久化，模型只回一行确认——不再逐字复读。脚本生成器移到 `src/workflow-script.ts`，`directive.ts` 19.1 KB → 4.4 KB。
 - **提示词与 Harness 瘦身 Batch A（2026-12-06，spec `spec/2026-12-06-prompt-and-harness-slimming.md`）**：
   - `goal`：`GOAL_MODE_SKELETON` 成为生命周期规则的唯一载体（补入独立审计与 `[Cn]` 证据要求，≤ 900 字符）；`goalPrompt` 只剩头 + 目标 + 用户 note + 一行提示（Sisyphus 风格压成三行）；sparse checkpoint 不再重复目标/note/codemode 行（三行，≤ 450 字符，压缩后由 resync 重发）；完整 checkpoint 保留目标 + note + 四条审计要点；`paused` 消息与 tweak 提示精简为正向协议，删除已下线的 `step_complete` 提及；审计员规则移入 `GOAL_AUDITOR_SYSTEM_PROMPT`，user prompt 只带数据。字节预算测试钉住上限。源码 17 228 B → 8 817 B。
   - `modes`：`auto_mode_system_prompt.txt` 4 379 B → 2 396 B——删掉进 Tier-3 前已被规则/`adjudicate.ts` 裁决的 ALLOW 明细与 `.bashrc` 等细目，修正「git reset/删分支不是不可逆」的误导表述（force-reset/force-push 需要用户明确意图）；`modeEventText` 只输出 `[PERMISSION MODE …]` 标记行 + `Plan file:`，纪律由 `MODES_MODE_SKELETON` 承接；**不再产生 `compliance` 事件**（被拦调用已以 tool result `{ block, reason }` 回到模型；kind 保留在 details 联合类型里供旧会话反序列化）。契约 CORE-STAB-01 / MODES-MSG-01 / GOAL-STAB-01 的 README 行与断言同步更新。

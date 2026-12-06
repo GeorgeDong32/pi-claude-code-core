@@ -14,10 +14,14 @@ const WORKSPACE = "/private/var/folders/ab/pi-review-ws-123/cherry-studio-18689"
 const MANIFEST = "/tmp/pi-review-contract/.pi/pi-review/runs/r1/manifest.json";
 const DIFF = "/tmp/pi-review-contract/.pi/pi-review/runs/r1/change.diff";
 
+const SCRIPT_DIR = mkdtempSync(join(tmpdir(), "pi-review-contract-wf-"));
+
+// The directive no longer inlines the script: it names the workflow file it wrote,
+// so the contract assertions read that file back through the directive.
 function scriptOf(d: string): string {
-	const m = d.match(/workflowScript: `\n([\s\S]*?)\n`,\s*\n\s*async: false/);
-	assert.ok(m, "expected a workflowScript template-literal block in the directive");
-	return m[1]!;
+	const m = d.match(/workflow: ("(?:[^"\\]|\\.)*"),/);
+	assert.ok(m, "expected a workflow: <path> call in the directive");
+	return readFileSync(JSON.parse(m[1]!), "utf-8");
 }
 
 function assertScriptParses(script: string): void {
@@ -54,6 +58,7 @@ function defaultReviewers(): ReviewerSpec[] {
 
 function baseInput(overrides: Partial<Parameters<typeof buildReviewDirective>[0]> = {}) {
 	return {
+		runId: "r1",
 		target: fakeTarget(),
 		reviewers: defaultReviewers(),
 		gateModel: "anthropic/claude-haiku-4-5",
@@ -63,6 +68,7 @@ function baseInput(overrides: Partial<Parameters<typeof buildReviewDirective>[0]
 		workspacePath: WORKSPACE,
 		manifestPath: MANIFEST,
 		diffPath: DIFF,
+		workflowPath: join(SCRIPT_DIR, `${process.hrtime.bigint()}.js`),
 		...overrides,
 	};
 }
@@ -116,8 +122,10 @@ describe("buildReviewDirective — pi-subagents API contract", () => {
 		assert.match(d, /async: false/);
 		assert.match(d, /context: "fresh"/);
 		assert.match(d, /timeoutMs: \d+/);
-		assert.match(d, /workflowScript: `\n\n?const baseTask = \[/);
-		assert.match(d, /const reviewers = await runs\.all\(\[/);
+		assert.match(d, /workflow: "[^"]+\.js",\n  async: false/);
+		const script = scriptOf(d);
+		assert.match(script, /^\n?const baseTask = \[/);
+		assert.match(script, /const reviewers = await runs\.all\(\[/);
 	});
 
 	test("P0: the generated workflowScript parses as valid JS (unquoted-path regression)", () => {
@@ -127,15 +135,24 @@ describe("buildReviewDirective — pi-subagents API contract", () => {
 		assert.match(script, new RegExp(`cwd: ${JSON.stringify(WORKSPACE)}`));
 	});
 
-	test("v0.7.2: the script is presented verbatim inside a template literal (no escaping for the main agent to undo)", () => {
+	test("the written file is the raw script — backticks and $ are legal again (no template literal to escape)", () => {
 		const d = buildReviewDirective(baseInput());
 		const script = scriptOf(d);
-		assert.doesNotMatch(script, /[`$]/);
-		assert.ok(d.includes(script), "directive must embed the raw script text");
-		assert.doesNotMatch(d, /workflowScript: "/);
+		assert.ok(!d.includes(script), "the directive must not embed the script text");
+		assert.doesNotMatch(d, /workflowScript/);
+		assert.match(script, /^\n?const baseTask = \[/, "raw script text, no wrapper to undo");
 	});
 
-	test("workflowPath writes the raw script to disk (retry source for the main agent)", () => {
+	test("the directive hands pi-subagents the workflow file, never an inline script", () => {
+		const d = buildReviewDirective(baseInput());
+		assert.doesNotMatch(d, /workflowScript/, "the model must not carry the script");
+		assert.match(d, /subagent\(\{\n  label: "Code review",\n  workflow: "/);
+		assert.doesNotMatch(d, /- \[ \]|test -f|test -s|Copy the SUBAGENT CALL/, "no checklist or bash verification ritual");
+		assert.match(d, /pi_review_report` \*\*exactly once\*\* with `\{ runId: "r1", workflowReturn \}`/);
+		assert.match(d, /one-line confirmation/);
+	});
+
+	test("workflowPath writes the raw script to disk (read back by pi-subagents)", () => {
 		const dir = mkdtempSync(join(tmpdir(), "pi-review-wf-"));
 		const wf = join(dir, "workflow.js");
 		const d = buildReviewDirective(baseInput({ workflowPath: wf }));
@@ -388,17 +405,21 @@ describe("buildReviewDirective — directive copy", () => {
 
 	test("hard rules pin single subagent call and forbid re-review", () => {
 		const d = buildReviewDirective(baseInput({ reviewers }));
-		assert.match(d, /Call `subagent` \*\*exactly one\*\* time/);
+		assert.match(d, /exactly one `subagent` call/);
 		assert.match(d, /Do not retry/);
 		assert.match(d, /never one call per reviewer/);
 		assert.match(d, /pi_review_report/);
 	});
 
-	test("Step 1 points at deterministic manifest, not LLM-obtained diff", () => {
+	test("the directive points at the deterministic manifest; diff and workspace travel only inside the script", () => {
 		const d = buildReviewDirective(baseInput({ reviewers }));
 		assert.ok(d.includes(MANIFEST));
-		assert.ok(d.includes(DIFF));
-		assert.ok(d.includes(WORKSPACE));
+		assert.ok(!d.includes(DIFF));
+		assert.ok(!d.includes(WORKSPACE));
+		const script = scriptOf(d);
+		assert.ok(script.includes(DIFF));
+		assert.ok(script.includes(WORKSPACE));
+		assert.doesNotMatch(d, /git diff/, "the model never obtains the diff itself");
 	});
 
 	test("lite mode keeps the single-wave guarantee", () => {

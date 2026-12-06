@@ -122,7 +122,8 @@ describe("prepareRun — PR cross-repo workspace", () => {
 		assert.deepEqual(m.changedFiles, ["src/a.ts"]);
 		assert.ok(existsSync(m.diffPath));
 		assert.match(readFileSync(m.diffPath, "utf-8"), /\+added/);
-		assert.match(prepared!.directiveText, new RegExp(m.workspacePath));
+		assert.match(prepared!.directiveText, new RegExp(prepared!.workflowPath));
+		assert.match(readFileSync(prepared!.workflowPath, "utf-8"), new RegExp(m.workspacePath));
 		assert.match(prepared!.directiveText, /pi_review_report/);
 		assert.match(prepared!.directiveText, /chatProgress: "auto"/);
 		rmSync(dirname(m.workspacePath), { recursive: true, force: true });
@@ -493,7 +494,8 @@ describe("prepareRun — config wiring (round-2 adversarial findings)", () => {
 		);
 		const prepared = await prepareRun({ cwd, input: PR });
 		assert.ok(prepared);
-		assert.match(prepared!.directiveText, /maxTurns: 33/);
+		assert.match(readFileSync(prepared!.workflowPath, "utf-8"), /maxTurns: 33/);
+		assert.doesNotMatch(prepared!.directiveText, /maxTurns/);
 		rmSync(dirname(prepared!.manifest.workspacePath), { recursive: true, force: true });
 	});
 

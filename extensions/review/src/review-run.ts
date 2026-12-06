@@ -41,6 +41,7 @@ export interface PreparedRun {
 	manifest: RunManifest;
 	directive: string;
 	directiveText: string;
+	workflowPath: string;
 	dryRun?: boolean;
 }
 
@@ -145,6 +146,7 @@ export async function prepareRun(input: PrepareRunInput): Promise<PreparedRun | 
 	const diffPath = manifest.diffPath;
 	const workflowPath = join(runDir, "workflow.js");
 	const directive = buildReviewDirective({
+		runId,
 		target,
 		reviewers,
 		gateModel,
@@ -171,7 +173,7 @@ export async function prepareRun(input: PrepareRunInput): Promise<PreparedRun | 
 
 	const directiveText = directive;
 
-	return { runId, manifest, directive, directiveText, dryRun: input.dryRun === true || undefined };
+	return { runId, manifest, directive, directiveText, workflowPath, dryRun: input.dryRun === true || undefined };
 }
 
 export function loadManifestFor(cwd: string, runId: string): RunManifest {

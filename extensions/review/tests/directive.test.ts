@@ -1,5 +1,6 @@
 import { strict as assert } from "node:assert";
-import { readFileSync } from "node:fs";
+import { mkdtempSync, readFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
 import { join } from "node:path";
 import { describe, test } from "node:test";
@@ -43,6 +44,7 @@ function fakeReviewer(id: string): ReviewerSpec {
 
 function baseInput(overrides: Partial<Parameters<typeof buildReviewDirective>[0]> = {}) {
 	return {
+		runId: "r1",
 		target: fakeTarget(),
 		reviewers: DIMENSIONS.map(fakeReviewer),
 		gateModel: "anthropic/claude-haiku-4-5",
@@ -52,90 +54,85 @@ function baseInput(overrides: Partial<Parameters<typeof buildReviewDirective>[0]
 		workspacePath: WORKSPACE,
 		manifestPath: MANIFEST,
 		diffPath: DIFF,
+		workflowPath: join(mkdtempSync(join(tmpdir(), "pi-review-directive-")), "workflow.js"),
 		...overrides,
 	};
 }
 
 describe("buildReviewDirective — user-facing copy", () => {
 	const reviewers = DIMENSIONS.map(fakeReviewer);
+	const WORKFLOW = join(mkdtempSync(join(tmpdir(), "pi-review-directive-")), "workflow.js");
 
-	test("emits exactly one subagent call reference in the steps section", () => {
-		const d = buildReviewDirective(baseInput());
-		assert.match(d, /Call `subagent` \*\*exactly one\*\* time/);
-		assert.match(d, /Step 2 must be a \*\*single\*\* `subagent\(/);
+	test("emits exactly one subagent call that names the prepared workflow file", () => {
+		const d = buildReviewDirective(baseInput({ workflowPath: WORKFLOW }));
+		assert.match(d, /exactly one `subagent` call/);
 		assert.match(d, /never one call per reviewer/);
-		assert.match(d, /pi_review_report/);
-		const step2 = d.slice(d.indexOf("## Step 2"));
-		const calls = step2.match(/^subagent\(\{$/gm) ?? [];
-		assert.equal(calls.length, 1, "Step 2 must contain exactly one subagent({ }) call");
+		assert.equal((d.match(/^subagent\(\{$/gm) ?? []).length, 1, "exactly one subagent({ }) call");
+		assert.match(d, new RegExp(`workflow: ${JSON.stringify(WORKFLOW).replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`));
+		assert.doesNotMatch(d, /workflowScript/);
+		assert.ok(d.length <= 2_000, `directive is ${d.length} chars`);
 	});
 
 	test("uses a chatProgress value accepted by pi-subagents", () => {
-		const d = buildReviewDirective(baseInput());
+		const d = buildReviewDirective(baseInput({ workflowPath: WORKFLOW }));
 		const m = d.match(/chatProgress: "(auto|off|live-card)"/);
 		assert.ok(m, "must emit a valid chatProgress enum value");
-	});
-
-	test("chatProgress enum is not 'milestones' (PR #18689 regression)", () => {
-		const d = buildReviewDirective(baseInput());
 		assert.doesNotMatch(d, /chatProgress: "milestones"/);
 	});
 
 	test("pins a CC-style label for the call-row headline", () => {
-		const d = buildReviewDirective(baseInput());
+		const d = buildReviewDirective(baseInput({ workflowPath: WORKFLOW }));
 		assert.match(d, /label: "Code review"/);
-		const step2 = d.slice(d.indexOf("## Step 2"));
-		assert.equal((step2.match(/label: /g) ?? []).length, 1, "exactly one label in the pinned call");
+		assert.equal((d.match(/label: /g) ?? []).length, 1, "exactly one label in the pinned call");
 	});
 
-	test("top-level shape stays compatible with the workflowScript API", () => {
-		const d = buildReviewDirective(baseInput());
+	test("top-level shape stays compatible with the pi-subagents workflow API", () => {
+		const d = buildReviewDirective(baseInput({ workflowPath: WORKFLOW }));
 		assert.match(d, /async: false/);
 		assert.match(d, /context: "fresh"/);
 		assert.match(d, /timeoutMs: \d+/);
 	});
 
-	test("Step 1 confirms plugin-prepared manifest + target workspace with real inline paths", () => {
+	test("the plugin-prepared run is stated, not re-verified by the model", () => {
 		const d = buildReviewDirective(
-			baseInput({
-				target: fakeTarget({ kind: "pr", label: "PR 99", prRef: "https://github.com/o/r/pull/99", hint: "" }),
-			}),
+			baseInput({ workflowPath: WORKFLOW, target: fakeTarget({ kind: "pr", label: "PR 99", prRef: "https://github.com/o/r/pull/99", hint: "" }) }),
 		);
-		assert.match(d, /has \*\*already\*\* cloned\/checked out the target repo/);
+		assert.match(d, /already prepared the workspace/);
 		assert.ok(d.includes(MANIFEST));
-		assert.ok(d.includes(DIFF));
-		assert.ok(d.includes(WORKSPACE));
+		assert.doesNotMatch(d, /test -s|test -f|test -d|- \[ \]/, "no bash verification or checklist ritual");
 		assert.doesNotMatch(d, /\$\{TARGET_WORKSPACE\}/);
 		assert.doesNotMatch(d, /\$\{MANIFEST_PATH\}/);
 	});
 
-	test("Step 3 names the pi_review_report tool with runId + workflowReturn", () => {
-		const d = buildReviewDirective(baseInput());
-		assert.match(d, /pi_review_report/);
-		assert.match(d, /runId, workflowReturn/);
-		assert.match(d, /exactly once/);
+	test("Step 2 names the pi_review_report tool with the explicit runId + workflowReturn", () => {
+		const d = buildReviewDirective(baseInput({ workflowPath: WORKFLOW }));
+		assert.match(d, /pi_review_report` \*\*exactly once\*\* with `\{ runId: "r1", workflowReturn \}`/);
+		assert.match(d, /Never re-parse findings/);
+		assert.match(d, /one-line confirmation/);
+		assert.doesNotMatch(d, /verbatim|output its markdown/, "the report is posted by the tool, not echoed by the model");
 	});
 
-	test("budget override flows into turnBudget line", () => {
+	test("budget override flows into the script's turnBudget line", () => {
 		const d = buildReviewDirective(
-			baseInput({ budgets: resolveLeanBudgets({ turnBudget: { maxTurns: 24, graceTurns: 2 } }) }),
+			baseInput({ workflowPath: WORKFLOW, budgets: resolveLeanBudgets({ turnBudget: { maxTurns: 24, graceTurns: 2 } }) }),
 		);
-		assert.match(d, /turnBudget: \{ maxTurns: 24, graceTurns: 2 \}/);
+		const script = readFileSync(WORKFLOW, "utf-8");
+		assert.match(script, /turnBudget: \{ maxTurns: 24, graceTurns: 2 \}/);
+		assert.doesNotMatch(d, /turnBudget/, "budgets live in the file, not the chat");
 	});
 
-	test("hard rules preserve single-wave and no-retry guidance", () => {
-		const d = buildReviewDirective(baseInput());
+	test("guidance keeps single-wave and no-retry rules; reviewer identities live in the file", () => {
+		const d = buildReviewDirective(baseInput({ workflowPath: WORKFLOW }));
 		assert.match(d, /Do not retry/);
-		assert.match(d, /output its markdown verbatim in chat/);
-		assert.match(d, /do not re-write findings yourself/);
-		assert.match(d, new RegExp(leanAgentName("bugbot")));
+		assert.match(d, /do not retry the workflow/);
+		assert.match(d, /never re-write findings yourself/);
+		assert.doesNotMatch(d, new RegExp(leanAgentName("bugbot")));
+		assert.match(readFileSync(WORKFLOW, "utf-8"), new RegExp(leanAgentName("bugbot")));
 	});
 
 	test("PR target copies PR ref into the directive", () => {
 		const d = buildReviewDirective(
-			baseInput({
-				target: fakeTarget({ kind: "pr", label: "PR 99", prRef: "https://github.com/o/r/pull/99" }),
-			}),
+			baseInput({ workflowPath: WORKFLOW, target: fakeTarget({ kind: "pr", label: "PR 99", prRef: "https://github.com/o/r/pull/99" }) }),
 		);
 		assert.match(d, /PR 99/);
 	});

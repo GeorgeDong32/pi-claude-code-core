@@ -3,7 +3,7 @@
 | 项 | 值 |
 |---|---|
 | 日期 | 2026-12-06 |
-| 状态 | **Batch A 已实施（2026-12-06）**；Batch B 待探针 `pi-subagents` 是否支持 `workflowFile` 后实施。文件体积：goal-prompts.ts 8 817 B（目标 ≤ 7 500 未达，其余为保留的数据块/消息助手）、auto_mode_system_prompt.txt 2 396 B、mode-prompt.ts 更小；字节预算断言全部落地 |
+| 状态 | **Batch A + Batch B 已实施（2026-12-06）**（探针：pi-subagents 公开执行支持 `workflow: "<script path>"`，`workflowScript` 已对模型移除——走路径 1；`pi_review_report` 以 `customType: "pi-review"`、`display: true` 贴报告，沿用现有 TUI 渲染器而非新建 `pi-review-report` 类型）。文件体积：goal-prompts.ts 8 817 B（目标 ≤ 7 500 未达，其余为保留的数据块/消息助手）、auto_mode_system_prompt.txt 2 396 B、mode-prompt.ts 更小；字节预算断言全部落地 |
 | 目标仓 | `pi-claude-code-core` |
 | 宿主 | `@earendil-works/pi-coding-agent` 1.8.0 |
 | 核心原则 | **确定性逻辑归代码，提示词回归单一事实源；不拿长篇防御性说教替代工具边界，不让前沿模型当人肉脚本执行器** |
