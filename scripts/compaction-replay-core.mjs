@@ -206,7 +206,8 @@ export function triggerLevel(candidate, tn, context) {
 	// lead, fast ones widen it to cover the summary latency, anchored at the threshold.
 	if (candidate.kind === "adaptive-tn") {
 		const lead = Math.max(BURST_FLOOR_TOKENS, (context.ratePerMin / 60_000) * context.latencyP90Ms * ADAPTIVE_LATENCY_FACTOR + BURST_FLOOR_TOKENS);
-		return tn - lead;
+		const rMin = context.minimalPrecomputeRatio ?? candidate.precomputeRatio;
+		return Math.min(tn - BURST_FLOOR_TOKENS, Math.max(rMin * tn, tn - lead));
 	}
 	return candidate.precomputeRatio * tn;
 }
@@ -277,6 +278,7 @@ export function simulateSession(session, tn, scheme, params = DEFAULT_COMPACTION
 		blockingMsTotal: 0,
 		postTokens: [],
 		growth: [],
+		computeStartTokens: [],
 	};
 	if (tn === null || session.turns.length === 0) return result;
 	const charScale = sessionCharScale(session);
@@ -404,7 +406,7 @@ export function simulateSession(session, tn, scheme, params = DEFAULT_COMPACTION
 		const P = effectiveTokens / tnNow;
 		const recent = session.turns.slice(Math.max(0, turnIdx - 11), turnIdx);
 		const rate = ratePerMinute(recent);
-		const latencyP90Ms = latency(Math.max(0, effectiveTokens - keepRecentTokens)) * 1.5;
+		const latencyP90Ms = options.latencyP90Ms ?? latency(Math.max(0, effectiveTokens - keepRecentTokens)) * 1.5;
 		const precomputeLevel = triggerLevel(candidate, tnNow, { ratePerMin: rate, latencyP90Ms, minimalPrecomputeRatio: rMinFor(tnNow) });
 		const safe = turn.stopReason === "stop" || turn.stopReason === "toolUse";
 		const event = {
@@ -421,6 +423,7 @@ export function simulateSession(session, tn, scheme, params = DEFAULT_COMPACTION
 		state = decision.state;
 		if (decision.action.type === "start-computing") {
 			result.computesStarted += 1;
+			result.computeStartTokens.push(effectiveTokens);
 			const view = cutView(session, turn.t, charScale);
 			const cutResult = selectCut(view, {
 				keepRecentTokens,
@@ -578,7 +581,6 @@ export function aggregate(perSession) {
 		crossings: 0,
 		precommitted: 0,
 		cutsTotal: 0,
-		cutsNativeEquivalent: 0,
 		tailFloorOk: 0,
 		capacityTotal: 0,
 		capacityOk: 0,
@@ -617,7 +619,6 @@ export function aggregate(perSession) {
 		totals.wastedInputTokens += r.wastedInputTokens;
 		totals.summarizerInputValid += r.summarizerInputValid ?? 0;
 		totals.summarizerInputWasted += r.summarizerInputWasted ?? 0;
-		totals.cutsNativeEquivalent += r.cutsNativeEquivalent ?? 0;
 		totals.cutsV3Invalid += r.cutsV3Invalid ?? 0;
 		if (r.infeasible) totals.infeasibleSessions += 1;
 		totals.manualCompactions += r.manualCompactions ?? 0;

@@ -18,6 +18,7 @@ import {
 	simulateFrequency,
 	simulateNativeFrequency,
 	simulateSession,
+	nativeTrimFactorOf,
 	SCHEMES,
 	summaryLatencyMs,
 	triggerLevel,
@@ -213,6 +214,47 @@ describe("phase 2 economics (W2-1…W2-3)", () => {
 		expect(slow).toBeGreaterThan(tn - 25_000);
 		expect(fast).toBeLessThan(slow);
 		expect(tn - fast).toBeGreaterThanOrEqual((60_000 / 60_000) * 110_000 * 1.25 + 15_000);
+	});
+
+	it("review P1-1: the native baseline's summarizer input scales with the trim factor", () => {
+		const turns = [];
+		for (let i = 0; i <= 300; i += 1) turns.push({ t: t0 + i * 20_000, tokens: (i + 1) * 1_000, stopReason: "stop", increment: 1_000 });
+		const session = { turns, compactions: [], messages: [], entryTsById: new Map(), controllerCommits: 0, modelChanges: [], metricsTn: [], metricsComputeStart: [], summarizerUsage: [] };
+		const options = { tnAt: () => 250_000, nativePostTokens: 40_000, keepRecentTokens: 20_000 };
+		const full = simulateNativeFrequency(session, options);
+		const trimmed = simulateNativeFrequency(session, { ...options, prepTrimFactor: 0.5 });
+		expect(full.summarizerInput).toBe(230_000);
+		expect(trimmed.summarizerInput).toBe(115_000);
+		const measured = { ...session, compactions: [{ t: 1, tokensBefore: 500_000, fromHook: false, summarizerInputTokens: 300_000 }, { t: 2, tokensBefore: 500_000, fromHook: false, summarizerInputTokens: 400_000 }, { t: 3, tokensBefore: 40_000, fromHook: false, summarizerInputTokens: 2_000 }, { t: 4, tokensBefore: 500_000, fromHook: true, summarizerInputTokens: 50_000 }, { t: 5, tokensBefore: 480_000, fromHook: false, summarizerInputTokens: 240_000 }] };
+		expect(nativeTrimFactorOf(measured)).toBe(300_000 / 480_000);
+		expect(nativeTrimFactorOf(session)).toBeNull();
+	});
+
+	it("review P1-2: a burst growth rate never pushes the lead-adaptive trigger below the feasible floor", () => {
+		const candidate = namedCandidate("lead-adaptive");
+		const rMin = 0.36;
+		const burst = triggerLevel(candidate, tn, { ratePerMin: 500_000, latencyP90Ms: 110_000, minimalPrecomputeRatio: rMin });
+		expect(burst).toBeGreaterThanOrEqual(rMin * tn);
+		expect(burst).toBeGreaterThan(0);
+		expect(triggerLevel(candidate, tn, { ratePerMin: 0, latencyP90Ms: 110_000, minimalPrecomputeRatio: rMin })).toBe(tn - 15_000);
+	});
+
+	it("review P2-1: Track A's adaptive trigger consumes the caller's p90 latency", () => {
+		const turns = [];
+		for (let i = 0; i <= 300; i += 1) turns.push({ t: t0 + i * 20_000, tokens: (i + 1) * 1_000, stopReason: "stop", increment: 1_000 });
+		const compactions = [{ t: turns[250]!.t, tokensBefore: 250_000, summaryChars: 4_000, fromHook: false, firstKeptEntryId: null, blockedMsProxy: 90_000 }];
+		const messages = turns.map((turn, i) => ({ role: i % 2 === 0 ? "user" : "assistant", text: "x".repeat(3_900), toolCalls: [], output: "", textChars: 3_900, ts: turn.t, entryId: `m${i}`, stopReason: "stop" }));
+		const session = { turns, compactions, messages, entryTsById: new Map(), controllerCommits: 0, modelChanges: [], metricsTn: [], metricsComputeStart: [], summarizerUsage: [] };
+		const late = simulateSession(session, 250_000, "lead-adaptive", DEFAULT_COMPACTION_CORE_SETTINGS, { latencyP90Ms: 10, latency: () => 10 });
+		const early = simulateSession(session, 250_000, "lead-adaptive", DEFAULT_COMPACTION_CORE_SETTINGS, { latencyP90Ms: 10_000_000, latency: () => 10 });
+		expect(late.computeStartTokens[0]).toBeGreaterThan(200_000);
+		expect(early.computeStartTokens[0]).toBeLessThan(120_000);
+	});
+
+	it("review P2-2: aggregate counts native-equivalent cuts once", () => {
+		const agg = aggregate([{ cutsTotal: 1, cutsNativeEquivalent: 1, tailFloorOk: 1, capacityTotal: 1, capacityOk: 1 }]);
+		expect(agg.raw.cutsNativeEquivalent).toBe(1);
+		expect(agg.m3c_nativeEquivalentShare).toBe(0.5);
 	});
 
 	it("R2-02 thresholds resolve cli > metrics > model windows > native upper cluster", () => {

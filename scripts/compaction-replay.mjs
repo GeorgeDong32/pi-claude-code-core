@@ -11,6 +11,7 @@ import {
 	latencyModel,
 	loadLatencyProfile,
 	nativePostTokensOf,
+	nativeTrimFactorOf,
 	paretoFrontier,
 	prepTrimFactorOf,
 	recommendationFor,
@@ -41,7 +42,7 @@ export const {
 	windowStartTs,
 	simulateSession,
 } = core;
-export { candidateSchemes, dedupCorpus, latencyModel, loadLatencyProfile, paretoFrontier, recommendationFor, renderReport, resolveThresholds, simulateFrequency, simulateNativeFrequency, wilsonCi, SWEEP };
+export { candidateSchemes, dedupCorpus, latencyModel, loadLatencyProfile, nativeTrimFactorOf, paretoFrontier, recommendationFor, renderReport, resolveThresholds, simulateFrequency, simulateNativeFrequency, wilsonCi, SWEEP };
 
 const NAMED = ["fixed-ratio", "fixed-lead-25k", "fixed-lead-50k", "fixed-lead-75k", "rate-adaptive", "lead-adaptive"];
 const LARGE_WINDOW_TOKENS = 900_000;
@@ -99,7 +100,7 @@ function median(values) {
 
 export function prepareSessions(files, options = {}) {
 	const prepared = [];
-	const tally = { sessionsWithThreshold: 0, sessionsWithoutThreshold: 0, sessionsExcludedControllerEra: 0, sessionsExcludedLargeWindow: 0, thresholdSources: {}, prepTrimSamples: [] };
+	const tally = { sessionsWithThreshold: 0, sessionsWithoutThreshold: 0, sessionsExcludedControllerEra: 0, sessionsExcludedLargeWindow: 0, thresholdSources: {}, prepTrimSamples: [], nativeTrimSamples: [] };
 	for (const file of files) {
 		let entries;
 		try {
@@ -110,6 +111,8 @@ export function prepareSessions(files, options = {}) {
 		const session = extractSession(entries);
 		const trim = prepTrimFactorOf(session);
 		if (trim !== null) tally.prepTrimSamples.push(trim);
+		const nativeTrim = nativeTrimFactorOf(session);
+		if (nativeTrim !== null) tally.nativeTrimSamples.push(nativeTrim);
 		if (session.controllerCommits > 0) {
 			tally.sessionsExcludedControllerEra += 1;
 			continue;
@@ -233,6 +236,7 @@ export function runCorpus(files, options = {}) {
 	const latencyP90Ms = profile.samples.length > 0 ? latencyModel(profile, "p90")(0) : summaryLatencyMs(0.4 * 500_000) * 1.5;
 	const alpha = median(prepared.map((p) => p.cacheMissFraction)) ?? 1;
 	const prepTrim = median(tally.prepTrimSamples) ?? 1;
+	const nativeTrim = median(tally.nativeTrimSamples) ?? prepTrim;
 	const prices = corpusPrices(prepared);
 	const simOptions = {
 		keepRecentTokens: options.keepRecentTokens ?? 20_000,
@@ -242,7 +246,7 @@ export function runCorpus(files, options = {}) {
 		prepTrimFactor: prepTrim,
 		params: DEFAULT_COMPACTION_CORE_SETTINGS,
 	};
-	const baselines = prepared.map((item) => simulateNativeFrequency(item.session, { tnAt: item.thresholds.tnAt, nativePostTokens: item.nativePostTokens, keepRecentTokens: simOptions.keepRecentTokens }));
+	const baselines = prepared.map((item) => simulateNativeFrequency(item.session, { tnAt: item.thresholds.tnAt, nativePostTokens: item.nativePostTokens, keepRecentTokens: simOptions.keepRecentTokens, prepTrimFactor: nativeTrim }));
 	const nativeBaseline = {
 		compactionCount: baselines.reduce((s, b) => s + b.compactionCount, 0),
 		postTokens: baselines.flatMap((b) => b.postTokens),
@@ -278,7 +282,7 @@ export function runCorpus(files, options = {}) {
 			keepRecentTokens: simOptions.keepRecentTokens,
 		},
 		latency: { mode: options.latencyMode ?? "p50", samples: profile.samples.length, source: options.profile?.source ?? "linear-default" },
-		economics: { cacheMissFraction: alpha, prepTrimFactor: prepTrim, prices, nativeBaseline: { compactionCount: nativeBaseline.compactionCount, postTokens: nativeBaseline.postTokens.reduce((s, v) => s + v, 0), summarizerInputTokens: nativeBaseline.summarizerInput } },
+		economics: { cacheMissFraction: alpha, prepTrimFactor: prepTrim, nativeTrimFactor: nativeTrim, prices, nativeBaseline: { compactionCount: nativeBaseline.compactionCount, postTokens: nativeBaseline.postTokens.reduce((s, v) => s + v, 0), summarizerInputTokens: nativeBaseline.summarizerInput } },
 		totals: { crossings: named[0]?.raw.crossings ?? 0, nativeBlockingMs: blockingAll.reduce((s, v) => s + v, 0) },
 		named,
 		grid: options.sweep ? all.slice(named.length) : undefined,

@@ -439,9 +439,11 @@ session, at what post size" — Δ_cycle = commit point − post is the
 frequency lever (§1.2 of the spec). Economics per candidate: extra
 uncached prefill α·(Σpost_scheme − Σpost_native) with α measured (≈ 1.0:
 the first post-compaction request is fully uncached), plus the summarizer
-input difference — the controller's summarizer sees the prepared region,
-calibrated at 0.59 of context-minus-tail from the `usage` entries since
-2026-12-04; native's summarizer sees the whole region minus the tail.
+input difference — both summarizers serialize through pi's `compact()`
+(tool results truncated per call), so each side's input is a measured
+fraction of region-minus-tail: the controller's 0.59 (from the `usage`
+entries since 2026-12-04, paired with compute-start tokens), native's 0.86
+(from native compaction entries that carry usage).
 Candidates: ratio grid 0.50–0.75 × 0.65–0.85, fixed leads 25/40/50/75 K ×
 apply 0.75/0.80/0.85, the spec's rate-adaptive (anchored at the apply line)
 and a rate-aware lead anchored at the threshold (`lead-adaptive`). Guardrails
@@ -456,20 +458,22 @@ identical):
 
 | Candidate | Takeover M1b | Saved blocking M6b | Waste | Compactions (× native 9) | Extra tokens vs native | USD (cacheRead 0.8×) |
 |---|---|---|---|---|---|---|
-| **ratio 0.60/0.75 (default)** | 1.00 | 1.00 | 0.50 | 28 (3.11×) | +7.9 M | +4.53 |
-| lead-50k | 1.00 | 1.00 | 0.00 | 15 (1.67×) | +1.0 M | −0.88 |
-| lead-75k | 1.00 | 1.00 | 0.17 | 15 (1.67×) | +0.9 M | −0.97 |
-| adaptive (apply-anchored) | 1.00 | 1.00 | 0.22 | 22 (2.44×) | +3.7 M | +1.39 |
-| lead-adaptive (rate-aware) | 1.00 | 1.00 | 0.94 | 12 (1.33×) | +0.3 M | −1.34 |
-| **lead-25k (frontier)** | 1.00 | 1.00 | 0.00 | 10 (1.11×) | −0.4 M | −1.99 |
+| **ratio 0.60/0.75 (default)** | 1.00 | 1.00 | 0.50 | 28 (3.11×) | +8.6 M | +5.45 |
+| lead-50k | 1.00 | 1.00 | 0.00 | 15 (1.67×) | +1.7 M | +0.05 |
+| lead-75k | 1.00 | 1.00 | 0.17 | 15 (1.67×) | +1.6 M | −0.05 |
+| adaptive (apply-anchored) | 1.00 | 1.00 | 0.22 | 22 (2.44×) | +4.4 M | +2.31 |
+| lead-adaptive (rate-aware) | 1.00 | 1.00 | 0.00 | 12 (1.33×) | +1.0 M | −0.42 |
+| **lead-25k (frontier)** | 1.00 | 1.00 | 0.00 | 10 (1.11×) | +0.3 M | −1.07 |
 
 Reading: the default is dominated on every axis — it compacts three times as
 often as native because its Δ_cycle is ~160 K (commit ≈ 375 K + growth, post
 ≈ 200 K) against native's 450 K, and it wastes half of its computes on
 sessions that never reach the apply line. A threshold-anchored lead of 25 K
-compacts at native frequency, with full takeover and no waste, and its
-prep-trimmed summarizer input makes the whole cycle slightly cheaper than
-native's foreground compaction. Raising `applyRatio` inside the ratio family
+compacts at native frequency, with full takeover and no waste; its cycle
+costs about a third of lead-50k's and 3 % of the default's, and its
+prep-trimmed summarizer input still makes it cheaper in summarizer terms
+than native's foreground compaction (−1.0 M), outweighed only by the extra
+uncached rebuilds (+1.3 M). Raising `applyRatio` inside the ratio family
 helps (0.72–0.85 → ~1.8× native) but cannot reach the lead family because
 the apply line caps the commit point while the window growth keeps inflating
 the post size. The label stays **directional-candidate**: 10 crossings is
@@ -479,6 +483,13 @@ would take the wait-for-ready leg (tens of seconds of blocking) where
 `lead-adaptive` would not; that trade is unmeasured here. Post sizes are
 the estimator's (~1.5× the 125 K measured in the field), which inflates every
 candidate's compaction count alike.
+
+Review `REVIEW-2026-12-06-smart-compaction-phase2.md` (applied): the native
+baseline's summarizer input now carries its own measured trim (it had none,
+which made lead-25k look cheaper than native); the rate-aware lead is
+clamped to the feasible floor (a burst growth rate had pushed its trigger
+negative and faked a 94 % waste); Track A consumes the caller's p90 latency
+for adaptive triggers; `aggregate` counted native-equivalent cuts twice.
 
 Tests: `test/lib/compaction-replay.test.ts` ("phase 2 economics": dedup,
 threshold priority, dynamic re-cut, Track B frequency, session tally,

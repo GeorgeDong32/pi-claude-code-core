@@ -201,6 +201,21 @@ export function cacheMissFractionOf(session) {
 	return ratios[Math.floor(ratios.length / 2)];
 }
 
+// Native compaction serializes through the same pi path (tool results truncated
+// per call), so its input is also a fraction of the region: measured on native
+// compaction entries that carry usage; null when the corpus has none.
+export function nativeTrimFactorOf(session, keepRecentTokens = 20_000) {
+	const ratios = [];
+	for (const compaction of session.compactions) {
+		if (compaction.fromHook || !compaction.tokensBefore || compaction.tokensBefore < 50_000) continue;
+		if (!Number.isFinite(compaction.summarizerInputTokens) || compaction.summarizerInputTokens <= 0) continue;
+		ratios.push(compaction.summarizerInputTokens / Math.max(1, compaction.tokensBefore - keepRecentTokens));
+	}
+	if (ratios.length === 0) return null;
+	ratios.sort((a, b) => a - b);
+	return Math.min(1, ratios[Math.floor(ratios.length / 2)]);
+}
+
 // The controller's summarizer sees the prepared region (tool output trimmed), so its
 // input is a fraction of the context minus the tail. Measured where a controller commit
 // is followed by its own usage entry; 1.0 (no trim) when the corpus has none.
@@ -324,7 +339,7 @@ export function simulateNativeFrequency(session, options) {
 		if (sim >= tn) {
 			result.compactionCount += 1;
 			result.postTokens.push(options.nativePostTokens);
-			result.summarizerInput += Math.max(0, tn - (options.keepRecentTokens ?? 20_000));
+			result.summarizerInput += Math.max(0, tn - (options.keepRecentTokens ?? 20_000)) * (options.prepTrimFactor ?? 1);
 			sim = options.nativePostTokens + (sim - tn);
 		}
 	}
@@ -364,7 +379,7 @@ export function renderReport(report) {
 	lines.push(`corpus: ${report.corpus.files} files → ${report.corpus.filesAfterDedup} after dedup (exact ${report.corpus.dedup.exactDuplicatesCollapsed}, prefix ${report.corpus.dedup.prefixSnapshotsCollapsed}, forks→longest ${report.corpus.dedup.forksResolvedToLongest})`);
 	lines.push(`sessions: ${report.corpus.sessionsWithThreshold} simulated · ${report.corpus.sessionsWithoutThreshold} without threshold · ${report.corpus.sessionsExcludedControllerEra} controller-era · ${report.corpus.sessionsExcludedLargeWindow} large-window`);
 	lines.push(`threshold sources: ${JSON.stringify(report.corpus.thresholdSources)} · keep=${num(report.corpus.keepRecentTokens)} · latency=${report.latency.mode} (${report.latency.samples} samples, ${report.latency.source})`);
-	lines.push(`crossings: ${report.totals.crossings} · native blocking ${num(report.totals.nativeBlockingMs)} ms · α=${report.economics.cacheMissFraction?.toFixed(2)} · prepTrim=${report.economics.prepTrimFactor?.toFixed(2)} · native baseline: ${report.economics.nativeBaseline.compactionCount} compactions, post Σ ${num(report.economics.nativeBaseline.postTokens)}, summarizer Σ ${num(report.economics.nativeBaseline.summarizerInputTokens)}`);
+	lines.push(`crossings: ${report.totals.crossings} · native blocking ${num(report.totals.nativeBlockingMs)} ms · α=${report.economics.cacheMissFraction?.toFixed(2)} · prepTrim=${report.economics.prepTrimFactor?.toFixed(2)}/native ${report.economics.nativeTrimFactor?.toFixed(2)} · native baseline: ${report.economics.nativeBaseline.compactionCount} compactions, post Σ ${num(report.economics.nativeBaseline.postTokens)}, summarizer Σ ${num(report.economics.nativeBaseline.summarizerInputTokens)}`);
 	lines.push("");
 	lines.push("scheme                      M1       M1b      M6b      V8b   waste   comps   post p50  growth   Δcycle   extra tokens   usd");
 	for (const c of report.named) {
