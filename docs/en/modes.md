@@ -115,10 +115,13 @@ prompt path).
 - **Messages**: `pi-modes-event` custom messages (`display:false`, never start or
   steer a run; contract MODES-MSG-01): `mode` (`[PERMISSION MODE <mode>]` at
   session start and after every switch settles; plan adds the plan file;
-  plan execution is `mode: auto` + `phase: executing` with the remaining
-  steps, re-announced on resume), `compliance` (right after a blocked call —
-  auto denials, ask denials and the headless path alike; the text keeps its
-  `[Auto]` prefix), `injection` (once per distinct signal per session).
+  plan execution is `mode: auto` + `phase: executing`, re-announced on
+  resume; the text is the marker line plus at most `Plan file: <path>` — the
+  discipline lives in `MODES_MODE_SKELETON`), `injection` (once per distinct
+  signal per session). `compliance` is no longer produced (2026-12-06): a
+  blocked call already returns `{ block: true, reason }` as the tool result
+  and the skeleton's auto line carries the retry guidance; the kind stays in
+  the details union so old sessions deserialize.
 
 ## Internal map
 
@@ -130,7 +133,7 @@ prompt path).
 | Adjudication module (P2-1) | `adjudication-facts.ts`, `adjudicate.ts`, `interpret.ts`, `classifier-retry.ts` | `adjudication-facts.ts` collects the cheap in-memory facts (`createAdjudicationFacts(deps).collectAdjudicationFacts(call)`, plus the fusion tool-schema scan); pure `decide(facts)→Decision` (full order table in adjudicate.ts's header) + `interpretDecision` executing effects through injected ports; entry is `createPermissionAdjudicator(deps).check(call)` in index.ts. Steps 1+2 migrated bypass/rules/plan/ask plus the auto tier ladder; the classifier runs through classifier-retry.ts (injected clock; Step 3 done). Parity golden: `test/lib/adjudication-parity.test.ts` |
 | Approval flow | `approval-flow.ts` | The approval side-effect layer (`createApprovalFlow(deps)`): the ONE decision executor `applyApprovalDecision`, the 4-choice `promptWithPermissionOptions` (incl. the parent-forwarding child path), family first-seen dialog, `promptApproval`, and the ask-mode edit/write 5-choice dialog; also exports the shared `Block` type |
 | Rule families (seam) | `rule-families.ts` | `registerRuleFamily` — the extension point web-gov/mcp-gov/core-tools use; session grants, adjudication cache, bypass state. `core-tools` (`extensions/core-tools/`, rules in `lib/core-internal-tools.ts`) is the one family that defaults to **allow**: core's own bounded-effect tools (goal lifecycle, `session_recall`, `obs_recall`, `pi_review_report`) and codemode scripts that only name them skip the classifier and the prompt, so a classifier outage no longer stalls goal completion; an explicit user rule still wins (deny > ask > allow, `Core(update_goal)` / `Core*`), and any script that touches another tool, discovery, `models`, escapes or `constructor` falls back to today's classifier path |
-| Auto classifier | `classifier-client.ts`, `classifier-prompt.ts`, `classifier-prompts/`, `classifier-transcript.ts`, `classifier-tool*.ts`, `classifier-redact.ts`, `classifier-messages.ts` | Optional LLM classifier for auto mode; reads AGENTS.md context, redacts secrets, caches verdicts. Every classifier call is recorded in the session as a `usage` entry (`kind: classifier`, note = tool name) so the footer's cost and `/session` count it (pi ≥ 1.8; no-op on older hosts) |
+| Auto classifier | `classifier-client.ts`, `classifier-prompt.ts`, `classifier-prompts/`, `classifier-transcript.ts`, `classifier-tool*.ts`, `classifier-redact.ts`, `classifier-messages.ts` | Optional LLM classifier for auto mode; reads AGENTS.md context, redacts secrets, caches verdicts. Every classifier call is recorded in the session as a `usage` entry (`kind: classifier`, note = tool name) so the footer's cost and `/session` count it (pi ≥ 1.8; no-op on older hosts). `auto_mode_system_prompt.txt` is ≤ 2 400 bytes (pinned in `classifier-prompt.test.ts`): it no longer lists the pre-approved tiers (rules and `adjudicate.ts` decide them before the classifier) and states that force-reset/force-push need explicit user intent |
 | Subagent integration | `permission-forwarding.ts`, `mode-inherit.ts`, `forwarding-responder.ts` | Approval forwarding via `~/.pi/agent/sessions/permission-modes-forwarding/sessions/<id>/{requests,responses}` (P0-CT-05) — the parent-side responder (poller + claimed ids + response writer) lives in `forwarding-responder.ts`; `PERMISSION_MODES_INHERITED_MODE` inheritance (P0-CT-04) |
 | Profiles | `profiles.ts` | Model profiles (`provider/model[:effort]` via `lib/model-id.ts`); `applyProfileModelForMode` returns undefined when unset — no silent medium default. The per-mode `skills` / `tools` keys are retired (BREAKING 2026-11-29): ignored with a one-time warning — the skill list no longer changes with the mode, plan gates tools at call time |
 | Plan mode | `plan-session.ts`, `branch-stats.ts`, `fusion-tools.ts`, `injection-probe.ts`, `denial-tracking.ts`, `config.ts`, `plan.ts`, `plan-gate.ts` | `plan-session.ts` = the PlanSession state owner (E13b/CORE-17: executing flag, phase, todos, offer cooldown/suppress; plan_ready stays declared in every mode and is refused at execute time outside plan; registers /plan-execute + plan_ready); plan text/file primitives in `plan.ts`; `plan-gate.ts` = the pure plan hard-limit block (P0-1); index.ts keeps mode state and the persisted-entry assembly |
@@ -145,8 +148,8 @@ prompt path).
 ## Invariants & gotchas
 
 - **The system prompt is session-static.** modes writes only the constant
-  `MODES_MODE_SKELETON`; mode, plan phase, reminders, compliance and injection
-  warnings travel as append-only `pi-modes-event` messages and the `context`
+  `MODES_MODE_SKELETON`; mode, plan phase and injection warnings travel as
+  append-only `pi-modes-event` messages and the `context`
   projection edits nothing (the old `modes-context` keep-last rewrite is
   gone). Entering plan mode does not touch the declared tool set — `plan_ready`
   is always declared and refused at execute time outside plan; the plan gate

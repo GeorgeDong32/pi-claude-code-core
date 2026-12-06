@@ -10,7 +10,7 @@ import { writeActiveGoalFile } from "../storage/goal-files.ts";
 import { createGoal } from "../goal-record.ts";
 import { resetCoreBusForTests } from "../../bus.ts";
 import { buildPausedByAgentGoal, validateDraftingInterview, validateNoDraftingPhase } from "../goal-policy.ts";
-import { goalPrompt, continuationPrompt, goalTweakDraftingPrompt, pausedGoalPrompt } from "../prompts/goal-prompts.ts";
+import { goalPrompt, continuationPrompt, sparseContinuationPrompt, goalTweakDraftingPrompt, pausedGoalPrompt, GOAL_MODE_SKELETON } from "../prompts/goal-prompts.ts";
 import { CREATE_GOAL_TOOL_NAME, PROPOSE_DRAFT_TOOL_NAME, QUESTION_TOOL_NAME, SISYPHUS_STEP_TOOL_NAME } from "../goal-tool-names.ts";
 
 const CODEMODE_TOOLS = ["update_goal", "pause_goal", "abort_goal", "apply_goal_tweak", "goal_question", "goal_questionnaire"];
@@ -155,11 +155,18 @@ test("get_goal: the action hint offers pause only while the goal is active", asy
 	}
 });
 
-test("prompts: every injected goal text names the codemode call form", () => {
+test("prompts: the skeleton names the codemode call form once; injected texts use the tools. form and never bare names", () => {
 	const goal = createGoal({ objective: "=== Goal ===\nObjective: ship it", autoContinue: true, sisyphus: false }, Date.UTC(2026, 10, 27)) as never;
-	for (const text of [goalPrompt(goal), continuationPrompt(goal), goalTweakDraftingPrompt(goal as never, "hint"), pausedGoalPrompt(goal as never, ["- paused because: x"], "")]) {
-		assert.match(text, /codemode/, text.slice(0, 80));
-		assert.match(text, /tools\.(update_goal|pause_goal|apply_goal_tweak)/);
-		assert.doesNotMatch(text, /(?<![\w.])update_goal\(/, "no bare update_goal( call form");
+	assert.match(GOAL_MODE_SKELETON, /codemode/);
+	assert.match(GOAL_MODE_SKELETON, /tools\.(update_goal|pause_goal|apply_goal_tweak)/);
+	for (const text of [goalPrompt(goal), continuationPrompt(goal), sparseContinuationPrompt(goal), goalTweakDraftingPrompt(goal as never, "hint"), pausedGoalPrompt(goal as never, ["- paused because: x"], "")]) {
+		assert.doesNotMatch(text, /codemode/, "the primer is not restated per message");
+		for (const tool of ["update_goal", "pause_goal", "abort_goal", "apply_goal_tweak"]) {
+			assert.doesNotMatch(text, new RegExp(`(?<![\\w.])${tool}\\(`), `no bare ${tool}( call form`);
+		}
 	}
+	assert.match(continuationPrompt(goal), /tools\.update_goal\(/);
+	assert.match(sparseContinuationPrompt(goal), /tools\.update_goal\(/);
+	assert.match(goalTweakDraftingPrompt(goal as never, "hint"), /tools\.apply_goal_tweak\(/);
+	assert.match(pausedGoalPrompt(goal as never, [], ""), /tools\.update_goal\(/);
 });

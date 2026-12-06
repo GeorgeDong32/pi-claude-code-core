@@ -49,7 +49,6 @@ import {
   type PermissionRule,
 } from "./permissions.ts";
 import {
-  ComplianceEvent,
   InjectionEvent,
   MODES_EVENT_ENTRY,
   MODES_MODE_SKELETON,
@@ -57,7 +56,6 @@ import {
   ModesEventDetails,
   PermissionMode,
   PlanPhase,
-  complianceEventText,
   injectModePrompt,
   modeEventText,
 } from "./mode-prompt.ts";
@@ -139,13 +137,6 @@ export default function permissionModesExtension(pi: ExtensionAPI): void {
     reloadRules: reloadMergedPermissionRules,
     setMode,
     getAutoEngine: () => autoEngine,
-    setCompliance: (inject, category) => {
-      if (!inject) return;
-      sendModesEvent(
-        { kind: "compliance", category, timestamp: Date.now() } satisfies ComplianceEvent,
-        complianceEventText(category),
-      );
-    },
   });
 
   const facts = createAdjudicationFacts({

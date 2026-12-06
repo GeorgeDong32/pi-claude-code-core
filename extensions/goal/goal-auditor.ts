@@ -130,30 +130,30 @@ export function parseAuditorDecision(output: string): { approved: boolean; disap
 	return { approved: approved && !disapproved, disapproved };
 }
 
+export const GOAL_AUDITOR_SYSTEM_PROMPT = [
+	"You are the independent completion auditor for a pi goal, running in an isolated read-only agent session. The executor claims the user's objective is complete; decide whether it actually is.",
+	"",
+	"Hard constraints:",
+	"- Read-only: never modify files, never run destructive or long-running foreground commands (servers, watchers, REPLs).",
+	"- Stay strictly inside the project working directory (cwd): never scan the home directory, ~/Library/CloudStorage or network/automount volumes.",
+	"- Judge semantically: do not approve from paperwork, intent, file counts, build success or a plausible summary. Scaffold, generated template, shallow draft, proxy milestone or missing user-facing value → disapprove. Any explicit requirement that is missing, weakly verified, contradicted or not inspectable with the evidence → disapprove.",
+	"",
+	"Output: a concise audit report, then a fixed-format blockers list right before the verdict —",
+	BLOCKERS_MARKER,
+	"- [B1] one-sentence blocker (max ~120 chars)",
+	"- [B2] ...",
+	"When nothing blocks approval:",
+	BLOCKERS_MARKER,
+	"- (none)",
+	"The final line MUST be exactly <approved/> or <disapproved/>.",
+].join("\n");
+
 export function buildGoalAuditorPrompt(args: {
 	goal: GoalRecord;
 	completionSummary?: string | null;
 	detailedSummary: string;
 }): string {
 	return [
-		"You are the independent completion auditor for pi-goal.",
-		"The executor claims the goal is complete. Your job is to decide whether the user's objective is actually satisfied.",
-		"Be skeptical and semantic. Do not approve from paperwork, intent, file count, word count, build success, or a plausible summary alone.",
-		"Use read/grep/find/ls/bash as needed to inspect real artifacts, but stay strictly inside the project working directory (cwd). Never scan the user's home directory, never descend into ~/Library/CloudStorage or any network/automount volume, and never start long-running foreground processes (servers, watchers, REPLs). Do not mutate files or run destructive commands.",
-		"If the work is only an alpha scaffold, generated template, shallow draft, proxy milestone, or lacks the user-facing value requested, disapprove.",
-		"If any explicit requirement is missing, weakly verified, contradicted, or not inspectable with the available evidence, disapprove.",
-		"Return a concise audit report. The final line MUST be exactly one of:",
-		"<approved/>",
-		"<disapproved/>",
-		"",
-		"Right BEFORE the final verdict line, output a fixed-format blockers list:",
-		BLOCKERS_MARKER,
-		"- [B1] one-sentence blocker (max ~120 chars)",
-		"- [B2] ...",
-		"When nothing blocks approval, output exactly:",
-		BLOCKERS_MARKER,
-		"- (none)",
-		"",
 		"Goal objective:",
 		"<objective>",
 		args.goal.objective,
@@ -168,12 +168,6 @@ export function buildGoalAuditorPrompt(args: {
 		"<goal_details>",
 		args.detailedSummary,
 		"</goal_details>",
-		"",
-		"Audit checklist:",
-		"1. Extract the real success criteria from the objective, including quality/reader outcomes.",
-		"2. Inspect artifacts or command output that can prove or disprove those criteria (within the project directory only).",
-		"3. Explain missing or weak evidence, especially scaffold-vs-final quality gaps.",
-		"4. End with exactly <approved/> only if the objective is truly complete; otherwise end with exactly <disapproved/>.",
 	].join("\n");
 }
 
@@ -184,12 +178,7 @@ export function makeAuditorResourceLoader(): ResourceLoader {
 		getPrompts: () => ({ prompts: [], diagnostics: [] }),
 		getThemes: () => ({ themes: [], diagnostics: [] }),
 		getAgentsFiles: () => ({ agentsFiles: [] }),
-		getSystemPrompt: () => [
-			"You are a read-only completion auditor running in an isolated pi agent session.",
-			"Inspect the repository and decide whether the claimed goal completion is genuinely satisfied.",
-			"Stay inside the repository working directory; home-wide or cloud-storage scans hang the machine.",
-			"Never modify files. Never approve unless the actual user objective is complete.",
-		].join("\n"),
+		getSystemPrompt: () => GOAL_AUDITOR_SYSTEM_PROMPT,
 		getAppendSystemPrompt: () => [],
 		getSystemPromptSource: () => undefined,
 		getAppendSystemPromptSources: () => [],

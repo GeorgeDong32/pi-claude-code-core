@@ -29,8 +29,8 @@
 | spec | 内容 | 状态 |
 |---|---|---|
 | [阶段 2 需求简报](2026-12-06-smart-compaction-phase2-economics-brief.md) | 阶段 1 已修回测工具 5 处模型缺陷（`04b8207d`）；简报汇总已核实事实、数据现状、必须建模的量与 8 个开放问题 | 已交接并转化为正式 spec |
-| [阶段 2 规格与实施计划](2026-12-06-smart-compaction-phase2-economics.md) | Gemini 产出；W2-1…W2-3 已实施（`scripts/compaction-replay{,-core,-economics}.mjs`），W2-4 的 Air 语料已不存在；三处有意偏离见 DEVIATIONS #135。本机 478 会话：lead-25k 为前沿，默认 0.60/0.75 被支配（压缩频率 3.1× 原生、白做 50%、+7.9M token） | **已实施**；生产默认值未改，O2 决策归用户 |
-| [阶段 2：带成本刻度的比例寻优回测规格与实施计划](2026-12-06-smart-compaction-phase2-economics.md) | 完整优化方案与派工计划（W2-1…W2-4）：双轨仿真（Crossing-Aligned + Continuous Trajectory）消除重复预压伪影、`propose` 动态重切还原 75 K 增长、缓存与摘要成本帕累托前沿、`applyRatio` 上探至 0.85、内置跨机去重与窗口表、`--latency-profile` 实测延迟敏感性，逐条裁决 §7.1–§7.8 开放问题 | **Ready for Implementation**；生产默认值不在本阶段改 |
+| [阶段 2 规格与实施计划](2026-12-06-smart-compaction-phase2-economics.md) | Gemini 产出；W2-1…W2-3 已实施（`scripts/compaction-replay{,-core,-economics}.mjs`），W2-4 的 Air 语料已不存在；三处有意偏离见 DEVIATIONS #135。复审见 `REVIEW-2026-12-06-smart-compaction-phase2.md`（待修 P1×2 / P2×2） | **已实施（待复审续修）**；生产默认值未改，O2 决策归用户 |
+| [提示词与 Harness 瘦身规格（面向前沿模型）](2026-12-06-prompt-and-harness-slimming.md) | 面向强模型的系统性减负：Batch A 纯提示词与事件瘦身（W-P1 `goal` 单一事实源 + 极简 checkpoint + 审计员去重；W-P2 `modes` 分类器去除已前置裁决规则 + 去重 `modeEventText` / 移除 `complianceEventText`），Batch B（W-P3）`review` 编排去 LLM 化（告别 150 行 JS 抄写与报告复读），并附字节预算防反弹门禁 | **Ready for Implementation**（Batch A 可直接实施；Batch B 需先探针 `pi-subagents`） |
 
 
 ## 新增：收尾与发版（2026-11-15，TR）

@@ -184,7 +184,14 @@ describe("goal flow on a real host: /goals → Confirm → go → pause → resu
 			expect(checkpoints.length).toBeGreaterThanOrEqual(2);
 			expect(checkpoints[0]).toContain("completion audit against the actual current state");
 			expect(checkpoints[1]).not.toContain("completion audit against the actual current state");
-			for (const checkpoint of checkpoints) expect(checkpoint).toContain(GOAL_CODEMODE_ACTIONS_LINE);
+			// The codemode call form rides the constant skeleton once (GOAL_MODE_SKELETON is in
+			// every system prompt above); checkpoints that name lifecycle tools use the tools.
+			// form and never restate the primer.
+			expect(prompt).toContain(GOAL_CODEMODE_ACTIONS_LINE);
+			for (const checkpoint of checkpoints) {
+				expect(checkpoint).not.toContain(GOAL_CODEMODE_ACTIONS_LINE);
+				expect(checkpoint).not.toMatch(/(?<![\w.])(update_goal|pause_goal|abort_goal|apply_goal_tweak)\(/);
+			}
 
 			// Declared tools are the same set before, during and after the goal.
 			expect(new Set(captures.map((c) => c.tools.join(","))).size).toBe(1);

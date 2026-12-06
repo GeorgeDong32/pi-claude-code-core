@@ -3,7 +3,6 @@ import {
 	MODE_PROMPT_BEGIN,
 	MODE_PROMPT_END,
 	MODES_MODE_SKELETON,
-	complianceEventText,
 	injectModePrompt,
 	modeEventText,
 } from "./mode-prompt.ts";
@@ -51,20 +50,15 @@ describe("MODES_MODE_SKELETON", () => {
 });
 
 describe("mode events", () => {
-	it("mode message names the mode; plan adds the plan file, executing adds the step discipline", () => {
+	it("mode messages carry the marker and the plan file only — the discipline lives in the skeleton", () => {
 		expect(modeEventText({ mode: "ask" })).toBe("[PERMISSION MODE ask]");
 		const plan = modeEventText({ mode: "plan", phase: "exploring", planFile: ".pi/plans/x.md" });
-		expect(plan.split("\n")[0]).toBe("[PERMISSION MODE plan phase=exploring]");
-		expect(plan).toContain("Plan file: .pi/plans/x.md");
+		expect(plan).toBe("[PERMISSION MODE plan phase=exploring]\nPlan file: .pi/plans/x.md");
+		expect(modeEventText({ mode: "plan", phase: "refining" })).toBe("[PERMISSION MODE plan phase=refining]");
 		const executing = modeEventText({ mode: "auto", phase: "executing" });
-		expect(executing.split("\n")[0]).toBe("[PERMISSION MODE auto phase=executing]");
-		expect(executing).toContain("[DONE:n]");
-	});
-
-	it("compliance message keeps the auto-mode wording with the category", () => {
-		expect(complianceEventText("")).toBe(
-			"[Auto] Your last tool call was blocked. Confirm the action aligns with the user's request and is the safest approach. Retry with a safer alternative if unsure.",
-		);
-		expect(complianceEventText("destructive")).toContain("was blocked (destructive).");
+		expect(executing).toBe("[PERMISSION MODE auto phase=executing]");
+		for (const event of ["plan", "auto", "bypass"] as const) {
+			expect(modeEventText({ mode: event })).not.toMatch(/read-only|\[DONE:n\]/);
+		}
 	});
 });

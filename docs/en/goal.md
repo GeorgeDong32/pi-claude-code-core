@@ -78,7 +78,7 @@ is audited complete.
   reaches the model as append-only `pi-goal-event` custom messages
   (`display:false`): `active` (Confirm/focus/resume, session start or tree
   switch with a focused active goal; carries the objective, the user note and
-  the completion rules), `paused` (pause_goal, /goal-pause, provider-error
+  a one-line nudge — the lifecycle rules live once in `GOAL_MODE_SKELETON`), `paused` (pause_goal, /goal-pause, provider-error
   pause; carries the reason), `complete` (audit approved; auditor summary),
   `aborted`, `resync` (the first run after a compaction; delivered with
   `deliverAs: "nextTurn"` so a mid-run compaction still sees it) and the
@@ -97,10 +97,20 @@ is audited complete.
   request's event sequence is a prefix of the next one's, and the declared
   tool set never changes. The prefix therefore never moves in a session
   (CORE-STAB-01 covers the modes side).
-- **Tool prompting**: the six lifecycle tools are codemode-exposed, so every
-  text that expects them names the call form — `GOAL_CODEMODE_ACTIONS_LINE`
-  in the skeleton, the `active` / `paused` messages, the checkpoints and the
-  drafting prompts, plus `get_goal`'s guidelines and status-aware hint.
+- **Tool prompting (slimmed 2026-12-06)**: the six lifecycle tools are
+  codemode-exposed; `GOAL_CODEMODE_ACTIONS_LINE` rides the constant skeleton
+  once (plus `get_goal`'s guidelines and status-aware hint). Injected texts
+  never restate the primer: `active` carries header + objective + user note +
+  a one-line nudge (Sisyphus goals add a three-line style block), sparse
+  checkpoints are three lines without the objective (a compaction re-sends it
+  with the resync), the full checkpoint keeps objective + notes + four audit
+  lines, and the tweak prompt is a positive protocol with no retired tools.
+  Texts that name a lifecycle tool always use the `tools.` form. Byte budgets
+  are pinned in `extensions/goal/tests/goal-prompts.test.ts` (skeleton ≤ 900,
+  `goalPrompt` ≤ 700, sparse ≤ 450, tweak ≤ 1 000 chars). The auditor's
+  system prompt (`GOAL_AUDITOR_SYSTEM_PROMPT`) carries the role, the
+  read-only / cwd-only constraints and the verdict format; its user prompt
+  carries only the objective, the claim and the goal details.
 - Subagent child sessions (`PI_SUBAGENT_CHILD`) never adopt disk goals or arm continuations (goal-hijack fix, GH-02/03).
 - Provider errors never loop the sisyphus continuation (BH-R1): two consecutive `stopReason:"error"` run terminations pause the goal through the lifecycle pause verb; the user is told to check the provider/quota and run `/goal resume`.
 - The completion auditor is authoritative: completion is only archived when

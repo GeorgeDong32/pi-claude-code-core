@@ -66,16 +66,15 @@ describe("core on a real host: mode switches, a blocked call, an injection signa
 			await host.session.prompt("and now?");
 			await new Promise((r) => setTimeout(r, 150));
 			await host.session.prompt("/mode ask");
-			// A blocked mutating call in ask mode (headless → denied) → one compliance
-			// message, then the model's follow-up request.
+			// A blocked mutating call in ask mode (headless → denied): the block reason
+			// rides the tool result; no extra modes event is appended.
 			host.faux.setResponses([
 				fauxAssistantMessage(fauxToolCall("bash", { command: "rm -rf /tmp/definitely-not-mine" }), { stopReason: "toolUse" }),
 				fauxAssistantMessage("understood, stopping"),
 			]);
 			await host.session.prompt("delete that directory");
 			await new Promise((r) => setTimeout(r, 200));
-			// One more run: the compliance message landed at the end of the blocked
-			// run and is visible from this run on.
+			// One more run so the blocked run's events are visible.
 			host.faux.setResponses([fauxAssistantMessage("fine")]);
 			await host.session.prompt("ok");
 			await new Promise((r) => setTimeout(r, 150));
@@ -98,10 +97,11 @@ describe("core on a real host: mode switches, a blocked call, an injection signa
 				expect(seen[i]!.startsWith(seen[i - 1]!), `${seen[i - 1]} → ${seen[i]}`).toBe(true);
 			}
 			const last = eventCaptures.at(-1)!.events;
-			const expected = ["mode:ask", "mode:plan/exploring", "mode:auto", "mode:bypass", "injection", "mode:ask", "compliance"];
+			const expected = ["mode:ask", "mode:plan/exploring", "mode:auto", "mode:bypass", "injection", "mode:ask"];
 			expect(last).toEqual(expected);
 			for (const capture of eventCaptures) {
 				expect(capture.events).not.toContain("stale");
+				expect(capture.events).not.toContain("compliance");
 			}
 		} finally {
 			host?.cleanup();

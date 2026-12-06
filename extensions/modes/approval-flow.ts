@@ -44,7 +44,6 @@ export interface ApprovalFlowDeps {
 	reloadRules(cwd: string): void;
 	setMode(mode: PermissionMode, ctx: ExtensionContext): Promise<void>;
 	getAutoEngine(): ApprovalFlowAutoEngine;
-	setCompliance(inject: boolean, category: string): void;
 }
 
 export function createApprovalFlow(deps: ApprovalFlowDeps) {
@@ -58,7 +57,6 @@ export function createApprovalFlow(deps: ApprovalFlowDeps) {
 			ruleCwd?: string;
 			persistRules?: boolean;
 			trackWrite?: boolean;
-			complianceOnBlock?: boolean;
 			blockReason?: string;
 		} = {},
 	): Promise<Block | undefined> {
@@ -116,9 +114,6 @@ export function createApprovalFlow(deps: ApprovalFlowDeps) {
 			trackOutsideWrite();
 			return undefined;
 		}
-		if (opts.complianceOnBlock !== false) {
-			deps.setCompliance(true, opts.category ?? "user-prompt");
-		}
 		return {
 			block: true,
 			reason: opts.blockReason ?? `${tool} blocked by user`,
@@ -150,7 +145,6 @@ export function createApprovalFlow(deps: ApprovalFlowDeps) {
 			// ad-hoc node calls), which would block forever waiting for a response
 			// that never comes.
 			if (!parent || !isChild) {
-				deps.setCompliance(true, category);
 				return {
 					block: true,
 					reason: `${tool} needs approval: no UI available. ${label}`,
@@ -173,7 +167,6 @@ export function createApprovalFlow(deps: ApprovalFlowDeps) {
 				challenge,
 			});
 			if (!resp?.approved) {
-				deps.setCompliance(true, category);
 				return {
 					block: true,
 					reason:
@@ -290,7 +283,6 @@ export function createApprovalFlow(deps: ApprovalFlowDeps) {
 							? "allow"
 							: "block";
 		return applyApprovalDecision(ctx, tool, input, decision, {
-			complianceOnBlock: false,
 			blockReason: `${tool} blocked by user on ${pathVal}`,
 		});
 	}

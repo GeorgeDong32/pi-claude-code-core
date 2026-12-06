@@ -58,19 +58,6 @@ export const MODES_MODE_SKELETON = [
 
 export function modeEventText(event: Omit<ModeEvent, "kind" | "timestamp">): string {
 	const lines = [`[PERMISSION MODE ${event.mode}${event.phase ? ` phase=${event.phase}` : ""}]`];
-	if (event.mode === "plan") {
-		lines.push(
-			"Plan mode: read-only work only. Keep the plan as a numbered list in the plan file below, edit only that file, and tell the user when it is concrete and ready for review.",
-		);
-		if (event.planFile) lines.push(`Plan file: ${event.planFile}`);
-	}
-	if (event.phase === "executing") {
-		lines.push("The read-only restriction is lifted: execute the plan steps and mark progress with [DONE:n] tags.");
-	}
+	if (event.mode === "plan" && event.planFile) lines.push(`Plan file: ${event.planFile}`);
 	return lines.join("\n");
-}
-
-export function complianceEventText(category: string): string {
-	const cat = category ? ` (${category})` : "";
-	return `[Auto] Your last tool call was blocked${cat}. Confirm the action aligns with the user's request and is the safest approach. Retry with a safer alternative if unsure.`;
 }

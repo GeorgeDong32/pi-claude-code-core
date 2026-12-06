@@ -128,7 +128,9 @@ async function runGoal(path: Path, state: GoalState = "active") {
 		target = true;
 		const callsBefore = host.faux.state.callCount;
 		host.faux.setResponses([
-			...(path === "toolUse" ? [fauxAssistantMessage(fauxToolCall("sc_probe_tool", { value: "" }), { stopReason: "toolUse" })] : []),
+			// The toolUse turn carries the bulk of the context so the commit lands on it
+			// (the goal checkpoints are small, so the turn must supply the size itself).
+			...(path === "toolUse" ? [fauxAssistantMessage([{ type: "text", text: "f".repeat(2600) }, fauxToolCall("sc_probe_tool", { value: "" })], { stopReason: "toolUse" })] : []),
 			fauxAssistantMessage("f".repeat(1200)),
 			fauxAssistantMessage("bounded checkpoint answer"),
 		].map((message): FauxResponseStep => (context) => {

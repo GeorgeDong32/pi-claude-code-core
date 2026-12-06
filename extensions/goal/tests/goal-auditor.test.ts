@@ -6,6 +6,7 @@ import test from "node:test";
 
 import {
 	buildGoalAuditorPrompt,
+	GOAL_AUDITOR_SYSTEM_PROMPT,
 	goalAuditorConfigPath,
 	loadGoalAuditorFileConfig,
 	parseAuditorDecision,
@@ -65,24 +66,29 @@ test("saveGoalAuditorFileConfig persists UI-editable auditor settings", () => {
 	}
 });
 
-test("buildGoalAuditorPrompt demands semantic approval markers", () => {
+test("the auditor system prompt carries the role, the hard constraints and the verdict format; the user prompt carries only data", () => {
+	const system = GOAL_AUDITOR_SYSTEM_PROMPT;
+	assert.match(system, /independent completion auditor/);
+	assert.match(system, /Read-only/);
+	assert.match(system, /project working directory/);
+	assert.match(system, /CloudStorage/);
+	assert.match(system, /long-running foreground/);
+	assert.match(system, /Scaffold, generated template/);
+	assert.match(system, /BLOCKERS:\n- \[B1\]/);
+	assert.match(system, /- \(none\)/);
+	assert.match(system, /<approved\/> or <disapproved\/>/);
+	assert.ok(system.length <= 1_400, `auditor system prompt: ${system.length}`);
+
 	const prompt = buildGoalAuditorPrompt({
 		goal: goal(),
 		completionSummary: "Generated a VitePress scaffold and build passes.",
 		detailedSummary: "Goal: tutorial",
 	});
-	assert.match(prompt, /independent completion auditor/);
-	assert.match(prompt, /scaffold-only|alpha scaffold|generated template/);
-	assert.match(prompt, /<approved\/>/);
-	assert.match(prompt, /<disapproved\/>/);
-	assert.match(prompt, /Generated a VitePress scaffold/);
-});
-
-test("buildGoalAuditorPrompt forbids home/cloud-storage scans and long-running processes", () => {
-	const prompt = buildGoalAuditorPrompt({ goal: goal(), completionSummary: "c", detailedSummary: "d" });
-	assert.match(prompt, /project working directory|project directory/);
-	assert.match(prompt, /CloudStorage/);
-	assert.match(prompt, /long-running foreground/);
+	assert.match(prompt, /^Goal objective:\n<objective>\n/);
+	assert.match(prompt, /<completion_summary>\nGenerated a VitePress scaffold and build passes\.\n<\/completion_summary>/);
+	assert.match(prompt, /<goal_details>\nGoal: tutorial\n<\/goal_details>/);
+	assert.doesNotMatch(prompt, /Never |BLOCKERS|<approved\/>|audit checklist/i, "rules are not restated with the data");
+	assert.match(buildGoalAuditorPrompt({ goal: goal(), detailedSummary: "d" }), /\(none provided\)/);
 });
 
 test("auditor resource-loader system prompt constrains inspection to the repository directory", async () => {
@@ -90,7 +96,8 @@ test("auditor resource-loader system prompt constrains inspection to the reposit
 	const loader = (mod as { makeAuditorResourceLoader?: () => { getSystemPrompt(): string } }).makeAuditorResourceLoader?.();
 	assert.ok(loader, "makeAuditorResourceLoader must be exported for audit wiring reuse");
 	const sp = loader.getSystemPrompt();
-	assert.match(sp, /repository working directory|project/);
+	assert.equal(sp, GOAL_AUDITOR_SYSTEM_PROMPT);
+	assert.match(sp, /project working directory/);
 });
 
 test("parseGoalAuditorConfig parses auditTimeoutMs with clamping and fallbacks", () => {
