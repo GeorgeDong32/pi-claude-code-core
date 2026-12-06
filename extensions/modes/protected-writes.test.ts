@@ -1,5 +1,5 @@
 import { describe, expect, it, beforeEach, afterEach } from "vitest";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
@@ -51,6 +51,41 @@ describe("[C4] protected writes", () => {
 		expect(results.some((r) => (r as { block?: boolean } | undefined)?.block === true)).toBe(true);
 		const ok = await fire("tool_call", ctx, { toolName: "write", toolCallId: "t2", input: { path: join(cwd, "notes.md"), content: "x" } });
 		expect(ok.every((r) => r === undefined)).toBe(true);
+	});
+
+	const ctxOf = () => ({ cwd, hasUI: true, ui: { notify: () => {} } }) as unknown as ExtensionContext;
+	const blocked = async (toolName: string, path: string) => {
+		const { fire } = setup();
+		const results = await fire("tool_call", ctxOf(), { toolName, toolCallId: "t", input: { path, content: "x" } });
+		return results.some((r) => (r as { block?: boolean } | undefined)?.block === true);
+	};
+
+	it("blocks the ~, relative and .. spellings the write tool resolves onto a protected file", async () => {
+		mkdirSync(join(cwd, ".pi", "rules"), { recursive: true });
+		expect(await blocked("write", "~/.pi/agent/settings.json")).toBe(true);
+		expect(await blocked("edit", ".pi/rules/new.md")).toBe(true);
+		expect(await blocked("write", `${cwd}/.pi/other/../rules/old.md`)).toBe(true);
+		expect(await blocked("write", ".pi/other.md")).toBe(false);
+	});
+
+	it("lets read, grep, find and ls through: the guard covers write and edit only", async () => {
+		const { fire } = setup();
+		for (const toolName of ["read", "grep", "find", "ls"]) {
+			const results = await fire("tool_call", ctxOf(), { toolName, toolCallId: "t", input: { path: join(home, ".pi", "agent", "settings.json") } });
+			expect(results.every((r) => r === undefined), toolName).toBe(true);
+		}
+	});
+
+	it("follows symlinked directories on either side of the comparison", async () => {
+		const realRules = mkdtempSync(join(tmpdir(), "c4-real-rules-"));
+		try {
+			symlinkSync(realRules, join(home, ".pi", "agent", "rules"));
+			expect(await blocked("write", join(realRules, "via-real-dir.md"))).toBe(true);
+			symlinkSync(join(home, ".pi", "agent"), join(cwd, "link-to-agent"));
+			expect(await blocked("write", join(cwd, "link-to-agent", "settings.json"))).toBe(true);
+		} finally {
+			rmSync(realRules, { recursive: true, force: true });
+		}
 	});
 
 	it("warns once when a protected file changes between session_start and agent_end", async () => {

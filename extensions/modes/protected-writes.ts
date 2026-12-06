@@ -52,9 +52,10 @@ export default function protectedWritesExtension(pi: ExtensionAPI): void {
 
 	pi.on("tool_call", async (event, ctx: ExtensionContext) => {
 		try {
+			if (event.toolName !== "write" && event.toolName !== "edit") return undefined;
 			const input = (event.input ?? {}) as Record<string, unknown>;
 			const target = typeof input.path === "string" ? input.path : "";
-			const hit = matchProtectedPath(target, { home: homedir(), agentDir: coreAgentDir(), cwd: ctx.cwd ?? process.cwd() });
+			const hit = matchProtectedPath(target, { home: process.env.HOME ?? homedir(), agentDir: coreAgentDir(), cwd: ctx.cwd ?? process.cwd() });
 			if (hit) return { block: true, reason: protectedPathBlockReason(hit) };
 		} catch {
 		}

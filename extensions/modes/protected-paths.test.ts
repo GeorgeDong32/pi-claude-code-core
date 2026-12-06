@@ -39,10 +39,10 @@ describe("[C4] protected paths", () => {
 		expect(matchProtectedPath(join(cwd, "README.md"), opts)).toBeNull();
 	});
 
-	it("relative path inputs return null (callers resolve first)", () => {
-		expect(matchProtectedPath("extensions/modes/index.ts", opts)).toBeNull();
-		expect(matchProtectedPath(".pi/rules/note.md", opts)).toBeNull();
+	it("relative path inputs resolve against cwd, as the write tool does", () => {
+		expect(matchProtectedPath(".pi/rules/note.md", opts)?.kind).toBe("project-rules-dir");
 		expect(matchProtectedPath(".pi/agent/permission-modes.json", opts)).toBeNull();
+		expect(matchProtectedPath("extensions/modes/index.ts", opts)).toBeNull();
 	});
 
 	it("block reason names the kind, points to manual editing, and denies bypass exemption", () => {

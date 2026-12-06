@@ -87,6 +87,9 @@ describe("P4-WB web family", () => {
 		expect(family.resolve("evil.example", [])).toBe("ask");
 		expect(family.resolve("evil.example", [rule("deny", "webfetch(domain:evil.example)")])).toBe("deny");
 		expect(family.resolve("github.com", [rule("deny", "webfetch(domain:github.com)")])).toBe("deny");
+		expect(family.resolve("api.github.com", [rule("deny", "webfetch(domain:github.com)")])).toBe("deny");
+		expect(family.resolve("gist.github.com", [rule("ask", "webfetch(domain:github.com)")])).toBe("ask");
+		expect(family.resolve("notgithub.com", [rule("deny", "webfetch(domain:github.com)")])).toBe("ask");
 		expect(family.suggestAllowRule("example.com")).toBe("webfetch(domain:example.com)");
 		expect(BUILTIN_PREAPPROVED.length).toBeGreaterThan(5);
 	});

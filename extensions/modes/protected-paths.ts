@@ -1,7 +1,8 @@
 
 import { existsSync, readdirSync, statSync } from "node:fs";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { isInsideDir } from "../../lib/rule-text.ts";
+import { expandUserPath, realpathNearestExisting } from "./path-safety.ts";
 
 export interface ProtectedPathsInput {
 	home: string;
@@ -50,9 +51,11 @@ export function protectedPathFiles(opts: ProtectedPathsInput): string[] {
 	return files;
 }
 
-export function matchProtectedPath(absPath: string, opts: ProtectedPathsInput): ProtectedPathMatch | null {
+export function matchProtectedPath(target: string, opts: ProtectedPathsInput): ProtectedPathMatch | null {
+	const resolvedTarget = realpathNearestExisting(resolve(opts.cwd, expandUserPath(target)));
 	for (const entry of protectedEntries(opts)) {
-		const hit = entry.dir ? isInsideDir(absPath, entry.path) : absPath === entry.path;
+		const entryPath = realpathNearestExisting(entry.path);
+		const hit = entry.dir ? isInsideDir(resolvedTarget, entryPath) : resolvedTarget === entryPath;
 		if (hit) return { kind: entry.kind, path: entry.path };
 	}
 	return null;

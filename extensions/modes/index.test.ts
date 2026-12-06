@@ -24,6 +24,7 @@ import { setModelsPath } from "./profiles.ts"
 import { getSharedEffortOwner } from "../../lib/effort-owner.ts"
 import { OutsideWriteSnapshot, listTrackedOutsideWrites } from "./outside-writes.ts"
 import { getPlanFilePath, writePlanFile } from "./plan.ts"
+import { isBypassActive, setBypassIndicator } from "./rule-families.ts"
 import {
 	listPendingRequests,
 	setAgentDirForTests,
@@ -1387,6 +1388,24 @@ describe("permission-modes extension: tool_call gate", () => {
 			const result = await callToolCall("write", { path: "/tmp/outside.txt" })
 			expect(result).toBeUndefined()
 		})
+	})
+})
+
+describe("bypass indicator follows the session mode, not only the CLI flag", () => {
+	afterEach(() => setBypassIndicator(false))
+
+	it("is true once a persisted bypass mode is resumed without --permission-mode", async () => {
+		const pi = createFakePi()
+		permissionModesExtension(makeFakePiForExtension(pi))
+		pi.flags["permission-mode"] = undefined
+		const entries = [{ type: "custom", customType: "modes", data: { currentMode: "bypass" } }]
+		const ctx = makeCtx(pi, {
+			cwd: mkdtempSync(join(tmpdir(), "bypass-indicator-")),
+			sessionManager: { getBranch: () => entries, getEntries: () => entries, getGitBranch: () => "" },
+		})
+		for (const h of pi.handlers.get("session_start") ?? []) await h({}, ctx)
+		expect(coreBus().snapshot().modes?.mode).toBe("bypass")
+		expect(isBypassActive()).toBe(true)
 	})
 })
 

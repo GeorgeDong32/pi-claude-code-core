@@ -241,6 +241,12 @@ describe("decide: auto ladder (Step 2)", () => {
 		expect(decide(facts({ mode: "auto", verdict: allow, tool: "bash" })))
 			.toEqual({ kind: "allow", effects: { resetAutoDenialState: true } });
 	});
+	it("an edit/write onto a CC-dangerous path inside cwd prompts, like bypass does", () => {
+		for (const tool of ["edit", "write"]) {
+			expect(decide(facts({ mode: "auto", tool, path: ".mcp.json", pathCcSafety: true })))
+				.toMatchObject({ kind: "prompt", category: "sensitive-path" });
+		}
+	});
 });
 
 describe("decide: P1-4 protected pi-path write (2026-11-08)", () => {

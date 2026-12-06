@@ -41,6 +41,7 @@
 
 ### Fixed
 
+- **权限边界评审修复(2026-12-06)**:① [C4] 自修改守卫只拦 `write`/`edit`,并在匹配前解析目标(`~`、cwd 相对、`..`、尚不存在文件的上层符号链接),read/grep/find/ls 不再被误拦;② auto 模式的 edit/write 对 Claude-Code 危险路径表(`.mcp.json`、`.claude.json`、`.vscode`、`.idea`、`.ssh`、`.gitconfig`、shell rc 等)弹窗,与 bypass 对齐,`isCcSafetyPath` 解析符号链接祖先目录;③ bypass 指示器跟随会话模式(恢复/继承)而非只看 `--permission-mode` flag,`--continue` 恢复的 bypass 会话不再被 mcp-gov 镜像拒绝 MCP 调用;④ web-gov 的 `deny`/`ask` `domain:` 规则覆盖子域(与预批准列表同口径),父域 deny 不再经预批准子域绕过;⑤ 顺手:compaction `reserveTokens` 表达式加括号(无行为变化)、`path-permission-match.ts` 删除不可达的 `~/` 分支与同值三元。
 - **core follows `--agent-dir` / `PI_CODING_AGENT_DIR` (pi 1.7.0)**: about twenty places spelled `~/.pi/agent` with `homedir()` (permission-modes.json, model-profiles.json, settings.json, the [C4] governance files, rules, compaction settings, bg-shell logs, pi-review.json, mcp.json, web-gov overrides, core-economy.json, the notes/project and session directories), so a moved agent dir left core reading and writing the default one — pi's own source warns about exactly this. All of them now go through `lib/agent-dir.ts#coreAgentDir()` (HOME read from `process.env`, so sandboxed tests keep working); `session_recall` also honors `PI_CODING_AGENT_SESSION_DIR`. Path setters accept `undefined` to unpin.
 
 ## 0.7.0 (2026-11-15)

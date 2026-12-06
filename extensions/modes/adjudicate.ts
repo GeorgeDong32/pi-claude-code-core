@@ -196,7 +196,7 @@ export function decide(f: AdjudicationFacts): Decision {
 			return { kind: "allow", effects: { resetAutoDenialState: true } };
 		}
 		if (f.tool === "edit" || f.tool === "write") {
-			if (f.pathSensitive) {
+			if (f.pathSensitive || f.pathCcSafety) {
 				return {
 					kind: "prompt",
 					flavor: "permission-options",

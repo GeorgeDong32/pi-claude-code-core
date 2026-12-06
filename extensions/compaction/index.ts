@@ -239,7 +239,7 @@ export default function compactionController(pi: ExtensionAPI): void {
 				const preparation = buildPreparation({
 					projection,
 					cut: cut.cut,
-					settings: { enabled: true, reserveTokens: Math.max(1, (ctx.model as { contextWindow?: number } | undefined)?.contextWindow ?? 128_000 - tn), keepRecentTokens: keep },
+					settings: { enabled: true, reserveTokens: Math.max(1, ((ctx.model as { contextWindow?: number } | undefined)?.contextWindow ?? 128_000) - tn), keepRecentTokens: keep },
 					previousSummaryNarrative: previous ? stripLedgerBlock(previous.summary) : undefined,
 				});
 				if (!preparation) {

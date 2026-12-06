@@ -647,6 +647,7 @@ export default function permissionModesExtension(pi: ExtensionAPI): void {
 
     const inherited = applyInheritedModeForChild();
     if (inherited) currentMode = inherited;
+    setBypassIndicator(currentMode === "bypass");
 
     publishInheritedPermissionMode(currentMode);
     publishCapability({ mode: currentMode });
@@ -698,7 +699,6 @@ export default function permissionModesExtension(pi: ExtensionAPI): void {
   });
   pi.on("session_start", (_event, _ctx: ExtensionContext) => {
     clearSessionState();
-    setBypassIndicator(pi.getFlag("permission-mode") === "bypass");
   });
   pi.on("session_shutdown", () => {
     statsPresenter.reset();

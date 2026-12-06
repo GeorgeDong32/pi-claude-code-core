@@ -4,10 +4,30 @@ import { homedir } from "node:os"
 import path from "node:path"
 
 export function expandUserPath(p: string): string {
-	const home = homedir()
+	const home = process.env.HOME ?? homedir()
 	if (p === "~") return home
 	if (p.startsWith("~/")) return path.join(home, p.slice(2))
 	return p
+}
+
+/** The path with every symlink resolved as far as it exists: a file that does
+ * not exist yet resolves through its nearest existing ancestor, so a symlinked
+ * directory cannot hide where a new file will land. */
+export function realpathNearestExisting(p: string): string {
+	let probe = p
+	const tail: string[] = []
+	while (!existsSync(probe)) {
+		const parent = path.dirname(probe)
+		if (parent === probe) return p
+		tail.unshift(path.basename(probe))
+		probe = parent
+	}
+	try {
+		const real = realpathSync(probe)
+		return tail.length === 0 ? real : path.join(real, ...tail)
+	} catch {
+		return p
+	}
 }
 
 export function isOutsideCwd(targetPath: string, cwd: string): boolean {
@@ -116,14 +136,8 @@ export function isCcSafetyPath(targetPath: string, cwd: string): boolean {
 		? path.resolve(p)
 		: path.resolve(cwd, p)
 	if (ccPathHasSensitiveSegment(resolved)) return true
-	try {
-		if (existsSync(resolved)) {
-			const real = realpathSync(resolved)
-			if (real !== resolved && ccPathHasSensitiveSegment(real)) return true
-		}
-	} catch {
-	}
-	return false
+	const real = realpathNearestExisting(resolved)
+	return real !== resolved && ccPathHasSensitiveSegment(real)
 }
 
 function ccPathHasSensitiveSegment(resolvedPath: string): boolean {

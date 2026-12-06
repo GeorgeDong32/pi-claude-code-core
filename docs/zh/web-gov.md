@@ -10,7 +10,8 @@
 
 - 认领输入携带 URL 形态值的搜索/抓取工具(exa search/crawl/fetch、
   webfetch 等),映射到**主机名**,并以 deny > ask > allow 优先级求值
-  `webfetch(domain:host)` 规则。
+  `webfetch(domain:host)` 规则。`deny` / `ask` 的 `domain:` 规则覆盖主机及其子域(与预批准列表同口径),
+  父域 deny 不会再经预批准子域被绕过;`allow` 规则仍为精确匹配。
 - 内置预批准域名列表(P4-WB-02,Claude-Code 风格:MDN、GitHub、
   docs.python.org、nodejs.org 等)无需任何规则即渲染 allow。
 - 列表可经 `~/.pi/agent/pi-core-web.json` 覆盖。

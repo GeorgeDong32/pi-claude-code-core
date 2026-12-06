@@ -47,6 +47,8 @@
 - **BH-R7 —— 畸形配置与故障管路降级,绝不崩溃。** `sanitizePermissionModesConfig` 把规则列表过滤为纯字符串、删除非对象 `autoMode`/`permissions` 块并一次性告警;adjudicator check 抛错时以可读原因拒绝(`permission check failed: …`)而非炸掉 tool_call;setMode 被拒绝时经总线发布 `Mode switch failed: …` 通知;bus listener 以 per-listener try/catch 分发,单个 listener 爆炸不再中止整批发布。
 - **BH-E4 —— setMode 副作用按代际门控。** 快速连打模式(plan→auto→bypass 在途)只应用最新请求的副作用:profile 模型/effort 应用、`plan.md` 创建、持久化与总线发布。途经 plan 不停留则不留 `plan.md`;profile 模型已激活时不重复走宿主(无冗余 `setModel` 抖动)。
 
+- **评审修复(2026-12-06)—— 三处边界纠正。** ① [C4] 自修改守卫(`protected-writes.ts`)只拦 `write`/`edit`(read/grep/find/ls 放行),并在匹配前解析目标路径(`~`、cwd 相对、`..`、以及尚不存在文件的上层符号链接目录),write 工具接受的各种拼写不再绕过。② auto 模式的 edit/write 分支与 bypass 一样对 Claude-Code 危险路径表(`pathCcSafety`:`.mcp.json`、`.claude.json`、`.vscode`、`.idea`、`.ssh`、`.gnupg`、`.gitconfig`、shell rc 文件,大小写不敏感)弹窗,`isCcSafetyPath` 会解析尚不存在文件的上层符号链接(cwd 内指向 `.git/hooks` 的链接不再漏过)。③ mcp-gov broker 镜像读取的 bypass 指示器跟随会话模式(从持久化 entry 恢复或子代理继承),而不只看 `--permission-mode` flag——`--continue` 恢复的 bypass 会话不再在下一次 `/mode` 之前拒绝 MCP 调用。
+
 **plan 模式只读放行(E1,2026-11-15)** —— 旧模式表误拦的三类只读写法,以及所有 bash 路径检查的 cd 跟踪对侧:
 
 - 精确重定向到 `/dev/null` 不是写:`N>/dev/null`、`N>>/dev/null`、`&>/dev/null`、`>>/dev/null`、裸 `>/dev/null` 不再触发破坏性重定向规则。近似形仍然拦截(`>/dev/nullx`、`>/dev/null/foo`),第二个真实重定向仍使整条命令不安全(`2>/dev/null >out`)。

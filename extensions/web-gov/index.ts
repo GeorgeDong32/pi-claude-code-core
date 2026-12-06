@@ -128,7 +128,10 @@ export function createWebRuleFamily(agentDir = coreAgentDir()): RuleFamily {
 				for (const rule of rules) {
 					if (rule.behavior !== behavior) continue;
 					const m = /^webfetch\(domain:(.+)\)$/.exec(ruleValueText(rule));
-					if (m && m[1].toLowerCase() === host) return behavior;
+					if (!m) continue;
+					const domain = m[1].toLowerCase();
+					if (host === domain) return behavior;
+					if (behavior !== "allow" && host.endsWith(`.${domain}`)) return behavior;
 				}
 			}
 			const preapprovedEligible =

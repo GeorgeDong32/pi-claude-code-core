@@ -20,9 +20,6 @@ export function resolveRulePath(pattern: string, cwd: string): string {
 	if (p.startsWith("./") || p.startsWith(".\\")) {
 		return path.resolve(cwd, p)
 	}
-	if (p.startsWith("~/")) {
-		return path.resolve(expandUserPath(p))
-	}
 	return path.resolve(cwd, p)
 }
 
@@ -64,13 +61,8 @@ export function pathMatchesRulePattern(
 			? ruleResolved.replace(/\\/g, "/")
 			: ruleResolved
 
-	const ruleForGlob =
-		rulePattern.includes("*") || rulePattern.includes("**")
-			? normalizedRule
-			: normalizedRule
-
 	if (rulePattern.includes("*")) {
-		return globToRegex(ruleForGlob).test(normalizedTarget)
+		return globToRegex(normalizedRule).test(normalizedTarget)
 	}
 
 	if (normalizedTarget === normalizedRule) return true

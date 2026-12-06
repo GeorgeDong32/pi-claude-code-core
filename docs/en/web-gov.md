@@ -12,6 +12,9 @@ The second rule family, and the proof that the family seam is real
 - Claims search/fetch tools whose input carries a URL-ish value (exa
   search/crawl/fetch, webfetch, …), maps them to the **host**, and evaluates
   `webfetch(domain:host)` rules with deny > ask > allow precedence.
+  A `deny` or `ask` `domain:` rule covers the host and its subdomains, like
+  the pre-approved list does, so a parent-domain deny cannot be bypassed
+  through a pre-approved subdomain; an `allow` rule stays exact.
 - A builtin pre-approved domain list (P4-WB-02, Claude-Code-style: MDN,
   GitHub, docs.python.org, nodejs.org, …) renders allow without any rule.
 - The list is overridable via `~/.pi/agent/pi-core-web.json`.

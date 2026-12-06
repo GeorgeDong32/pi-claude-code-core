@@ -1,5 +1,15 @@
 # PROGRESS
 
+## 2026-12-06 评审修复批（用户：一份外部 review，逐条核实后修真问题）
+
+- **核实口径**：review 的行号多数对不上当前文件，按描述定位后逐条读码 + 探针复现（`/tmp` 下的 tsx 探针 + 临时 vitest 用例），7 个新用例先红后绿；compaction `?? 128_000 - tn` 优先级问题属实但零运行时影响（`buildPreparation` 不读 `reserveTokens`，pi 的 `compact()` 里是 `_reserveTokens`），只加括号；`autoAllowMatched` 分支确实被下一行包含，但行为被 `adjudicate.test.ts` 钉死，不动。
+- **bypass 指示器**：`onSessionStart` 定下 `currentMode`（flag → 持久化 entry → 子代理继承）后 `setBypassIndicator(currentMode === "bypass")`，第三个 `session_start` 监听器不再只看 `--permission-mode`。此前 `--continue` 恢复的 bypass 会话 / 子代理继承的 bypass 下 `isBypassActive()` 为 false，mcp-gov broker mirror 按 allow 规则/会话授权裁 → MCP 调用静默 deny。
+- **[C4] 自修改守卫**：`protected-writes.ts` 只拦 `write`/`edit`（read/grep/find/ls 放行）；`matchProtectedPath` 目标先 `expandUserPath` → `resolve(cwd)` → `realpathNearestExisting`，entry 同样 canonicalize——write 工具接受的 `~`、相对、`..`、链接目录拼写不再绕过。既有用例「relative path inputs return null (callers resolve first)」钉的正是这个 bug 的契约，改为「相对路径按 cwd 解析」。
+- **auto/bypass 对齐**：auto 的 edit/write 分支改查 `pathSensitive || pathCcSafety`（cwd 内写 `.mcp.json`/`.vscode`/`.gitmodules`/`.zshrc`/`.claude.json`/`.ENV` 不再直接放行而 bypass 反而弹窗）；`isCcSafetyPath` 用 `realpathNearestExisting` 解析尚不存在文件的上层链接（cwd 内链接指向 `.git/hooks` 不再漏过）。`expandUserPath` 与 protected-writes 的 home 改读 `process.env.HOME ?? homedir()`，与 `coreAgentDir()` 同源。
+- **web-gov**：`resolve` 对 `deny`/`ask` 的 `domain:` 规则覆盖子域（与 `isPreapproved` 同口径），父域 deny 不再经预批准子域绕过；`allow` 仍精确匹配（待用户定）。
+- **顺手**：compaction `reserveTokens` 加括号；`path-permission-match.ts` 删不可达的 `~/` 分支（`~/x` 展开后已是绝对路径，被 `isAbsolute` 接住）与同值三元 `ruleForGlob`。
+- **文档/测试**：docs en/zh modes.md、web-gov.md；CHANGELOG Fixed；无 DEVIATIONS（spec P4-MCP-WEB 未规定子域语义）。门禁：check exit 0；vitest 1036/1036；node:test fail 0；contracts 109 + 4 todo。
+
 ## 2026-12-03 pi 1.8.0 适配批（用户：pi 加了 `pi.appendUsage()`，看看有没有帮助并适配）
 
 - **升级**：四个 dev 依赖 1.7.0 → 1.8.0；canary 先跑；两处 fake host 补 `appendUsage`（modes/index.test.ts、test/contracts/fake-host.ts 记 `usageRecords`）；三门禁在 1.8.0 上全绿。

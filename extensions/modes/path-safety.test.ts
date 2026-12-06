@@ -2,7 +2,25 @@ import { describe, expect, it, beforeEach, afterEach } from "vitest";
 import { mkdtempSync, writeFileSync, mkdirSync, rmSync, symlinkSync, existsSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
-import { commandReferencesSensitivePath, commandTargetsOutsideCwd, findProjectRoot, getProjectId, getProjectTmpDir, hashPath, isInsideProject, isOutsideCwd, isSensitivePath } from "./path-safety.ts";
+import { commandReferencesSensitivePath, commandTargetsOutsideCwd, findProjectRoot, getProjectId, getProjectTmpDir, hashPath, isCcSafetyPath, isInsideProject, isOutsideCwd, isSensitivePath } from "./path-safety.ts";
+
+describe("isCcSafetyPath", () => {
+	it("sees a sensitive directory through a symlinked ancestor of a file that does not exist yet", () => {
+		const cwd = mkdtempSync(join(tmpdir(), "cc-safety-"));
+		try {
+			mkdirSync(join(cwd, "store", ".git", "hooks"), { recursive: true });
+			mkdirSync(join(cwd, "store", "plain"), { recursive: true });
+			symlinkSync(join(cwd, "store", ".git"), join(cwd, "link"));
+			symlinkSync(join(cwd, "store", "plain"), join(cwd, "link-plain"));
+			expect(isCcSafetyPath(join(cwd, "link", "hooks", "post-checkout"), cwd)).toBe(true);
+			expect(isCcSafetyPath(join(cwd, "store", ".git", "hooks", "post-checkout"), cwd)).toBe(true);
+			expect(isCcSafetyPath(join(cwd, "link-plain", "ordinary.txt"), cwd)).toBe(false);
+		} finally {
+			rmSync(cwd, { recursive: true, force: true });
+		}
+	});
+});
+
 
 describe("isOutsideCwd", () => {
 	const cwd = "/home/user/project";
