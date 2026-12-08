@@ -1,5 +1,5 @@
 import { describe, expect, it, beforeEach, afterEach } from "vitest"
-import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs"
+import { mkdtempSync, mkdirSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs"
 import { execFileSync } from "node:child_process"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
@@ -51,6 +51,29 @@ describe("permissions-loader", () => {
 		expect(loadMergedPermissionRules(tmpDir).some((r) => r.behavior === "allow")).toBe(true)
 		invalidatePermissionRulesCache()
 		expect(loadMergedPermissionRules(tmpDir)).not.toBe(second)
+	})
+
+	it("review: the direct writers invalidate even when the file stamp does not move", () => {
+		invalidatePermissionRulesCache()
+		const projectPath = getProjectPermissionsPath(tmpDir)
+		writeProjectPermissionsFile(tmpDir, { deny: ["Bash(rm -rf a)"] })
+		const stamp = statSync(projectPath).mtimeMs
+		const first = loadMergedPermissionRules(tmpDir)
+		writeProjectPermissionsFile(tmpDir, { deny: ["Bash(rm -rf b)"] })
+		utimesSync(projectPath, stamp, stamp)
+		const second = loadMergedPermissionRules(tmpDir)
+		expect(second).not.toBe(first)
+		expect(JSON.stringify(second)).toContain("rm -rf b")
+
+		const globalPath = join(tmpDir, "permission-modes.json")
+		writeGlobalPermissionsConfig({ allow: ["Bash(npm run a)"] })
+		const globalStamp = statSync(globalPath).mtimeMs
+		const third = loadMergedPermissionRules(tmpDir)
+		writeGlobalPermissionsConfig({ allow: ["Bash(npm run b)"] })
+		utimesSync(globalPath, globalStamp, globalStamp)
+		const fourth = loadMergedPermissionRules(tmpDir)
+		expect(fourth).not.toBe(third)
+		expect(JSON.stringify(fourth)).toContain("npm run b")
 	})
 })
 

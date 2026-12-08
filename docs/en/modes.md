@@ -195,8 +195,12 @@ second with the same cached numbers, and an unchanged `modes` snapshot no
 longer bumps the bus revision (200 updates after warmup: 3003 → 2 revisions,
 1.49 → 0.89 µs per update). `loadMergedPermissionRules` caches the merged
 array per `(cwd, config path)` keyed by the three permission files'
-mtime:size stamps and every writer invalidates it explicitly
-(`invalidatePermissionRulesCache`); callers never mutate the array.
+mtime:size stamps and every writer — `addPermissionRule`,
+`writeProjectPermissionsFile`, `writeGlobalPermissionsConfig` — invalidates it
+explicitly (`invalidatePermissionRulesCache`), so a same-stamp rewrite is never
+served stale; callers never mutate the array.
 `pathEscapesCwdViaSymlink` resolves the target and the cwd once through
 `realpathNearestExisting` instead of realpath-ing every existing ancestor
-(existing path 37 → 25 µs). Numbers: `scripts/perf-bench.mjs`.
+(existing path 37 → 25 µs). A forwarded permission poll that is aborted by the
+turn's signal removes its `requests/<id>.json` so the parent never prompts for
+an abandoned call. Numbers: `scripts/perf-bench.mjs`.

@@ -436,10 +436,12 @@ describe("W-PR2.3: pollForwardedResponse honours the agent's abort signal", () =
 	it("returns null promptly when the signal fires instead of waiting for the timeout", async () => {
 		const agentDir = mkdtempSync(join(tmpdir(), "pf-abort-"))
 		try {
+			const { id } = await writeForwardedRequest({ agentDir, targetSessionId: "parent-1", requesterSessionId: "child-1", tool: "bash", label: "rm -rf /", category: "destructive", cwd: agentDir, input: { command: "rm -rf /" } })
+			expect((await listPendingRequests(agentDir, "parent-1")).length).toBe(1)
 			const controller = new AbortController()
 			setTimeout(() => controller.abort(), 20)
 			const started = Date.now()
-			const resp = await pollForwardedResponse(agentDir, "parent-1", "req-1", {
+			const resp = await pollForwardedResponse(agentDir, "parent-1", id, {
 				challenge: "c",
 				timeoutMs: 60_000,
 				pollIntervalMs: 50,
@@ -447,6 +449,8 @@ describe("W-PR2.3: pollForwardedResponse honours the agent's abort signal", () =
 			})
 			expect(resp).toBeNull()
 			expect(Date.now() - started).toBeLessThan(2_000)
+			// review: the abandoned request is removed so the parent never prompts for it
+			expect(await listPendingRequests(agentDir, "parent-1")).toEqual([])
 		} finally {
 			rmSync(agentDir, { recursive: true, force: true })
 		}

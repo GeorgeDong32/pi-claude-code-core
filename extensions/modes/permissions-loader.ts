@@ -242,6 +242,7 @@ export function writeProjectPermissionsFile(
 ): void {
 	const filePath = getProjectPermissionsPath(cwd, local)
 	writeJsonAtomic(filePath, { permissions: perms })
+	invalidatePermissionRulesCache()
 }
 
 export function writeGlobalPermissionsConfig(
@@ -252,4 +253,5 @@ export function writeGlobalPermissionsConfig(
 	const data = readJson<PermissionModesConfig>(filePath, {})
 	data.permissions = perms
 	writeJsonAtomic(filePath, data)
+	invalidatePermissionRulesCache()
 }

@@ -232,6 +232,13 @@ export async function pollForwardedResponse(
 		}
 		await sleep(pollIntervalMs, opts.signal);
 	}
+	if (opts.signal?.aborted) {
+		// The turn is gone: drop the request so the parent never prompts for it.
+		try {
+			unlinkSync(join(requestsDir(agentDir, targetSessionId), `${id}.json`));
+		} catch {
+		}
+	}
 	return null;
 }
 
