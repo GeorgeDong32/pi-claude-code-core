@@ -97,3 +97,5 @@
 `extensions/review/tests/` —— node:test 经 tsx(12 个套件,含钉住
 workflow script 形状的 `workflow-contract.test.ts`,以及钉住 D-FX-1
 timeout/env 适配器参数的 `run-cmd.test.ts`)。
+
+**贴报告兜底（2026-12-08，W-PR2.5）。** 若 `pi.sendMessage` 贴报告时抛错，`pi_review_report` 仍持久化 entry，并退回瘦身前的契约：工具结果携带完整 markdown 与逐字输出指令，报告总能到达用户。

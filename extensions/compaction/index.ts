@@ -1,5 +1,5 @@
 
-import { VERSION, SettingsManager, getLatestCompactionEntry, type ExtensionAPI, type ExtensionContext } from "@earendil-works/pi-coding-agent";
+import { VERSION, getLatestCompactionEntry, type ExtensionAPI, type ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { randomUUID } from "node:crypto";
@@ -41,6 +41,7 @@ import {
 import { readJson, writeJsonAtomic } from "../../lib/settings.ts";
 import type { PrecomputedSnapshot, ProjectedEntry } from "./types.ts";
 import type { CompressedRegionView } from "./ledger/types.ts";
+import { hostSettingsManager } from "./host-settings.ts";
 import { coreAgentDir } from "../../lib/agent-dir.ts";
 type CompressedRegionViewLike = CompressedRegionView;
 
@@ -113,7 +114,7 @@ export default function compactionController(pi: ExtensionAPI): void {
 	const nativeCompactionEnabled = (ctx?: ExtensionContext): boolean => {
 		if (!ctx) return true;
 		try {
-			const manager = SettingsManager.create(ctx.cwd, agentDirOf(ctx));
+			const manager = hostSettingsManager(ctx.cwd, agentDirOf(ctx));
 			return manager.getCompactionSettings(ctx.model ?? { provider: "", id: "" }).enabled;
 		} catch {
 			return true;
@@ -128,7 +129,7 @@ export default function compactionController(pi: ExtensionAPI): void {
 
 	const thresholdOf = (ctx: ExtensionContext): { tn: number | null; keep: number } => {
 		try {
-			const manager = SettingsManager.create(ctx.cwd, agentDirOf(ctx));
+			const manager = hostSettingsManager(ctx.cwd, agentDirOf(ctx));
 			const piSettings = manager.getCompactionSettings(ctx.model ?? { provider: "", id: "" });
 			const window = (ctx.model as { contextWindow?: number } | undefined)?.contextWindow;
 			return { tn: effectiveThreshold(window ?? null, piSettings.reserveTokens), keep: piSettings.keepRecentTokens };
@@ -754,6 +755,10 @@ export default function compactionController(pi: ExtensionAPI): void {
 				runtime.onFellthrough("deadline");
 				return undefined;
 			}
+			if (generation !== runtime.state.generation) {
+				runtime.onFellthrough("generation-stale");
+				return undefined;
+			}
 			if (!outcome || !outcome.ok) return undefined;
 			const branchNow = ctx.sessionManager.getBranch();
 			const baselineHolds = snapshotPathIds.every((id, i) => (branchNow[i] as { id?: string } | undefined)?.id === id);
@@ -787,7 +792,6 @@ export default function compactionController(pi: ExtensionAPI): void {
 				unknownOverheadTokens: settings.unknownOverheadTokens,
 			});
 			if (estimate.total > hardFitLimitFor(reason, settings, tn)) return undefined;
-			void generation;
 			const files = fileListsOf(composedRegen.summary);
 			const snapshotLike: PrecomputedSnapshot = {
 				generation,

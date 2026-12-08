@@ -77,7 +77,7 @@
 		"result": "block: edit blocked by user",
 		"uiSelects": [
 			{
-				"label": "Allow edit? sensitive path \"/Users/gd32/.ssh/config\"",
+				"label": "Allow edit? sensitive path \"<HOME>/.ssh/config\"",
 				"options": [
 					"Allow",
 					"Allow always (this project)",
@@ -836,7 +836,7 @@
 		"outsideWriteCount": 0
 	},
 	"ask/edit memory dir passes (carve-out)": {
-		"result": "block: edit needs approval: no UI available. on /Users/gd32/.pi/agent/memory/user/notes.md",
+		"result": "block: edit needs approval: no UI available. on <HOME>/.pi/agent/memory/user/notes.md",
 		"uiSelects": [],
 		"notifications": [],
 		"persistedRules": {

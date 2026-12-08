@@ -122,6 +122,7 @@ function normalize(text: string, cwd: string, agentDir: string): string {
 	return text
 		.split(cwd).join("<CWD>")
 		.split(agentDir).join("<AGENTDIR>")
+		.split(homedir()).join("<HOME>")
 		.replace(/\.pi\/projects\/[0-9a-f]+\//g, ".pi/projects/<PID>/");
 }
 

@@ -497,3 +497,12 @@ lead-adaptive) plus the phase-1 block; `extensions/compaction/tests/metrics.test
 pins the new `computeMsSamples` export (`{ inputTokens, elapsedMs }`, no
 identifiers). INV-7: all three modules are scanned for identifiers; the
 report carries counts, quantiles and token sums only.
+
+**Host settings reads (2026-12-08, W-PR1.2 / W-PR2.4).** `nativeCompactionEnabled`
+and `thresholdOf` go through `host-settings.ts#hostSettingsManager`: the host
+`SettingsManager` is cached per `(cwd, agentDir)` keyed by the two
+settings.json stamps (114 → 6.9 µs per lookup; an edit is picked up on the
+next call). `regenerateNow` re-checks `runtime.state.generation` after the
+summarizer await and falls through with `generation-stale` when a
+`session-reset` landed meanwhile, instead of applying a summary computed for
+the previous generation.

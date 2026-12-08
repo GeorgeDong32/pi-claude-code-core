@@ -2885,6 +2885,21 @@ describe("AR1005-ST working-stats cache (wiring)", () => {
 		expect(usageCalls() - u0).toBe(0)
 	})
 
+	it("W-PR1.1: identical stats do not publish — the bus revision stays flat across 200 message_updates and moves when stats change", async () => {
+		const entries: Array<{ id: string; type: string; message?: unknown }> = []
+		for (let i = 0; i < 200; i++) entries.push(stEntry(`e${i}`, { input: 1, output: 1, cost: { total: 0.001 } }))
+		const { pi, ctx } = await stSetup(entries)
+		await stFire(pi, "session_start", ctx)
+		await stFire(pi, "turn_start", ctx)
+		const r0 = coreBus().snapshot().revision
+		for (let i = 0; i < 200; i++) await stFire(pi, "message_update", ctx)
+		expect(coreBus().snapshot().revision).toBe(r0)
+		entries.push(stEntry("new", { input: 7, output: 3, cost: { total: 0.01 } }))
+		await stFire(pi, "turn_end", ctx)
+		expect(coreBus().snapshot().revision).toBeGreaterThan(r0)
+		expect(coreBus().snapshot().modes.workingStats).toContain("↑")
+	})
+
 	it("ST-T02: append / model change / compaction invalidate on the next event", async () => {
 		const entries = [stEntry("a1", { input: 5, output: 5 })]
 		const { pi, csm, usageCalls, ctx } = await stSetup(entries)

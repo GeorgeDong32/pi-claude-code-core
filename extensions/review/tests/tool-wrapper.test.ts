@@ -35,3 +35,14 @@ describe("buildReportReply (the tool posts the report; the model only confirms)"
 		assert.match(reply, /do not repeat, summarize or reformat/);
 	});
 });
+
+describe("buildReportReply when the chat post fails (W-PR2.5)", () => {
+	test("falls back to handing the markdown to the model with the verbatim instruction", () => {
+		const md = "## pi-review — PR #1\n\n**Verdict: COMMENT**\n\nbody line";
+		const reply = buildReportReply(fakeSuccess(md), false);
+		assert.ok(reply.includes(md), "the report must still reach the user through the model");
+		assert.match(reply, /could not be posted/);
+		assert.match(reply, /verbatim as your final chat message/);
+	});
+});
+

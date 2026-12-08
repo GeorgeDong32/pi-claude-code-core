@@ -100,8 +100,20 @@ function readJsonFile<T>(filePath: string): T | null {
 	}
 }
 
-function sleep(ms: number): Promise<void> {
-	return new Promise((resolve) => setTimeout(resolve, ms));
+function sleep(ms: number, signal?: AbortSignal): Promise<void> {
+	if (!signal) return new Promise((resolve) => setTimeout(resolve, ms));
+	if (signal.aborted) return Promise.resolve();
+	return new Promise((resolve) => {
+		const onAbort = () => {
+			clearTimeout(timer);
+			resolve();
+		};
+		const timer = setTimeout(() => {
+			signal.removeEventListener("abort", onAbort);
+			resolve();
+		}, ms);
+		signal.addEventListener("abort", onAbort, { once: true });
+	});
 }
 
 const DECISIONS: ReadonlySet<string> = new Set([
@@ -187,6 +199,8 @@ export async function pollForwardedResponse(
 		challenge: string;
 		timeoutMs?: number;
 		pollIntervalMs?: number;
+		// The agent's abort signal: a cancelled turn stops waiting for the parent.
+		signal?: AbortSignal;
 	},
 ): Promise<ForwardedPermissionResponse | null> {
 	const timeoutMs = opts.timeoutMs ?? PERMISSION_FORWARDING_TIMEOUT_MS;
@@ -194,7 +208,8 @@ export async function pollForwardedResponse(
 		opts.pollIntervalMs ?? PERMISSION_FORWARDING_POLL_INTERVAL_MS;
 	const path = join(responsesDir(agentDir, targetSessionId), `${id}.json`);
 	const deadline = Date.now() + timeoutMs;
-	while (Date.now() < deadline) {
+	while (Date.now() < deadline && !opts.signal?.aborted) {
+		if (opts.signal?.aborted) break;
 		if (existsSync(path)) {
 			const resp = readJsonFile<ForwardedPermissionResponse>(path);
 			if (
@@ -215,7 +230,7 @@ export async function pollForwardedResponse(
 			} catch {
 			}
 		}
-		await sleep(pollIntervalMs);
+		await sleep(pollIntervalMs, opts.signal);
 	}
 	return null;
 }

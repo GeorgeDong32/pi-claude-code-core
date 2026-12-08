@@ -9,6 +9,7 @@ import {
 	warnIfLocalPermissionsNotGitignored,
 	writeProjectPermissionsFile,
 	writeGlobalPermissionsConfig,
+	invalidatePermissionRulesCache,
 } from "./permissions-loader.ts"
 import { setConfigPath } from "./config.ts"
 
@@ -34,6 +35,22 @@ describe("permissions-loader", () => {
 		const rules = loadMergedPermissionRules(tmpDir)
 		expect(rules.some((r) => r.behavior === "allow")).toBe(true)
 		expect(rules.some((r) => r.behavior === "deny")).toBe(true)
+	})
+
+	it("W-PR1.3: the merged rules are reused while the files are unchanged and reloaded right after a write", () => {
+		invalidatePermissionRulesCache()
+		writeProjectPermissionsFile(tmpDir, { deny: ["Bash(rm *)"] })
+		const first = loadMergedPermissionRules(tmpDir)
+		expect(loadMergedPermissionRules(tmpDir)).toBe(first)
+		writeProjectPermissionsFile(tmpDir, { ask: ["Read(./.env)"] })
+		const second = loadMergedPermissionRules(tmpDir)
+		expect(second).not.toBe(first)
+		expect(second.some((r) => r.behavior === "ask")).toBe(true)
+		expect(loadMergedPermissionRules(tmpDir)).toBe(second)
+		writeGlobalPermissionsConfig({ allow: ["Bash(npm run:*)"] })
+		expect(loadMergedPermissionRules(tmpDir).some((r) => r.behavior === "allow")).toBe(true)
+		invalidatePermissionRulesCache()
+		expect(loadMergedPermissionRules(tmpDir)).not.toBe(second)
 	})
 })
 

@@ -1,5 +1,23 @@
 
-import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
+import type {
+	AgentEndEvent,
+	AgentSettledEvent,
+	BeforeAgentStartEvent,
+	ContextEvent,
+	ExtensionAPI,
+	ExtensionContext,
+	MessageEndEvent,
+	SessionBeforeCompactEvent,
+	SessionCompactEvent,
+	SessionShutdownEvent,
+	SessionStartEvent,
+	SessionTreeEvent,
+	ToolCallEvent,
+	ToolExecutionEndEvent,
+	ToolResultEvent,
+	TurnEndEvent,
+	TurnStartEvent,
+} from "@earendil-works/pi-coding-agent";
 import { notify as uiNotify } from "../ui/notify.ts";
 import { isSubagentChildProcess } from "../../lib/subagent.ts";
 import { coreBus } from "../bus.ts";
@@ -177,6 +195,22 @@ export default function goalExtension(pi: ExtensionAPI, deps: { now?: () => numb
 			display: false,
 			details: { kind, goalId: goal?.id ?? "", status: goal?.status, objective: goal?.objective, timestamp: Date.now() },
 		}, options.deliverAs ? { deliverAs: options.deliverAs, triggerTurn: false } : { triggerTurn: false });
+	}
+
+	// Every hook fails open: a throwing host API must never reject the hook (the
+	// host would surface it as an extension error) nor block a tool call.
+	function guarded<E, R>(
+		handler: (event: E, ctx: ExtensionContext) => Promise<R> | R,
+		fallback?: (event: E) => R,
+	): (event: E, ctx: ExtensionContext) => Promise<R | undefined> {
+		return async (event, ctx) => {
+			try {
+				return await handler(event, ctx);
+			} catch (error) {
+				console.error(`[goal] hook failed open: ${error instanceof Error ? error.message : String(error)}`);
+				return fallback?.(event);
+			}
+		};
 	}
 
 	function withGoalSkeleton(prompt: string): string {
@@ -584,42 +618,42 @@ export default function goalExtension(pi: ExtensionAPI, deps: { now?: () => numb
 
 	syncGoalTools();
 
-	pi.on("context", async (event) => {
+	pi.on("context", guarded(async (event: ContextEvent) => {
 		const visible = event.messages.filter((message) => {
 			const candidate = message as { customType?: string; details?: unknown };
 			if (candidate.customType !== GOAL_AUDIT_ENTRY) return true;
 			return (asRecord(candidate.details) as { viewOnly?: boolean } | null)?.viewOnly !== true;
 		});
 		return visible.length === event.messages.length ? undefined : { messages: visible };
-	});
+	}))
 
-	pi.on("turn_start", async (_event, ctx) => {
+	pi.on("turn_start", guarded(async (_event: TurnStartEvent, ctx) => {
 		lifecycle.handle({ tag: "turn-start" });
 		beginAccounting();
 		updateUI(ctx);
-	});
+	}))
 
-	pi.on("tool_call", async (event) => {
+	pi.on("tool_call", guarded(async (event: ToolCallEvent) => {
 		const verdict = lifecycle.handle({ tag: "tool-call", toolName: event.toolName, input: event.input });
 		if (verdict && verdict.blocked) {
 			return { block: true, reason: verdict.reason };
 		}
 		return;
-	});
+	}))
 
-	pi.on("tool_execution_end", async (_event, ctx) => {
+	pi.on("tool_execution_end", guarded(async (_event: ToolExecutionEndEvent, ctx) => {
 		lifecycle.handle({ tag: "usage-accounted" });
 		accountProgress(ctx);
-	});
+	}))
 
-	pi.on("tool_result", async (event, ctx) => {
+	pi.on("tool_result", guarded(async (event: ToolResultEvent, ctx) => {
 		const usage = toolExecutionUsage(event);
 		if (!usage) return;
 		lifecycle.handle({ tag: "usage-accounted" });
 		accountProgress(ctx, { completedTurnTokens: usage.tokens, completedTurnCost: usage.cost });
-	});
+	}))
 
-	pi.on("turn_end", async (event, ctx) => {
+	pi.on("turn_end", guarded(async (event: TurnEndEvent, ctx) => {
 		const message = event.message as AssistantMessageLike;
 		if (lifecycle.isDrafting) return;
 		lifecycle.handle({ tag: "usage-accounted" });
@@ -641,9 +675,9 @@ export default function goalExtension(pi: ExtensionAPI, deps: { now?: () => numb
 		) {
 			queueContinuation(ctx);
 		}
-	});
+	}))
 
-	pi.on("agent_settled", async () => {
+	pi.on("agent_settled", guarded(async (_event: AgentSettledEvent) => {
 		lifecycle.handle({ tag: "agent-settled" });
 		const held = pendingAchievement.flush();
 		if (!held) return;
@@ -651,13 +685,13 @@ export default function goalExtension(pi: ExtensionAPI, deps: { now?: () => numb
 			pi.sendMessage<GoalAuditEventDetails>({ customType: GOAL_AUDIT_ENTRY, ...held, display: true });
 		}, 0);
 		t.unref?.();
-	});
+	}))
 
-	pi.on("message_end", async (event, ctx) => {
+	pi.on("message_end", guarded(async (event: MessageEndEvent, ctx) => {
 		if (isAbortedAssistantMessage(event.message)) pauseActiveGoal(ctx);
-	});
+	}))
 
-	pi.on("session_start", async (event, ctx) => {
+	pi.on("session_start", guarded(async (event: SessionStartEvent, ctx) => {
 		seamCtx = ctx;
 		loadState(ctx);
 		if (ctx.hasUI) goalUi.remountWidget(ctx);
@@ -673,7 +707,7 @@ export default function goalExtension(pi: ExtensionAPI, deps: { now?: () => numb
 		}
 		beginAccounting();
 		queueContinuation(ctx, true);
-	});
+	}))
 
 	const onCompactionBefore = (ctx: ExtensionContext): void => {
 		lifecycle.handle({ tag: "usage-accounted" });
@@ -690,13 +724,13 @@ export default function goalExtension(pi: ExtensionAPI, deps: { now?: () => numb
 		if (!midRun) queueContinuation(ctx, true);
 	};
 
-	pi.on("session_before_compact", async (_event, ctx) => {
+	pi.on("session_before_compact", guarded(async (_event: SessionBeforeCompactEvent, ctx) => {
 		onCompactionBefore(ctx);
-	});
+	}))
 
-	pi.on("session_compact", async (_event, ctx) => {
+	pi.on("session_compact", guarded(async (_event: SessionCompactEvent, ctx) => {
 		onCompactionAfter(ctx, false);
-	});
+	}))
 
 	unregisterGoalLedger?.();
 	unregisterGoalLedger = registerCompactionLedgerProvider("goal", (ctx): CompactionGoalLedgerView | undefined => {
@@ -715,15 +749,15 @@ export default function goalExtension(pi: ExtensionAPI, deps: { now?: () => numb
 		},
 	});
 
-	pi.on("session_tree", async (_event, ctx) => {
+	pi.on("session_tree", guarded(async (_event: SessionTreeEvent, ctx) => {
 		loadState(ctx);
 		goalUi.syncTerminalInputPause(ctx);
 		beginAccounting();
 		announceResumedGoal(ctx);
 		queueContinuation(ctx, true);
-	});
+	}))
 
-	pi.on("before_agent_start", async (event, ctx) => {
+	pi.on("before_agent_start", guarded(async (event: BeforeAgentStartEvent, ctx) => {
 		syncGoalTools();
 		// The live prompt first: earlier handlers in this chain (modes) already
 		// appended their skeleton to it, and `event.systemPrompt` predates them.
@@ -767,9 +801,9 @@ export default function goalExtension(pi: ExtensionAPI, deps: { now?: () => numb
 			sendGoalEvent("resync", `[POST-COMPACTION RESYNC goalId=${focused.id}]\n${summary}`, focused, { deliverAs: "nextTurn" });
 		}
 		return { systemPrompt: withGoalSkeleton(currentSystemPrompt()) };
-	});
+	}, (event) => ({ systemPrompt: withGoalSkeleton(event.systemPrompt ?? "") })))
 
-	pi.on("agent_end", async (event, ctx) => {
+	pi.on("agent_end", guarded(async (event: AgentEndEvent, ctx) => {
 		if (lifecycle.isDrafting) return;
 		const endedGoalId = runningGoalId;
 		runningGoalId = null;
@@ -810,14 +844,14 @@ export default function goalExtension(pi: ExtensionAPI, deps: { now?: () => numb
 		if (maybePauseOnProviderError(ctx, event.messages)) return;
 		updateUI(ctx);
 		queueContinuation(ctx);
-	});
+	}))
 
-	pi.on("session_shutdown", async (_event, ctx) => {
+	pi.on("session_shutdown", guarded(async (_event: SessionShutdownEvent, ctx) => {
 		accountProgress(ctx);
 		clearContinuationTimer();
 		consecutiveContinuationErrors.clear();
 		goalUi.dispose();
 		if (lifecycle.focused()) persist(ctx);
 		lifecycle.handle({ tag: "dispose" });
-	});
+	}))
 }

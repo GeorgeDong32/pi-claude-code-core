@@ -136,3 +136,12 @@ is audited complete.
 `extensions/goal/tests/` — node:test via tsx (16 suites: statemachine,
 policy, ledger, record, pool, draft, questionnaire, auditor, compaction,
 files, prompts, widget, notifications, tool-names, event-render, core).
+
+**Fail-open hooks and atomic writes (2026-12-08, W-PR2.1 / W-PR2.2).** Every
+`pi.on` handler in `goal.ts` is wrapped in `guarded(...)`: a throwing host
+API logs `[goal] hook failed open: …` and returns `undefined` (no block, no
+message edit); `before_agent_start` still returns the prompt with the goal
+skeleton. `atomicWriteGoalFile` uses a `randomUUID()` temp name (two writes
+in the same millisecond no longer collide) and unlinks the temp file when
+the write or rename throws. Pinned by `tests/goal-fail-open.test.ts` and
+`tests/goal-files.test.ts`.

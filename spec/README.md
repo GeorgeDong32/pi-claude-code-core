@@ -31,7 +31,8 @@
 | [阶段 2 需求简报](2026-12-06-smart-compaction-phase2-economics-brief.md) | 阶段 1 已修回测工具 5 处模型缺陷（`04b8207d`）；简报汇总已核实事实、数据现状、必须建模的量与 8 个开放问题 | 已交接并转化为正式 spec |
 | [阶段 2 规格与实施计划](2026-12-06-smart-compaction-phase2-economics.md) | Gemini 产出；W2-1…W2-3 已实施（`scripts/compaction-replay{,-core,-economics}.mjs`），W2-4 的 Air 语料已不存在；三处有意偏离见 DEVIATIONS #135。复审见 `REVIEW-2026-12-06-smart-compaction-phase2.md`（待修 P1×2 / P2×2） | **已实施（待复审续修）**；生产默认值未改，O2 决策归用户 |
 | [提示词与 Harness 瘦身规格（面向前沿模型）](2026-12-06-prompt-and-harness-slimming.md) | 面向强模型的系统性减负：Batch A 纯提示词与事件瘦身（W-P1 `goal` 单一事实源 + 极简 checkpoint + 审计员去重；W-P2 `modes` 分类器去除已前置裁决规则 + 去重 `modeEventText` / 移除 `complianceEventText`），Batch B（W-P3）`review` 编排去 LLM 化（告别 150 行 JS 抄写与报告复读），并附字节预算防反弹门禁 | **已实施完成**（`188f9f96` + `c488dde0`）；三门全绿 |
-| [插件内存占用优化规格（零行为变化）](2026-12-06-memory-footprint-reduction.md) | Phase 1 运行态堆内存瘦身（目标长会话插件堆降 ≥ 50%）：W-M1 `observation-pack` 移除 `identity` 中的大输出原文常驻 + 补齐会话生命周期清理；W-M2 `notes-dir` 非 pinned 笔记不缓存全文 + 目录上限；W-M3 `rules` 去双次读盘与冗余全文 + 4 处无界 `Map` 封顶；Phase 2（可选）预打包 ESM 跳过 `jiti` 转译 | **Ready for Implementation**（已逐项核验调用方与测试，零行为变化） |
+| [插件内存占用优化规格（零行为变化）](2026-12-06-memory-footprint-reduction.md) | Phase 1 运行态堆内存瘦身（目标长会话插件堆降 ≥ 50%）：W-M1 `observation-pack` 移除 `identity` 中的大输出原文常驻 + 补齐会话生命周期清理；W-M2 `notes-dir` 非 pinned 笔记不缓存全文 + 目录上限；W-M3 `rules` 去双次读盘与冗余全文 + 4 处无界 `Map` 封顶；Phase 2（可选）预打包 ESM 跳过 `jiti` 转译 | **Phase 1 已实施完成**（`83d2ff9f`）；三门全绿 |
+| [核心性能与可靠性加固规格](2026-12-08-perf-reliability-hardening.md) | 经前置自审裁掉 3 项有风险/低收益改动后收敛的 Phase A + B：W-PR1（`message_update` 等值去重终结流式风暴、`compaction` 缓存 `SettingsManager`、`permissions-loader` 指纹缓存、`path-safety` 降 `realpathSync`）；W-PR2（`goal.ts` fail-open、原子写防碰撞清残骸、`pollForwardedResponse` 接 `AbortSignal`、`regenerateNow` 代次竞态、`review` 报告回退、parity 测试解耦 `HOME`）；Phase B（`/reload` 统一 teardown + 基准驱动的懒加载/预打包） | **Ready for Implementation**（Phase A 可直接实施） |
 
 
 ## 新增：收尾与发版（2026-11-15，TR）

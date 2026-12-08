@@ -45,23 +45,14 @@ export function isOutsideCwd(targetPath: string, cwd: string): boolean {
 	return pathEscapesCwdViaSymlink(resolved, cwdAbs)
 }
 
+// The nearest existing ancestor decides: if it resolves inside the real cwd,
+// every ancestor above it does too, and the missing tail cannot redirect.
 function pathEscapesCwdViaSymlink(target: string, cwdAbs: string): boolean {
 	try {
-		const realCwd = existsSync(cwdAbs) ? realpathSync(cwdAbs) : cwdAbs
-		let probe = target
-		while (probe === cwdAbs || probe.startsWith(cwdAbs + path.sep)) {
-			if (existsSync(probe)) {
-				const real = realpathSync(probe)
-				if (real === realCwd) return false
-				if (!real.startsWith(realCwd + path.sep) && real !== realCwd) {
-					return true
-				}
-			}
-			const parent = path.dirname(probe)
-			if (parent === probe) break
-			probe = parent
-		}
-		return false
+		const realCwd = realpathNearestExisting(cwdAbs)
+		const real = realpathNearestExisting(target)
+		if (real === realCwd) return false
+		return !(real.startsWith(realCwd + path.sep))
 	} catch {
 		return false
 	}

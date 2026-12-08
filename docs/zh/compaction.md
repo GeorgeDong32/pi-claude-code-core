@@ -381,3 +381,5 @@ Review `REVIEW-2026-12-06-smart-compaction-phase2.md`（已修）：原生基线
 频率、会话分类、lead-adaptive）+ 阶段 1 用例；`extensions/compaction/tests/metrics.test.ts` 钉住新增的
 `computeMsSamples` 导出（`{ inputTokens, elapsedMs }`，无标识符）。INV-7：三个模块都扫描标识符；报告只含
 计数、分位与 token 求和。
+
+**宿主设置读取（2026-12-08，W-PR1.2 / W-PR2.4）。** `nativeCompactionEnabled` 与 `thresholdOf` 改走 `host-settings.ts#hostSettingsManager`：按 `(cwd, agentDir)` 缓存宿主 `SettingsManager`，指纹是两个 settings.json 的 mtime:size（单次查询 114 → 6.9 µs；文件改动下一次调用即生效）。`regenerateNow` 在等待摘要器之后复核 `runtime.state.generation`，若期间发生 `session-reset` 则以 `generation-stale` 兜底穿透，不再套用为上一代计算的摘要。

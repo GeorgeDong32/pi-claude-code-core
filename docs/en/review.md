@@ -113,3 +113,9 @@ few read-only git commands.
 `extensions/review/tests/` — node:test via tsx (12 suites incl.
 `workflow-contract.test.ts` pinning the workflow-script shape and
 `run-cmd.test.ts` pinning the D-FX-1 timeout/env adapter opts).
+
+**Chat-post fallback (2026-12-08, W-PR2.5).** If `pi.sendMessage` throws
+while posting the report, `pi_review_report` still persists the entry and
+falls back to the pre-slimming contract: the tool result carries the full
+markdown with the verbatim-output instruction, so the report reaches the
+user either way.

@@ -80,3 +80,5 @@
 `extensions/goal/tests/` —— node:test 经 tsx(16 个套件:statemachine、
 policy、ledger、record、pool、draft、questionnaire、auditor、compaction、
 files、prompts、widget、notifications、tool-names、event-render、core)。
+
+**钩子 fail-open 与原子写（2026-12-08，W-PR2.1 / W-PR2.2）。** `goal.ts` 的每个 `pi.on` 处理器都包在 `guarded(...)` 里：宿主 API 抛错时记录 `[goal] hook failed open: …` 并返回 `undefined`（不拦截、不改消息）；`before_agent_start` 仍返回带 goal 骨架的提示词。`atomicWriteGoalFile` 用 `randomUUID()` 临时文件名（同一毫秒内两次写入不再撞名），写入或 rename 抛错时清理临时文件。钉在 `tests/goal-fail-open.test.ts` 与 `tests/goal-files.test.ts`。

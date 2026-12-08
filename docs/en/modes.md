@@ -189,3 +189,14 @@ colocated tests; `pnpm run test` picks the directory up directly.
 
 Allowlists and path matching (including the memory write-root carve-out) are a **convenience layer, not a sandbox**. The main boundary (`isOutsideCwd`) probes symlink escapes per segment and the memory write-root carve-out is realpath-tightened; but memory scoping (the `paths` frontmatter field) is a recall filter, not access control — no security decision may rest on paths scoping.
 
+**Hot paths (2026-12-08, perf hardening W-PR1).** `publishCapability` is
+value-equal deduped: streaming fires `message_update` dozens of times per
+second with the same cached numbers, and an unchanged `modes` snapshot no
+longer bumps the bus revision (200 updates after warmup: 3003 → 2 revisions,
+1.49 → 0.89 µs per update). `loadMergedPermissionRules` caches the merged
+array per `(cwd, config path)` keyed by the three permission files'
+mtime:size stamps and every writer invalidates it explicitly
+(`invalidatePermissionRulesCache`); callers never mutate the array.
+`pathEscapesCwdViaSymlink` resolves the target and the cwd once through
+`realpathNearestExisting` instead of realpath-ing every existing ancestor
+(existing path 37 → 25 µs). Numbers: `scripts/perf-bench.mjs`.

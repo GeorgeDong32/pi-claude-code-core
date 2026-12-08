@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
@@ -7,6 +7,7 @@ import test from "node:test";
 import { createGoal } from "../goal-record.ts";
 import {
 	activePathForGoal,
+	atomicWriteGoalFile,
 	archiveGoalFile,
 	archivedPathForGoal,
 	parseGoalFile,
@@ -113,3 +114,18 @@ function pathExists(filePath: string): boolean {
 		return false;
 	}
 }
+
+test("W-PR2.2: a failed rename leaves no temporary file behind and the error propagates", () => {
+	const cwd = mkdtempSync(path.join(tmpdir(), "goal-files-"));
+	try {
+		mkdirSync(path.join(cwd, ".pi", "goals", "blocked.md"), { recursive: true });
+		assert.throws(() => atomicWriteGoalFile({ cwd }, ".pi/goals", ".pi/goals/blocked.md", "content"), /blocked|EISDIR|ENOTDIR|EEXIST|rename/);
+		assert.deepEqual(readdirSync(path.join(cwd, ".pi", "goals")).filter((name) => name.endsWith(".tmp")), []);
+		atomicWriteGoalFile({ cwd }, ".pi/goals", ".pi/goals/ok.md", "content");
+		assert.equal(readFileSync(path.join(cwd, ".pi", "goals", "ok.md"), "utf8"), "content");
+		assert.deepEqual(readdirSync(path.join(cwd, ".pi", "goals")).filter((name) => name.endsWith(".tmp")), []);
+	} finally {
+		rmSync(cwd, { recursive: true, force: true });
+	}
+});
+

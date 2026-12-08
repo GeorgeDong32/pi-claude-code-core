@@ -1,5 +1,6 @@
 
-import { existsSync, mkdirSync, readFileSync } from "node:fs"
+import { existsSync, mkdirSync, readFileSync, statSync } from "node:fs"
+import { remember } from "../../lib/bounded-map.ts"
 import { spawnSync } from "node:child_process"
 import { readJson, readJsonCached, writeJsonAtomic } from "../../lib/settings.ts"
 import path from "node:path"
@@ -79,12 +80,39 @@ function loadProjectPermissions(
 	)
 }
 
+const mergedRulesCache = new Map<string, { fingerprint: string; rules: PermissionRule[] }>()
+
+function fileStamp(path: string): string {
+	try {
+		const stats = statSync(path)
+		return `${stats.mtimeMs}:${stats.size}`
+	} catch {
+		return "-"
+	}
+}
+
+// Every tool call reads the merged rules (modes adjudication, mcp-gov). The
+// three files' stamps are the fingerprint; writers invalidate explicitly so a
+// same-millisecond rewrite of equal length is never served stale.
 export function loadMergedPermissionRules(cwd: string): PermissionRule[] {
-	return mergePermissionRules(
+	const globalPath = getConfigPath()
+	const fingerprint = [globalPath, getProjectPermissionsPath(cwd, false), getProjectPermissionsPath(cwd, true)]
+		.map(fileStamp)
+		.join("|")
+	const key = `${cwd}\0${globalPath}`
+	const cached = mergedRulesCache.get(key)
+	if (cached && cached.fingerprint === fingerprint) return cached.rules
+	const rules = mergePermissionRules(
 		loadGlobalPermissions(),
 		loadProjectPermissions(cwd, false),
 		loadProjectPermissions(cwd, true),
 	)
+	remember(mergedRulesCache, key, { fingerprint, rules }, 32)
+	return rules
+}
+
+export function invalidatePermissionRulesCache(): void {
+	mergedRulesCache.clear()
 }
 
 function normalizeRuleString(rule: string): string {
@@ -141,6 +169,7 @@ function writePermissionsToFile(
 		}
 
 		writeJsonAtomic(filePath, data)
+		invalidatePermissionRulesCache()
 		return true
 	} catch (err) {
 		console.warn(`[permission-modes] Failed to write ${filePath}:`, err)

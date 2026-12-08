@@ -1,5 +1,6 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
+import { randomUUID } from "node:crypto";
 
 import {
 	formatDuration,
@@ -90,9 +91,16 @@ export function atomicWriteGoalFile(ctx: GoalFileContext, rootRel: string, relPa
 	if (fs.existsSync(filePath) && fs.lstatSync(filePath).isSymbolicLink()) {
 		throw new Error(`Refusing to write symlinked goal file: ${relPath}`);
 	}
-	const tempPath = `${filePath}.${process.pid}.${Date.now()}.tmp`;
-	fs.writeFileSync(tempPath, content, "utf8");
-	fs.renameSync(tempPath, filePath);
+	const tempPath = `${filePath}.${randomUUID()}.tmp`;
+	try {
+		fs.writeFileSync(tempPath, content, "utf8");
+		fs.renameSync(tempPath, filePath);
+	} catch (error) {
+		try {
+			fs.unlinkSync(tempPath);
+		} catch {}
+		throw error;
+	}
 }
 
 export function safeUnlinkGoalFile(ctx: GoalFileContext, rootRel: string, relPath: string): void {

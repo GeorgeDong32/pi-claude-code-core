@@ -291,16 +291,31 @@ export default function permissionModesExtension(pi: ExtensionAPI): void {
     publishCapability,
   });
   const { refreshWorkingMessage } = statsPresenter;
+  // Streaming fires message_update dozens of times per second with the same
+  // cached numbers; a value-equal snapshot is not a state change and must not
+  // bump the revision (every publish deep-freezes the snapshot and fans out).
   function publishCapability(patch: Partial<PmCapability>): void {
     const prev = coreBus().snapshot().modes;
+    const meta = prev.meta ?? modeMetaData();
+    const workingStats =
+      patch.workingStats !== undefined ? patch.workingStats : prev.workingStats;
+    const usage = "usage" in patch ? (patch.usage ?? undefined) : prev.usage;
+    if (
+      patch.mode === undefined &&
+      (patch as { planPhase?: PlanPhase }).planPhase === undefined &&
+      prev.meta === meta &&
+      prev.workingStats === workingStats &&
+      JSON.stringify(prev.usage) === JSON.stringify(usage)
+    ) {
+      return;
+    }
     coreBus().publish({
       modes: {
         mode: (patch.mode ?? prev.mode) as "ask" | "plan" | "auto" | "bypass" | "",
         planPhase: (patch as { planPhase?: PlanPhase }).planPhase ?? prev.planPhase ?? plan.phase,
-        workingStats:
-          patch.workingStats !== undefined ? patch.workingStats : prev.workingStats,
-        usage: "usage" in patch ? (patch.usage ?? undefined) : prev.usage,
-        meta: prev.meta ?? modeMetaData(),
+        workingStats,
+        usage,
+        meta,
       },
     });
   }

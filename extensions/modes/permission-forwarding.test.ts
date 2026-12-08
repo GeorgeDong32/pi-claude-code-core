@@ -431,3 +431,25 @@ describe("forwarding poller: mtime short-circuit", () => {
 		poller.stop();
 	});
 });
+
+describe("W-PR2.3: pollForwardedResponse honours the agent's abort signal", () => {
+	it("returns null promptly when the signal fires instead of waiting for the timeout", async () => {
+		const agentDir = mkdtempSync(join(tmpdir(), "pf-abort-"))
+		try {
+			const controller = new AbortController()
+			setTimeout(() => controller.abort(), 20)
+			const started = Date.now()
+			const resp = await pollForwardedResponse(agentDir, "parent-1", "req-1", {
+				challenge: "c",
+				timeoutMs: 60_000,
+				pollIntervalMs: 50,
+				signal: controller.signal,
+			})
+			expect(resp).toBeNull()
+			expect(Date.now() - started).toBeLessThan(2_000)
+		} finally {
+			rmSync(agentDir, { recursive: true, force: true })
+		}
+	})
+})
+

@@ -165,6 +165,7 @@ export function createApprovalFlow(deps: ApprovalFlowDeps) {
 			});
 			const resp = await pollForwardedResponse(agentDir, parent, id, {
 				challenge,
+				signal: ctx.signal,
 			});
 			if (!resp?.approved) {
 				return {

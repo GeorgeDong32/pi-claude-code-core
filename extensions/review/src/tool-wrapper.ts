@@ -4,10 +4,19 @@ import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { coreBus } from "../../bus.js";
 import { runReportTool, type ReportToolSuccess } from "./report-tool.js";
 
-export function buildReportReply(result: ReportToolSuccess): string {
+export function buildReportReply(result: ReportToolSuccess, delivered = true): string {
 	const t = result.report.totals.bySeverity;
+	const summary = `pi-review result: ${result.verdict} · ${t.blocker} blocker · ${t.major} major · ${t.minor} minor · ${t.nit} nit`;
+	if (!delivered) {
+		return [
+			`Report persisted (runId ${result.runId}) but could not be posted to the chat: ${summary}`,
+			"Output the FULL markdown below verbatim as your final chat message — every line unchanged, no summarizing, no reformatting, no extra commentary before or after.",
+			"",
+			result.markdown,
+		].join("\n");
+	}
 	return [
-		`Report delivered to the user (runId ${result.runId}): pi-review result: ${result.verdict} · ${t.blocker} blocker · ${t.major} major · ${t.minor} minor · ${t.nit} nit.`,
+		`Report delivered to the user (runId ${result.runId}): ${summary}`,
 		"Reply with a one-line confirmation only — the report is already in the chat; do not repeat, summarize or reformat it. Answer follow-up questions from it.",
 	].join("\n");
 }
@@ -57,9 +66,14 @@ export function registerReviewReportTool(pi: ExtensionAPI): void {
 				});
 			} catch {
 			}
-			pi.sendMessage({ customType: "pi-review", content: result.markdown, display: true }, { triggerTurn: false });
+			let delivered = true;
+			try {
+				pi.sendMessage({ customType: "pi-review", content: result.markdown, display: true }, { triggerTurn: false });
+			} catch {
+				delivered = false;
+			}
 			return {
-				content: [{ type: "text", text: buildReportReply(result) }],
+				content: [{ type: "text", text: buildReportReply(result, delivered) }],
 				details: { runId: result.runId, verdict: result.verdict, report: result.report },
 			};
 		},
