@@ -26,7 +26,7 @@ import { registerCompactionLedgerProvider, registerCompactionSubscriber, type Co
 import { footerStatus, truncateText, displayObjectiveTitle, pauseReasonLabel, buildGoalRunningNotification } from "./goal-core.ts";
 import { renderGoalAuditEvent, renderGoalEvent, type GoalAuditEventDetails } from "./renderers.ts";
 import { registerQuestionnaireTools } from "./goal-questionnaire.ts";
-import { CREATE_GOAL_TOOL_NAME, PROPOSE_DRAFT_TOOL_NAME, SISYPHUS_STEP_TOOL_NAME } from "./goal-tool-names.ts";
+import { CREATE_GOAL_TOOL_NAME, PROPOSE_DRAFT_TOOL_NAME } from "./goal-tool-names.ts";
 import { asRecord, cloneGoal, goalFocusDetails, normalizeGoalRecord, normalizeGoalFocusEntry, nowIso, type AssistantMessageLike, type GoalFocusEntry, type GoalFocusReason, type GoalCreationConfig, type GoalEventDetails, type GoalRecord, type GoalUsage, FOCUS_ENTRY, GOAL_AUDIT_ENTRY, GOAL_EVENT_ENTRY, STATE_ENTRY, extractGoalIdFromInjectedMessage, goalDetails } from "./goal-record.ts";
 import { createGoalAccounting } from "./goal-accounting.ts";
 import { appendGoalEvent, readGoalLedger } from "./goal-ledger.ts";
@@ -267,7 +267,6 @@ export default function goalExtension(pi: ExtensionAPI, deps: { now?: () => numb
 			const active = new Set(pi.getActiveTools());
 			for (const name of goalExecutionWorkTools) active.add(name);
 			active.delete(CREATE_GOAL_TOOL_NAME);
-			active.delete(SISYPHUS_STEP_TOOL_NAME);
 			active.add("get_goal");
 			active.add(PROPOSE_DRAFT_TOOL_NAME);
 			pi.setActiveTools(Array.from(active));

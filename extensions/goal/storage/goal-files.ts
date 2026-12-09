@@ -140,7 +140,6 @@ ${goal.objective.trim()}
 
 - Status: ${statusLabel(goal)}
 - Auto-continue: ${goal.autoContinue ? "on" : "off"}
-- Sisyphus mode: ${goal.sisyphus ? "yes (prompt/criteria style)" : "no"}
 - Time spent: ${formatDuration(goal.usage.activeSeconds)}
 - Tokens used: ${formatTokenValue(goal.usage.tokensUsed)}
 - Cost: ${formatCostValue(goal.usage.costUsed)}${pauseBlock}

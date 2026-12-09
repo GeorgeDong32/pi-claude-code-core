@@ -35,7 +35,7 @@ ui 包装后(如 `effort/ui`),业务流因此可以对 fake await。
 ## CC 面板渲染器(2026-10-20)
 
 命令面板类输出(`/core`、`/memory*`、`/review-agents`、`/model-profile`、
-`/permissions`、`/outside-writes`、`/rules`)渲染为命令条 + `⏺` 摘要 +
+`/permissions`、`/rules`)渲染为命令条 + `⏺` 摘要 +
 `⎿` 正文,不再落回 pi 原生 `[customType]` 盒子。`modes-execute` 合成批准
 用户条 + 步骤列表;`plan-complete` 单行终态;`pi-rules-activate` 降为 dim
 `⎿` 块。命令条文本来自 core send 点新增的 `details.command` 显示元数据——

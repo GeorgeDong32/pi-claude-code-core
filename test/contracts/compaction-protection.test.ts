@@ -2,6 +2,12 @@ import { describe, expect, it } from "vitest";
 import { fauxAssistantMessage, fauxText, fauxThinking, fauxToolCall } from "@earendil-works/pi-ai";
 import { createCompactionHost } from "./support/compaction-host.ts";
 import { registerCompactionSubscriber, resetCompactionSeam } from "../../lib/compaction-seam.ts";
+import { COMPACTION_METRICS_ENTRY_TYPE } from "../../extensions/compaction/metrics.ts";
+
+const outcomeRows = (entries: Array<unknown>) =>
+	entries
+		.filter((e) => (e as { type?: string }).type === "custom" && (e as { customType?: string }).customType === COMPACTION_METRICS_ENTRY_TYPE && (e as { data?: { event?: string } }).data?.event === "outcome")
+		.map((e) => (e as { data?: { conflictEdit?: number; origin?: string } }).data as { conflictEdit?: number; origin?: string });
 
 const BIG = "x".repeat(16000);
 const AGGRESSIVE = {
@@ -152,11 +158,8 @@ describe("BLK-2 protection: reconciliation + seam exactness (APP-04/05/08, SM-02
 			await host.session.prompt("one");
 			await host.session.prompt("two");
 			await host.session.prompt("three");
-			const audit = host.sessionManager
-				.getBranch()
-				.filter((e) => e.type === "custom" && (e as { customType?: string }).customType === "cc-core-compaction")
-				.map((e) => (e as { data?: { conflictEdit?: number } }).data?.conflictEdit ?? 0);
-			expect(Math.max(0, ...audit)).toBeGreaterThanOrEqual(1);
+			const audit = outcomeRows(host.sessionManager.getBranch());
+			expect(Math.max(0, ...audit.map((row) => row.conflictEdit ?? 0))).toBeGreaterThanOrEqual(1);
 		} finally {
 			host.cleanup();
 		}
@@ -277,11 +280,10 @@ describe("BLK-5 protection: native empty summary is audited, not rewritten (FB-0
 			const native = host.sessionManager.getBranch().filter((e) => e.type === "compaction");
 			expect(native.length).toBe(1);
 			expect((native[0] as { fromHook?: boolean }).fromHook).toBeFalsy();
-			const audit = host.sessionManager
-				.getBranch()
-				.filter((e) => e.type === "custom" && (e as { customType?: string }).customType === "cc-core-compaction")
-				.map((e) => JSON.stringify((e as { data?: unknown }).data));
-			expect(audit.join(" ")).toContain("native");
+			const audit = outcomeRows(host.sessionManager.getBranch());
+			expect(JSON.stringify(audit)).toContain("native");
+			// W-C5 5.1: the standalone telemetry entry is gone for good.
+			expect(host.sessionManager.getBranch().some((e) => (e as { customType?: string }).customType === "cc-core-compaction")).toBe(false);
 		} finally {
 			host.cleanup();
 		}

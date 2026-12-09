@@ -118,7 +118,7 @@ describe("SM-02/03/04 goal (real factory on FakeHost)", () => {
 		const ctx = host.makeCtx({ cwd: project, ui: false, sessionEntries: [], idle: true });
 		writeActiveGoalFile(
 			{ cwd: project },
-			createGoal({ objective: "=== Goal ===\nObjective: seam integration", autoContinue, sisyphus: false }, Date.now()),
+			createGoal({ objective: "=== Goal ===\nObjective: seam integration", autoContinue }, Date.now()),
 		);
 		return { host, ctx };
 	}

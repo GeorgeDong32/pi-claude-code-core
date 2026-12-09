@@ -14,7 +14,6 @@ import {
 	ABORT_GOAL_TOOL_NAME,
 	CREATE_GOAL_TOOL_NAME,
 	PROPOSE_DRAFT_TOOL_NAME,
-	SISYPHUS_STEP_TOOL_NAME,
 	TWEAK_APPLY_TOOL_NAME,
 } from "./goal-tool-names.ts";
 import type { GoalCreationConfig, GoalRecord } from "./goal-record.ts";
@@ -119,25 +118,22 @@ pi.registerTool(defineTool({
 	description: "Create a new active pi goal and focus it. Hidden outside drafting flows; propose_goal_draft is the normal commit path.",
 	promptSnippet: "Create a persistent pi goal when the user explicitly asks for one or when a goal-drafting interview has converged.",
 	promptGuidelines: [
-		"Use create_goal only when the user explicitly asks to start a long-running goal, OR when a /goals or /sisyphus intent discussion has produced a concrete objective.",
+		"Use create_goal only when the user explicitly asks to start a long-running goal, OR when a /goals intent discussion has produced a concrete objective.",
 		"Creating a new goal focuses it and leaves other open goals untouched. Do not archive or replace existing goals unless the user explicitly asks through a user command.",
-		"Pass sisyphus=true only when the goal came out of /sisyphus intent discussion or /sisyphus-set, or when the user explicitly invoked Sisyphus mode.",
 	],
 	parameters: Type.Object({
-		objective: Type.String({ description: "Concrete objective to pursue. For Sisyphus goals this MUST be the full plan including numbered steps and per-step done criteria." }),
+		objective: Type.String({ description: "Concrete objective to pursue." }),
 		autoContinue: Type.Optional(Type.Boolean({ description: "Whether pi should keep sending continuation prompts until complete. Defaults to true." })),
-		sisyphus: Type.Optional(Type.Boolean({ description: "When true, mark this as a Sisyphus goal: the agent must execute strictly step-by-step, no skipping, no rushing, no improvising. Default false." })),
 	}),
 	executionMode: "sequential",
 	async execute(_toolCallId, params, _signal, _onUpdate, ctx) {
 		return {
-			content: [{ type: "text", text: "create_goal REJECTED: direct agent creation is disabled. Use /goals or /sisyphus with propose_goal_draft for confirmation, or have the user invoke /goals-set or /sisyphus-set for immediate creation." }],
+			content: [{ type: "text", text: "create_goal REJECTED: direct agent creation is disabled. Use /goals with propose_goal_draft for confirmation, or have the user invoke /goals-set for immediate creation." }],
 			details: goalDetails(lifecycle.focused()),
 		};
 	},
 	renderCall(args, theme) {
-		const prefix = args?.sisyphus ? "create_goal sisyphus " : "create_goal ";
-		return new Text(theme.fg("toolTitle", prefix) + theme.fg("muted", args?.objective ?? ""), 0, 0);
+		return new Text(theme.fg("toolTitle", "create_goal ") + theme.fg("muted", args?.objective ?? ""), 0, 0);
 	},
 	renderResult(result, _options, theme) {
 		return renderGoalResult(result, theme);
@@ -147,18 +143,15 @@ pi.registerTool(defineTool({
 pi.registerTool(defineTool({
 	name: PROPOSE_DRAFT_TOOL_NAME,
 	label: "Propose Goal Draft",
-	description: "Propose the goal draft in a /goals or /sisyphus discussion (Confirm creates it; Continue Chatting refines).",
+	description: "Propose the goal draft in a /goals discussion (Confirm creates it; Continue Chatting refines).",
 	promptSnippet: "Propose the drafted goal for Confirm / Continue Chatting.",
 	promptGuidelines: [
-		"sisyphus must match the discussion: /sisyphus -> true, /goals -> false (schema-enforced).",
-		"Sisyphus goals: keep the user's ordered steps and done criteria verbatim.",
 		"On 'continue chatting', ask what to change before proposing again.",
 		"create_goal is rejected on purpose: this is the only confirmation path.",
 	],
 	parameters: Type.Object({
-		objective: Type.String({ description: "Full goal text (sisyphus: numbered steps + done criteria)." }),
+		objective: Type.String({ description: "Full goal text (the === Goal === block: objective, success criteria, boundaries, constraints, if blocked)." }),
 		autoContinue: Type.Optional(Type.Boolean({ description: "Keep sending continuation prompts until complete (default true)." })),
-		sisyphus: Type.Optional(Type.Boolean({ description: "true for /sisyphus, false for /goals." })),
 	}),
 	executionMode: "sequential",
 	async execute(_toolCallId, params, _signal, _onUpdate, ctx) {
@@ -166,7 +159,6 @@ pi.registerTool(defineTool({
 			intent: lifecycle.confirmationIntent,
 			hasUnfinishedGoal: (() => { const g = lifecycle.focused(); return !!g && g.status !== "complete"; })(),
 			objective: params.objective,
-			sisyphus: params.sisyphus,
 		});
 		if (!validation.ok) {
 			if (validation.clearDrafting) {
@@ -183,9 +175,7 @@ pi.registerTool(defineTool({
 
 		const objective = validation.objective;
 		const autoContinueFlag = params.autoContinue ?? true;
-		const sisyphusFlag = validation.expectedSisyphus;
 		const draftSummary = buildDraftConfirmationText({
-			focus: activeIntent.focus,
 			originalTopic: activeIntent.originalTopic,
 			objective,
 			autoContinue: autoContinueFlag,
@@ -198,7 +188,7 @@ pi.registerTool(defineTool({
 			decision = "confirm";
 		} else {
 			try {
-				decision = await showProposalDialog(ctx, draftSummary, activeIntent.focus);
+				decision = await showProposalDialog(ctx, draftSummary);
 			} catch (err) {
 				const message = proposalDialogFailureMessage(err);
 				uiNotify(ctx, message, "error");
@@ -213,13 +203,12 @@ pi.registerTool(defineTool({
 			const config: GoalCreationConfig = {
 				objective,
 				autoContinue: autoContinueFlag,
-				sisyphus: sisyphusFlag,
 			};
 			lifecycle.handle({ tag: "draft-applied", kind: "goal" });
 			replaceGoal(config, ctx, false);
 			syncGoalTools();
 			return {
-				content: [{ type: "text", text: buildGoalCreatedReport({ objective, detailedSummary: detailedSummary(lifecycle.focused()), autoContinue: lifecycle.focused()?.autoContinue, sisyphus: lifecycle.focused()?.sisyphus }) }],
+				content: [{ type: "text", text: buildGoalCreatedReport({ objective, detailedSummary: detailedSummary(lifecycle.focused()), autoContinue: lifecycle.focused()?.autoContinue }) }],
 				details: goalDetails(lifecycle.focused(), "created"),
 				terminate: true,
 			};
@@ -233,8 +222,7 @@ pi.registerTool(defineTool({
 		};
 	},
 	renderCall(args, theme) {
-		const prefix = args?.sisyphus ? "propose_goal_draft sisyphus " : "propose_goal_draft ";
-		return new Text(theme.fg("toolTitle", prefix) + theme.fg("muted", truncateText(args?.objective ?? "", 80)), 0, 0);
+		return new Text(theme.fg("toolTitle", "propose_goal_draft ") + theme.fg("muted", truncateText(args?.objective ?? "", 80)), 0, 0);
 	},
 	renderResult(result, _options, theme) {
 		return renderGoalResult(result, theme);
@@ -450,41 +438,12 @@ pi.registerTool(defineTool({
 }));
 
 pi.registerTool(defineTool({
-	name: SISYPHUS_STEP_TOOL_NAME,
-	label: "Sisyphus Step Complete (Legacy)",
-	description: "Legacy compatibility tool. Current Sisyphus mode is a prompt/criteria style and no longer uses schema-tracked step completion.",
-	promptSnippet: "Legacy no-op: Sisyphus no longer requires step_complete.",
-	promptGuidelines: [
-		"Do not call this in normal operation. Sisyphus mode shares the normal goal lifecycle and completion gate.",
-		"Complete the goal with update_goal(status=complete) only when the full objective is actually satisfied.",
-	],
-	parameters: Type.Object({
-		stepIndex: Type.Integer({ minimum: 1, description: "Legacy step index. Ignored." }),
-		evidence: Type.String({ description: "Legacy evidence text. Ignored by the schema." }),
-		verifyCommand: Type.Optional(Type.String({ description: "Legacy field. Not executed." })),
-	}),
-	executionMode: "sequential",
-	async execute(_toolCallId, _params, _signal, _onUpdate, _ctx) {
-		return {
-			content: [{ type: "text", text: "step_complete is no longer required. Sisyphus is now a prompt/criteria style that uses the normal goal lifecycle. Continue working from the objective, or call update_goal(status=complete) only when the full objective is satisfied." }],
-			details: goalDetails(lifecycle.focused()),
-		};
-	},
-	renderCall(args, theme) {
-		return new Text(theme.fg("toolTitle", "step_complete legacy ") + theme.fg("muted", `#${args?.stepIndex ?? "?"}`), 0, 0);
-	},
-	renderResult(result, _options, theme) {
-		return renderGoalResult(result, theme);
-	},
-}));
-
-pi.registerTool(defineTool({
 	name: TWEAK_APPLY_TOOL_NAME,
 	label: "Apply Goal Tweak",
 	exposure: "codemode" as const,
 	description: "Atomically apply a /goal-tweak revision to the active goal (only during a /goal-tweak interview).",
 	parameters: Type.Object({
-		newObjective: Type.String({ description: "The complete revised objective text. For Sisyphus goals, preserve the Sisyphus style unless the user explicitly changes it." }),
+		newObjective: Type.String({ description: "The complete revised objective text." }),
 		changeSummary: Type.String({ description: "One-sentence description of what was changed (used in UI notification and tweak log)." }),
 	}),
 	executionMode: "sequential",

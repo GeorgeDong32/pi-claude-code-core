@@ -11,7 +11,7 @@ import { createGoal } from "../goal-record.ts";
 import { resetCoreBusForTests } from "../../bus.ts";
 import { buildPausedByAgentGoal, validateDraftingInterview, validateNoDraftingPhase } from "../goal-policy.ts";
 import { goalPrompt, continuationPrompt, sparseContinuationPrompt, goalTweakDraftingPrompt, pausedGoalPrompt, GOAL_MODE_SKELETON } from "../prompts/goal-prompts.ts";
-import { CREATE_GOAL_TOOL_NAME, PROPOSE_DRAFT_TOOL_NAME, QUESTION_TOOL_NAME, SISYPHUS_STEP_TOOL_NAME } from "../goal-tool-names.ts";
+import { CREATE_GOAL_TOOL_NAME, PROPOSE_DRAFT_TOOL_NAME, QUESTION_TOOL_NAME } from "../goal-tool-names.ts";
 
 const CODEMODE_TOOLS = ["update_goal", "pause_goal", "abort_goal", "apply_goal_tweak", "goal_question", "goal_questionnaire"];
 
@@ -72,7 +72,7 @@ test("declared set: identical with no goal, after a draft start, with an active 
 	try {
 		const factory = declared(f.host);
 		assert.ok(factory.includes("get_goal") && factory.includes(PROPOSE_DRAFT_TOOL_NAME));
-		assert.ok(!factory.includes(CREATE_GOAL_TOOL_NAME) && !factory.includes(SISYPHUS_STEP_TOOL_NAME), "hidden pair stays undeclared");
+		assert.ok(!factory.includes(CREATE_GOAL_TOOL_NAME), "hidden create_goal stays undeclared");
 		for (const name of CODEMODE_TOOLS) assert.ok(!factory.includes(name), `${name} never declared`);
 
 		await f.host.fire("session_start", { reason: "new" }, f.ctx);
@@ -81,7 +81,7 @@ test("declared set: identical with no goal, after a draft start, with an active 
 		assert.equal(declared(f.host), factory, "draft start");
 		await command(f, "goal-clear", "start over");
 
-		writeActiveGoalFile({ cwd: f.cwd }, createGoal({ objective: "=== Goal ===\nObjective: ship the decoder", autoContinue: true, sisyphus: false }, Date.UTC(2026, 10, 27)));
+		writeActiveGoalFile({ cwd: f.cwd }, createGoal({ objective: "=== Goal ===\nObjective: ship the decoder", autoContinue: true }, Date.UTC(2026, 10, 27)));
 		await f.host.fire("session_start", { reason: "new" }, f.ctx);
 		assert.equal(declared(f.host), factory, "active goal focused");
 		await command(f, "goal-pause", "waiting on a credential");
@@ -144,7 +144,7 @@ test("gates: the question tools answer only inside a goal interview", async () =
 test("get_goal: the action hint offers pause only while the goal is active", async () => {
 	const f = setup();
 	try {
-		const base = createGoal({ objective: "=== Goal ===\nObjective: ship the decoder", autoContinue: true, sisyphus: false }, Date.UTC(2026, 10, 27));
+		const base = createGoal({ objective: "=== Goal ===\nObjective: ship the decoder", autoContinue: true }, Date.UTC(2026, 10, 27));
 		writeActiveGoalFile({ cwd: f.cwd }, buildPausedByAgentGoal(base, { reason: "waiting on a credential", suggestedAction: "Set TOKEN and /goal-resume", updatedAt: new Date().toISOString() }));
 		await f.host.fire("session_start", { reason: "new" }, f.ctx);
 		const out = (await f.host.tools.get("get_goal")!.execute("g1", {}, undefined, undefined, f.ctx)) as { content: Array<{ text: string }> };
@@ -156,7 +156,7 @@ test("get_goal: the action hint offers pause only while the goal is active", asy
 });
 
 test("prompts: the skeleton names the codemode call form once; injected texts use the tools. form and never bare names", () => {
-	const goal = createGoal({ objective: "=== Goal ===\nObjective: ship it", autoContinue: true, sisyphus: false }, Date.UTC(2026, 10, 27)) as never;
+	const goal = createGoal({ objective: "=== Goal ===\nObjective: ship it", autoContinue: true }, Date.UTC(2026, 10, 27)) as never;
 	assert.match(GOAL_MODE_SKELETON, /codemode/);
 	assert.match(GOAL_MODE_SKELETON, /tools\.(update_goal|pause_goal|apply_goal_tweak)/);
 	for (const text of [goalPrompt(goal), continuationPrompt(goal), sparseContinuationPrompt(goal), goalTweakDraftingPrompt(goal as never, "hint"), pausedGoalPrompt(goal as never, ["- paused because: x"], "")]) {

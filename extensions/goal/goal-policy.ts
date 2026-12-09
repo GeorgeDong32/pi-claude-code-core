@@ -121,7 +121,7 @@ export function buildAbortedByAgentGoal<T extends GoalPolicyRecordLike>(goal: T,
 }
 
 export function validateResumeGoal(goal: GoalPolicyRecordLike | null): PolicyValidation {
-	if (!goal) return { ok: false, message: "No goal is set. Use /goals or /sisyphus to discuss, or /goals-set / /sisyphus-set to start immediately." };
+	if (!goal) return { ok: false, message: "No goal is set. Use /goals to discuss, or /goals-set to start immediately." };
 	if (goal.status === "complete") return { ok: false, message: "Goal is complete. Use /goals to discuss a new one or /goals-set to start immediately." };
 	if (goal.status === "active" && goal.autoContinue) return { ok: false, message: "Goal is already running." };
 	return { ok: true };
@@ -148,10 +148,9 @@ export function buildCompletionReport(args: { detailedSummary: string; completio
 	return lines.join("\n");
 }
 
-export function buildGoalCreatedReport(args: { objective: string; detailedSummary?: string | null; autoContinue?: boolean; sisyphus?: boolean }): string {
-	const noun = args.sisyphus ? "Sisyphus goal" : "Goal";
+export function buildGoalCreatedReport(args: { objective: string; detailedSummary?: string | null; autoContinue?: boolean }): string {
 	const mode = args.autoContinue === false ? "auto-continue off" : "auto-continue on";
-	return `${noun} set · ${mode}`;
+	return `Goal set · ${mode}`;
 }
 
 export function shouldQueueContinuation(goal: Pick<GoalPolicyRecordLike, "status" | "autoContinue"> | null): boolean {
@@ -159,7 +158,7 @@ export function shouldQueueContinuation(goal: Pick<GoalPolicyRecordLike, "status
 }
 
 
-export function shouldArmPostCompactReminder(goal: Pick<GoalPolicyRecordLike, "sisyphus" | "status"> | null): boolean {
+export function shouldArmPostCompactReminder(goal: Pick<GoalPolicyRecordLike, "status"> | null): boolean {
 	return !!goal && isRunnableStatus(goal.status);
 }
 

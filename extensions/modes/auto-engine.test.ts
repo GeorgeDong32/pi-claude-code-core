@@ -23,8 +23,6 @@ function makeEngine() {
 		getMode: () => "auto",
 		getFusionSchemaHint: () => "",
 		promptWithPermissionOptions: vi.fn(async () => undefined),
-		uiNotify: vi.fn(),
-		trackOutsideWrite: vi.fn(),
 	})
 }
 

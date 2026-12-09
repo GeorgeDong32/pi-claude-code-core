@@ -20,7 +20,7 @@
 | `agent-paths.ts` | 项目层/会话路径助手 | `agentDir`、`gitCanonicalRoot`(识别 worktree)、`localHostName`、`vaultNotesDir(cwd, vaultDir)` → `<vault>/<LocalHostName>-<项目>`(git 根 basename;home 目录 = `global-agent-config`)、`vaultNotesDirs` → 同一项目在所有机器上的目录,本机优先、`sessionsDirFor`(pi 的 `--<path>--` 命名;尊重 `PI_CODING_AGENT_SESSION_DIR`)。可选 `home` 参数保留 `<home>/.pi/agent` 布局给测试用 |
 | `usage-report.ts` | 转录外用量记录 | `appendSessionUsage(ctx, kind, message, note?)` → `sessionManager.appendUsage`(pi ≥ 1.8,否则 no-op);`withUsageRecording(registry, onResponse)` 包装 `complete()`。生产方:modes 分类器(`classifier`)、compaction 摘要器(`compaction`)、goal 审计器(`goal-audit`) |
 | `subagent.ts` | pi-subagents 进程事实 | 读 `PI_SUBAGENT_CHILD` / `PI_SUBAGENT_PARENT_SESSION` 环境变量:`isSubagentChildProcess`、`resolveParentSessionId`。调用方:modes(模式继承、审批转发)与 goal(子进程里不跑 goal 生命周期) |
-| `session-branch.ts` | 会话条目读取器 | 对 pi `sessionManager` 形状做结构化读取:`readBranchEntries` / `readBranchMessages` / `readCustomEntryData` / `readLeafId` / `readSessionId` / `readGitBranch` / `readSessionProjection`。调用方:modes(plan 会话、工作统计、转发)与 notes |
+| `session-branch.ts` | 会话条目读取器 | 对 pi `sessionManager` 形状做结构化读取:`readBranchEntries` / `readCustomEntryData` / `readLeafId` / `readSessionId` / `readGitBranch` / `readSessionProjection`。调用方:modes(plan 会话、工作统计、转发)与 notes |
 | `core-internal-tools.ts` | core 自家工具清单 | `CORE_INTERNAL_TOOL_NAMES`(`core-internal` 规则族免分类器放行的有界效果工具)与 `CORE_DECLARED_TOOL_NAMES`(core 注册的全部工具——mcp-gov 声明计量不能把它们算成 MCP);`isCoreOnlyCodemodeScript`、`canonicalizeCoreToolCall` |
 | `compaction-seam.ts` | 压缩通知 + ledger provider | `registerCompactionSubscriber`(before/after 钩子,每 entry 恰好一次)与 `registerCompactionLedgerProvider(name, fn)`:拥有磁盘状态的模块把 ledger 视图交给 compaction,compaction 不再读别人的文件(goal 注册 `goal`) |
 

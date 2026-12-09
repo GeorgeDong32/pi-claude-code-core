@@ -20,9 +20,10 @@ test("collapsed drafting with topic renders the user's words, not the protocol",
 	assert.equal(textOf(out), "\uf4de  Goal ship the retry decoder");
 });
 
-test("collapsed sisyphus drafting uses the Sisyphus noun", () => {
-	const out = renderGoalEvent(details({ objective: "ordered rollout", focus: "sisyphus" }), { expanded: false }, theme);
-	assert.equal(textOf(out), "\uf4de  Sisyphus ordered rollout");
+test("a legacy sisyphus-focus drafting event from an old session renders with the Goal noun", () => {
+	const legacy = details({ objective: "ordered rollout", focus: "sisyphus" as never });
+	const out = renderGoalEvent(legacy, { expanded: false }, theme);
+	assert.equal(textOf(out), "\uf4de  Goal ordered rollout");
 });
 
 test("collapsed drafting without a topic keeps the bare label", () => {

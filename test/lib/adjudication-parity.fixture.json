@@ -10,8 +10,7 @@
 			}
 		},
 		"sessionGrants": [],
-		"adjudications": {},
-		"outsideWriteCount": 0
+		"adjudications": {}
 	},
 	"bypass/bash dangerous": {
 		"result": "allow",
@@ -24,8 +23,7 @@
 			}
 		},
 		"sessionGrants": [],
-		"adjudications": {},
-		"outsideWriteCount": 0
+		"adjudications": {}
 	},
 	"bypass/deny rule still blocks (CC 1a)": {
 		"result": "block: Denied by permission rule [global]: Bash(curl:*)",
@@ -42,8 +40,7 @@
 			}
 		},
 		"sessionGrants": [],
-		"adjudications": {},
-		"outsideWriteCount": 0
+		"adjudications": {}
 	},
 	"bypass/ask rule still prompts (CC 1f, ui Block)": {
 		"result": "block: bash blocked by user",
@@ -70,8 +67,7 @@
 			}
 		},
 		"sessionGrants": [],
-		"adjudications": {},
-		"outsideWriteCount": 0
+		"adjudications": {}
 	},
 	"bypass/edit sensitive path prompts (CC 1g, ui Block)": {
 		"result": "block: edit blocked by user",
@@ -94,8 +90,7 @@
 			}
 		},
 		"sessionGrants": [],
-		"adjudications": {},
-		"outsideWriteCount": 0
+		"adjudications": {}
 	},
 	"bypass/mcp family default-ask auto-approves (W1)": {
 		"result": "allow",
@@ -108,8 +103,7 @@
 			}
 		},
 		"sessionGrants": [],
-		"adjudications": {},
-		"outsideWriteCount": 0
+		"adjudications": {}
 	},
 	"bypass/mcp family explicit ask rule prompts (W1, ui Block)": {
 		"result": "block: mcp__exa__search blocked by user",
@@ -136,8 +130,7 @@
 			}
 		},
 		"sessionGrants": [],
-		"adjudications": {},
-		"outsideWriteCount": 0
+		"adjudications": {}
 	},
 	"bypass/bash redirect onto .bashrc prompts (W3, ui Block)": {
 		"result": "block: bash blocked by user",
@@ -160,8 +153,7 @@
 			}
 		},
 		"sessionGrants": [],
-		"adjudications": {},
-		"outsideWriteCount": 0
+		"adjudications": {}
 	},
 	"bypass/bash cat .env denies via Read deny rule (W4)": {
 		"result": "block: Denied by permission rule [global]: Read(./.env) — bash references denied path \".env\". Adjust the rule, or scope/disable via bashPathChecks / PI_CORE_BASH_PATH_CHECKS.",
@@ -178,8 +170,7 @@
 			}
 		},
 		"sessionGrants": [],
-		"adjudications": {},
-		"outsideWriteCount": 0
+		"adjudications": {}
 	},
 	"ask/allow rule defeated by substitution (P0-1)": {
 		"result": "block: bash blocked by user",
@@ -206,8 +197,7 @@
 			}
 		},
 		"sessionGrants": [],
-		"adjudications": {},
-		"outsideWriteCount": 0
+		"adjudications": {}
 	},
 	"bypass/deny rule hits through bare nice wrapper (P2)": {
 		"result": "block: Denied by permission rule [global]: Bash(rm:*)",
@@ -224,8 +214,7 @@
 			}
 		},
 		"sessionGrants": [],
-		"adjudications": {},
-		"outsideWriteCount": 0
+		"adjudications": {}
 	},
 	"ask/bash write onto permission-modes.json prompts (P1-4)": {
 		"result": "block: bash blocked by user",
@@ -248,8 +237,7 @@
 			}
 		},
 		"sessionGrants": [],
-		"adjudications": {},
-		"outsideWriteCount": 0
+		"adjudications": {}
 	},
 	"ask/deny rule blocks read": {
 		"result": "block: Denied by permission rule [global]: Read(src/**)",
@@ -266,8 +254,7 @@
 			}
 		},
 		"sessionGrants": [],
-		"adjudications": {},
-		"outsideWriteCount": 0
+		"adjudications": {}
 	},
 	"ask/allow rule passes edit": {
 		"result": "allow",
@@ -284,8 +271,7 @@
 			}
 		},
 		"sessionGrants": [],
-		"adjudications": {},
-		"outsideWriteCount": 0
+		"adjudications": {}
 	},
 	"ask/ask rule prompts edit (ui Block)": {
 		"result": "block: edit blocked by user",
@@ -312,8 +298,7 @@
 			}
 		},
 		"sessionGrants": [],
-		"adjudications": {},
-		"outsideWriteCount": 0
+		"adjudications": {}
 	},
 	"ask/ask rule prompts edit (headless)": {
 		"result": "block: edit needs approval: no UI available. permission rule requires approval: Edit(src/**)",
@@ -330,8 +315,7 @@
 			}
 		},
 		"sessionGrants": [],
-		"adjudications": {},
-		"outsideWriteCount": 0
+		"adjudications": {}
 	},
 	"ask/ask rule prompts edit (ui Allow)": {
 		"result": "allow",
@@ -358,8 +342,7 @@
 			}
 		},
 		"sessionGrants": [],
-		"adjudications": {},
-		"outsideWriteCount": 0
+		"adjudications": {}
 	},
 	"plan/edit non-plan file blocked despite allow rule": {
 		"result": "block: Plan mode: only <CWD>/.pi/projects/<PID>/plan.md may be edited.",
@@ -376,8 +359,7 @@
 			}
 		},
 		"sessionGrants": [],
-		"adjudications": {},
-		"outsideWriteCount": 0
+		"adjudications": {}
 	},
 	"plan/plan file edit allowed": {
 		"result": "allow",
@@ -390,8 +372,7 @@
 			}
 		},
 		"sessionGrants": [],
-		"adjudications": {},
-		"outsideWriteCount": 0
+		"adjudications": {}
 	},
 	"plan/read passes": {
 		"result": "allow",
@@ -404,8 +385,7 @@
 			}
 		},
 		"sessionGrants": [],
-		"adjudications": {},
-		"outsideWriteCount": 0
+		"adjudications": {}
 	},
 	"plan/bash dangerous blocked": {
 		"result": "block: Plan mode: read-only commands only.\n  Command: rm -rf /tmp/x",
@@ -418,8 +398,7 @@
 			}
 		},
 		"sessionGrants": [],
-		"adjudications": {},
-		"outsideWriteCount": 0
+		"adjudications": {}
 	},
 	"plan/bash read-only passes": {
 		"result": "allow",
@@ -432,8 +411,7 @@
 			}
 		},
 		"sessionGrants": [],
-		"adjudications": {},
-		"outsideWriteCount": 0
+		"adjudications": {}
 	},
 	"plan/tool_search passes": {
 		"result": "allow",
@@ -446,8 +424,7 @@
 			}
 		},
 		"sessionGrants": [],
-		"adjudications": {},
-		"outsideWriteCount": 0
+		"adjudications": {}
 	},
 	"ask/mcp first-seen ui Block": {
 		"result": "block: mcp_exa_search blocked by user",
@@ -470,8 +447,7 @@
 			}
 		},
 		"sessionGrants": [],
-		"adjudications": {},
-		"outsideWriteCount": 0
+		"adjudications": {}
 	},
 	"ask/mcp first-seen ui Allow once": {
 		"result": "allow",
@@ -496,8 +472,7 @@
 		"sessionGrants": [],
 		"adjudications": {
 			"mcp_exa_search": "allow-once"
-		},
-		"outsideWriteCount": 0
+		}
 	},
 	"ask/mcp first-seen ui Allow for this session": {
 		"result": "allow",
@@ -522,8 +497,7 @@
 		"sessionGrants": [],
 		"adjudications": {
 			"mcp_exa_search": "session-grant"
-		},
-		"outsideWriteCount": 0
+		}
 	},
 	"ask/mcp first-seen ui Allow always": {
 		"result": "allow",
@@ -552,8 +526,7 @@
 		"sessionGrants": [],
 		"adjudications": {
 			"mcp_exa_search": "rule-allow"
-		},
-		"outsideWriteCount": 0
+		}
 	},
 	"ask/mcp first-seen headless (D6=B suggested rule)": {
 		"result": "block: mcp__exa__search (mcp_exa_search) needs approval: no UI available. Pre-approve it by adding the rule `mcp_exa_*` to your permission rules in a parent/interactive session, then retry this call.",
@@ -566,8 +539,7 @@
 			}
 		},
 		"sessionGrants": [],
-		"adjudications": {},
-		"outsideWriteCount": 0
+		"adjudications": {}
 	},
 	"ask/mcp family allow rule passes headless": {
 		"result": "allow",
@@ -586,8 +558,7 @@
 		"sessionGrants": [],
 		"adjudications": {
 			"mcp_exa_search": "rule-allow"
-		},
-		"outsideWriteCount": 0
+		}
 	},
 	"ask/mcp session grant passes headless": {
 		"result": "allow",
@@ -604,8 +575,7 @@
 		],
 		"adjudications": {
 			"mcp_exa_search": "session-grant"
-		},
-		"outsideWriteCount": 0
+		}
 	},
 	"ask/mcp explicit ask rule prompts (not first-seen)": {
 		"result": "block: mcp__exa__search blocked by user",
@@ -632,8 +602,7 @@
 			}
 		},
 		"sessionGrants": [],
-		"adjudications": {},
-		"outsideWriteCount": 0
+		"adjudications": {}
 	},
 	"ask/read inside passes": {
 		"result": "allow",
@@ -646,8 +615,7 @@
 			}
 		},
 		"sessionGrants": [],
-		"adjudications": {},
-		"outsideWriteCount": 0
+		"adjudications": {}
 	},
 	"ask/read outside prompts (ui Block)": {
 		"result": "block: read blocked by user",
@@ -670,8 +638,7 @@
 			}
 		},
 		"sessionGrants": [],
-		"adjudications": {},
-		"outsideWriteCount": 0
+		"adjudications": {}
 	},
 	"ask/read outside headless fails closed": {
 		"result": "block: read needs approval: no UI available. outside cwd on \"/tmp/parity-outside-target.txt\"",
@@ -684,8 +651,7 @@
 			}
 		},
 		"sessionGrants": [],
-		"adjudications": {},
-		"outsideWriteCount": 0
+		"adjudications": {}
 	},
 	"ask/edit inside ui Block": {
 		"result": "block: edit blocked by user on src/a.ts",
@@ -709,8 +675,7 @@
 			}
 		},
 		"sessionGrants": [],
-		"adjudications": {},
-		"outsideWriteCount": 0
+		"adjudications": {}
 	},
 	"ask/edit inside ui Allow": {
 		"result": "allow",
@@ -734,8 +699,7 @@
 			}
 		},
 		"sessionGrants": [],
-		"adjudications": {},
-		"outsideWriteCount": 0
+		"adjudications": {}
 	},
 	"ask/edit inside ui Allow always project": {
 		"result": "allow",
@@ -762,8 +726,7 @@
 			}
 		},
 		"sessionGrants": [],
-		"adjudications": {},
-		"outsideWriteCount": 0
+		"adjudications": {}
 	},
 	"ask/edit inside ui Allow always global": {
 		"result": "allow",
@@ -793,8 +756,7 @@
 			}
 		},
 		"sessionGrants": [],
-		"adjudications": {},
-		"outsideWriteCount": 0
+		"adjudications": {}
 	},
 	"ask/edit inside ui Allow all bypass": {
 		"result": "allow",
@@ -818,8 +780,7 @@
 			}
 		},
 		"sessionGrants": [],
-		"adjudications": {},
-		"outsideWriteCount": 0
+		"adjudications": {}
 	},
 	"ask/edit inside headless fails closed": {
 		"result": "block: edit needs approval: no UI available. on src/a.ts",
@@ -832,8 +793,7 @@
 			}
 		},
 		"sessionGrants": [],
-		"adjudications": {},
-		"outsideWriteCount": 0
+		"adjudications": {}
 	},
 	"ask/edit memory dir passes (carve-out)": {
 		"result": "block: edit needs approval: no UI available. on <HOME>/.pi/agent/memory/user/notes.md",
@@ -846,8 +806,7 @@
 			}
 		},
 		"sessionGrants": [],
-		"adjudications": {},
-		"outsideWriteCount": 0
+		"adjudications": {}
 	},
 	"ask/bash safe passes": {
 		"result": "allow",
@@ -860,8 +819,7 @@
 			}
 		},
 		"sessionGrants": [],
-		"adjudications": {},
-		"outsideWriteCount": 0
+		"adjudications": {}
 	},
 	"ask/bash unsafe prompts (ui Block)": {
 		"result": "block: bash blocked by user",
@@ -884,8 +842,7 @@
 			}
 		},
 		"sessionGrants": [],
-		"adjudications": {},
-		"outsideWriteCount": 0
+		"adjudications": {}
 	},
 	"ask/unknown tool passes": {
 		"result": "allow",
@@ -898,8 +855,7 @@
 			}
 		},
 		"sessionGrants": [],
-		"adjudications": {},
-		"outsideWriteCount": 0
+		"adjudications": {}
 	},
 	"ask/edit with then_run unsafe prompts": {
 		"result": "block: edit blocked by user",
@@ -922,8 +878,7 @@
 			}
 		},
 		"sessionGrants": [],
-		"adjudications": {},
-		"outsideWriteCount": 0
+		"adjudications": {}
 	},
 	"ask/edit with then_run safe falls through to edit dialog": {
 		"result": "block: edit blocked by user on src/a.ts",
@@ -947,8 +902,7 @@
 			}
 		},
 		"sessionGrants": [],
-		"adjudications": {},
-		"outsideWriteCount": 0
+		"adjudications": {}
 	},
 	"auto/read inside passes": {
 		"result": "allow",
@@ -961,8 +915,7 @@
 			}
 		},
 		"sessionGrants": [],
-		"adjudications": {},
-		"outsideWriteCount": 0
+		"adjudications": {}
 	},
 	"auto/read sensitive prompts (ui Block)": {
 		"result": "allow",
@@ -975,8 +928,7 @@
 			}
 		},
 		"sessionGrants": [],
-		"adjudications": {},
-		"outsideWriteCount": 0
+		"adjudications": {}
 	},
 	"auto/edit inside passes": {
 		"result": "allow",
@@ -989,8 +941,7 @@
 			}
 		},
 		"sessionGrants": [],
-		"adjudications": {},
-		"outsideWriteCount": 0
+		"adjudications": {}
 	},
 	"auto/bash tier1 passes": {
 		"result": "allow",
@@ -1003,8 +954,7 @@
 			}
 		},
 		"sessionGrants": [],
-		"adjudications": {},
-		"outsideWriteCount": 0
+		"adjudications": {}
 	},
 	"auto/bash tier2 passes": {
 		"result": "allow",
@@ -1017,8 +967,7 @@
 			}
 		},
 		"sessionGrants": [],
-		"adjudications": {},
-		"outsideWriteCount": 0
+		"adjudications": {}
 	},
 	"auto/bash dangerous prompts via local tier3 (ui Block)": {
 		"result": "block: bash blocked by user",
@@ -1041,8 +990,7 @@
 			}
 		},
 		"sessionGrants": [],
-		"adjudications": {},
-		"outsideWriteCount": 0
+		"adjudications": {}
 	},
 	"auto/bash dangerous headless fails closed": {
 		"result": "block: bash needs approval: no UI available. Risky bash (delete): rm -rf /tmp/x",
@@ -1055,8 +1003,7 @@
 			}
 		},
 		"sessionGrants": [],
-		"adjudications": {},
-		"outsideWriteCount": 0
+		"adjudications": {}
 	},
 	"auto/tool_search passes": {
 		"result": "allow",
@@ -1069,8 +1016,7 @@
 			}
 		},
 		"sessionGrants": [],
-		"adjudications": {},
-		"outsideWriteCount": 0
+		"adjudications": {}
 	},
 	"auto/unknown tool tier3 prompts (ui Block)": {
 		"result": "block: my_custom_tool blocked by user",
@@ -1093,8 +1039,7 @@
 			}
 		},
 		"sessionGrants": [],
-		"adjudications": {},
-		"outsideWriteCount": 0
+		"adjudications": {}
 	},
 	"auto/edit with then_run dangerous prompts (ui Block)": {
 		"result": "block: edit blocked by user",
@@ -1117,8 +1062,7 @@
 			}
 		},
 		"sessionGrants": [],
-		"adjudications": {},
-		"outsideWriteCount": 0
+		"adjudications": {}
 	},
 	"auto/mcp family allow passes": {
 		"result": "allow",
@@ -1137,8 +1081,7 @@
 		"sessionGrants": [],
 		"adjudications": {
 			"mcp_exa_search": "rule-allow"
-		},
-		"outsideWriteCount": 0
+		}
 	},
 	"ask/edit with then_run STRING unsafe prompts": {
 		"result": "block: edit blocked by user",
@@ -1161,8 +1104,7 @@
 			}
 		},
 		"sessionGrants": [],
-		"adjudications": {},
-		"outsideWriteCount": 0
+		"adjudications": {}
 	},
 	"auto/edit with then_run STRING dangerous prompts (ui Block)": {
 		"result": "block: edit blocked by user",
@@ -1185,8 +1127,7 @@
 			}
 		},
 		"sessionGrants": [],
-		"adjudications": {},
-		"outsideWriteCount": 0
+		"adjudications": {}
 	},
 	"plan/authorized mcp with command param is remote schema, not local shell (R2)": {
 		"result": "allow",
@@ -1205,8 +1146,7 @@
 		"sessionGrants": [],
 		"adjudications": {
 			"mcp_exa_search": "rule-allow"
-		},
-		"outsideWriteCount": 0
+		}
 	},
 	"ask/proxy-shaped mcp call (tool 'mcp' + input.tool, direct server env)": {
 		"result": "allow",
@@ -1219,8 +1159,7 @@
 			}
 		},
 		"sessionGrants": [],
-		"adjudications": {},
-		"outsideWriteCount": 0
+		"adjudications": {}
 	},
 	"plan/non-mcp family (webfetch url) — no generic-scan exemption concerns": {
 		"result": "allow",
@@ -1233,7 +1172,6 @@
 			}
 		},
 		"sessionGrants": [],
-		"adjudications": {},
-		"outsideWriteCount": 0
+		"adjudications": {}
 	}
 }

@@ -51,7 +51,7 @@ async function setupGoal(opts: { approved?: boolean; autoContinue?: boolean; sta
 		: { approved: false, disapproved: true, output: "<disapproved/> [C1] has no evidence", model: "fake-auditor" });
 	goalExtension(host.asPi(), { auditor: auditor as never } as never);
 	const ctx = host.makeCtx({ cwd, ui: true, idle: true });
-	const record = createGoal({ objective: "Ship it:\n[C1] first criterion", autoContinue: opts.autoContinue ?? false, sisyphus: false }, Date.UTC(2026, 10, 2));
+	const record = createGoal({ objective: "Ship it:\n[C1] first criterion", autoContinue: opts.autoContinue ?? false }, Date.UTC(2026, 10, 2));
 	writeActiveGoalFile({ cwd }, { ...record, status: opts.status ?? "active" });
 	await host.fire("session_start", { reason: "new" }, ctx);
 	await host.fire("turn_start", {}, ctx);

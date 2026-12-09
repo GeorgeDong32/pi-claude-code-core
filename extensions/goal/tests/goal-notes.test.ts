@@ -6,7 +6,7 @@ import { continuationPrompt, goalPrompt, userNoteBlock, resumeNoteBlock } from "
 
 function goal(overrides: Record<string, unknown> = {}) {
 	return {
-		...createGoal({ objective: "ship the thing", autoContinue: true, sisyphus: false }, Date.UTC(2026, 0, 2)),
+		...createGoal({ objective: "ship the thing", autoContinue: true }, Date.UTC(2026, 0, 2)),
 		...overrides,
 	};
 }

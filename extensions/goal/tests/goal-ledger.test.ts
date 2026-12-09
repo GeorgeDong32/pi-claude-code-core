@@ -36,7 +36,7 @@ test("goalLedgerPath resolves under .pi/goals", () => {
 
 test("appendGoalEvent creates ledger and appends event", () => {
   const ctx = tempCtx();
-  const event: GoalLedgerEvent = { type: "goal_created", goalId: "g1", objective: "test", sisyphus: false, autoContinue: true, at: new Date().toISOString() };
+  const event: GoalLedgerEvent = { type: "goal_created", goalId: "g1", objective: "test", autoContinue: true, at: new Date().toISOString() };
   appendGoalEvent(ctx, event);
 
   const result = readGoalLedger(ctx);
@@ -53,7 +53,6 @@ test("readGoalLedger caches by mtime and appendGoalEvent invalidates (C1)", () =
     type: "goal_created" as const,
     goalId: id,
     objective: "o",
-    sisyphus: false,
     autoContinue: true,
     at: new Date().toISOString(),
   });
@@ -102,7 +101,7 @@ test("readGoalLedger skips unknown event types", () => {
 
 test("reconstructGoalLedger tracks focus and status", () => {
   const events: GoalLedgerEvent[] = [
-    { type: "goal_created", goalId: "g1", objective: "o1", sisyphus: false, autoContinue: true, at: "2024-01-01T00:00:00.000Z" },
+    { type: "goal_created", goalId: "g1", objective: "o1", autoContinue: true, at: "2024-01-01T00:00:00.000Z" },
     { type: "goal_focused", goalId: "g1", reason: "created", at: "2024-01-01T00:00:01.000Z" },
     { type: "goal_paused", goalId: "g1", reason: "blocked", at: "2024-01-01T00:00:02.000Z" },
     { type: "goal_resumed", goalId: "g1", reason: "user", at: "2024-01-01T00:00:03.000Z" },
@@ -117,9 +116,9 @@ test("reconstructGoalLedger tracks focus and status", () => {
 
 test("reconstructGoalLedger marks terminal goals", () => {
   const events: GoalLedgerEvent[] = [
-    { type: "goal_created", goalId: "g1", objective: "o1", sisyphus: false, autoContinue: true, at: "2024-01-01T00:00:00.000Z" },
+    { type: "goal_created", goalId: "g1", objective: "o1", autoContinue: true, at: "2024-01-01T00:00:00.000Z" },
     { type: "goal_completed", goalId: "g1", at: "2024-01-01T00:00:01.000Z" },
-    { type: "goal_created", goalId: "g2", objective: "o2", sisyphus: false, autoContinue: true, at: "2024-01-01T00:00:02.000Z" },
+    { type: "goal_created", goalId: "g2", objective: "o2", autoContinue: true, at: "2024-01-01T00:00:02.000Z" },
     { type: "goal_aborted", goalId: "g2", reason: "obsolete", at: "2024-01-01T00:00:03.000Z" },
   ];
 
@@ -137,7 +136,7 @@ test("reconstructGoalLedger marks terminal goals", () => {
 
 test("reconstructGoalLedger clears focus when focused goal is terminal", () => {
   const events: GoalLedgerEvent[] = [
-    { type: "goal_created", goalId: "g1", objective: "o1", sisyphus: false, autoContinue: true, at: "2024-01-01T00:00:00.000Z" },
+    { type: "goal_created", goalId: "g1", objective: "o1", autoContinue: true, at: "2024-01-01T00:00:00.000Z" },
     { type: "goal_focused", goalId: "g1", reason: "created", at: "2024-01-01T00:00:01.000Z" },
     { type: "goal_completed", goalId: "g1", at: "2024-01-01T00:00:02.000Z" },
   ];
@@ -148,7 +147,7 @@ test("reconstructGoalLedger clears focus when focused goal is terminal", () => {
 
 test("reconstructGoalLedger captures auditor results", () => {
   const events: GoalLedgerEvent[] = [
-    { type: "goal_created", goalId: "g1", objective: "o1", sisyphus: false, autoContinue: true, at: "2024-01-01T00:00:00.000Z" },
+    { type: "goal_created", goalId: "g1", objective: "o1", autoContinue: true, at: "2024-01-01T00:00:00.000Z" },
     { type: "completion_requested", goalId: "g1", summary: "done", at: "2024-01-01T00:00:01.000Z" },
     { type: "audit_started", goalId: "g1", provider: "fireworks", model: "kimi", at: "2024-01-01T00:00:02.000Z" },
     { type: "audit_result", goalId: "g1", verdict: "disapproved", report: "missing tests", at: "2024-01-01T00:00:03.000Z" },
@@ -174,7 +173,7 @@ test("latestAuditorResultForGoal returns most recent result", () => {
 
 test("latestEventsForGoal returns capped recent events", () => {
   const events: GoalLedgerEvent[] = [
-    { type: "goal_created", goalId: "g1", objective: "o1", sisyphus: false, autoContinue: true, at: "2024-01-01T00:00:00.000Z" },
+    { type: "goal_created", goalId: "g1", objective: "o1", autoContinue: true, at: "2024-01-01T00:00:00.000Z" },
     { type: "goal_paused", goalId: "g1", reason: "a", at: "2024-01-01T00:00:01.000Z" },
     { type: "goal_paused", goalId: "g1", reason: "b", at: "2024-01-01T00:00:02.000Z" },
     { type: "goal_paused", goalId: "g1", reason: "c", at: "2024-01-01T00:00:03.000Z" },
@@ -188,9 +187,9 @@ test("latestEventsForGoal returns capped recent events", () => {
 
 test("latestGoalLifecycleEvent returns last event for goal", () => {
   const events: GoalLedgerEvent[] = [
-    { type: "goal_created", goalId: "g1", objective: "o1", sisyphus: false, autoContinue: true, at: "2024-01-01T00:00:00.000Z" },
+    { type: "goal_created", goalId: "g1", objective: "o1", autoContinue: true, at: "2024-01-01T00:00:00.000Z" },
     { type: "goal_paused", goalId: "g1", reason: "a", at: "2024-01-01T00:00:01.000Z" },
-    { type: "goal_created", goalId: "g2", objective: "o2", sisyphus: false, autoContinue: true, at: "2024-01-01T00:00:02.000Z" },
+    { type: "goal_created", goalId: "g2", objective: "o2", autoContinue: true, at: "2024-01-01T00:00:02.000Z" },
   ];
 
   const result = latestGoalLifecycleEvent(events, "g1");
@@ -204,7 +203,6 @@ test("appendGoalEvent handles multiple sequential appends", () => {
       type: "goal_created",
       goalId: `g${i}`,
       objective: `obj${i}`,
-      sisyphus: false,
       autoContinue: true,
       at: new Date().toISOString(),
     });
@@ -224,7 +222,7 @@ test("reconstructGoalLedger handles empty events", () => {
 
 test("reconstructGoalLedger defaults missing status to paused in goal_paused", () => {
   const events: GoalLedgerEvent[] = [
-    { type: "goal_created", goalId: "g1", objective: "o1", sisyphus: false, autoContinue: true, at: "2024-01-01T00:00:00.000Z" },
+    { type: "goal_created", goalId: "g1", objective: "o1", autoContinue: true, at: "2024-01-01T00:00:00.000Z" },
     { type: "goal_paused", goalId: "g1", reason: "user", at: "2024-01-01T00:00:01.000Z" },
   ];
   const state = reconstructGoalLedger(events);
@@ -265,7 +263,7 @@ test("appendGoalEvent persists goal_paused with status field", () => {
 
 test("reconstructGoalLedger handles repeated pause and resume events", () => {
   const events: GoalLedgerEvent[] = [
-    { type: "goal_created", goalId: "g1", objective: "o1", sisyphus: false, autoContinue: true, at: "2024-01-01T00:00:00.000Z" },
+    { type: "goal_created", goalId: "g1", objective: "o1", autoContinue: true, at: "2024-01-01T00:00:00.000Z" },
     { type: "goal_focused", goalId: "g1", reason: "created", at: "2024-01-01T00:00:01.000Z" },
     { type: "goal_paused", goalId: "g1", reason: "user", status: "paused", at: "2024-01-01T00:00:02.000Z" },
     { type: "goal_resumed", goalId: "g1", reason: "user", at: "2024-01-01T00:00:03.000Z" },
@@ -283,4 +281,18 @@ test("reconstructGoalLedger handles repeated pause and resume events", () => {
   assert.equal(g1?.latestStatus, "complete");
   assert.equal(g1?.completedAt, "2024-01-01T00:00:06.000Z");
   assert.equal(g1?.latestPauseReason, undefined);
+});
+
+test("W-C4: a legacy goal_created ledger line that still carries sisyphus is read, and new lines omit it", () => {
+  const ctx = tempCtx();
+  const ledgerPath = goalLedgerPath(ctx);
+  fs.mkdirSync(path.dirname(ledgerPath), { recursive: true });
+  fs.writeFileSync(ledgerPath, "{\"type\":\"goal_created\",\"goalId\":\"g1\",\"objective\":\"x\",\"sisyphus\":true,\"autoContinue\":true,\"at\":\"2024-01-01T00:00:00.000Z\"}\n", "utf8");
+  appendGoalEvent(ctx, { type: "goal_created", goalId: "g2", objective: "y", autoContinue: true, at: "2024-01-01T00:00:01.000Z" });
+
+  const result = readGoalLedger(ctx);
+  assert.equal(result.malformed, 0);
+  assert.deepEqual(result.events.map((e) => ("goalId" in e ? e.goalId : e.type)), ["g1", "g2"]);
+  assert.equal(Object.hasOwn(result.events[1]!, "sisyphus"), false);
+  cleanup(ctx);
 });

@@ -60,22 +60,20 @@ export function resolveSessionFocus(args: {
 
 export function goalSelectorLabel(goal: GoalRecord, focusedGoalId: string | null): string {
 	const marker = goal.id === focusedGoalId ? "*" : " ";
-	const mode = goal.sisyphus ? "sisyphus" : "goal";
 	const path = goal.activePath ? ` ${goal.activePath}` : "";
-	return `${marker} ${goal.id} | ${statusLabel(goal)} | ${mode} | ${truncateText(displayObjectiveTitle(goal.objective), 72)}${path}`;
+	return `${marker} ${goal.id} | ${statusLabel(goal)} | ${truncateText(displayObjectiveTitle(goal.objective), 72)}${path}`;
 }
 
 export function buildGoalListText(pool: ReadonlyMap<string, GoalRecord>, focusedGoalId: string | null): string {
 	const open = openGoalsFromPool(pool);
-	if (open.length === 0) return "No open goals. Use /goals <topic> or /sisyphus <topic> to discuss, or /goals-set <objective> / /sisyphus-set <objective> to start immediately.";
+	if (open.length === 0) return "No open goals. Use /goals <topic> to discuss, or /goals-set <objective> to start immediately.";
 	const lines = [`Open goals: ${open.length}`, ""];
 	for (const goal of open) {
 		const focused = goal.id === focusedGoalId ? "*" : " ";
-		const mode = goal.sisyphus ? "sisyphus" : "goal";
 		const usage = goal.usage.tokensUsed > 0 || goal.usage.activeSeconds > 0 || goal.usage.costUsed > 0
 			? ` · ${formatDuration(goal.usage.activeSeconds)} · ${formatTokenValue(goal.usage.tokensUsed).split(" ")[0]}${goal.usage.costUsed > 0 ? ` · ${formatCostValue(goal.usage.costUsed)}` : ""}`
 			: "";
-		lines.push(`${focused} ${goal.id} — ${statusLabel(goal)} · ${mode}${usage}`);
+		lines.push(`${focused} ${goal.id} — ${statusLabel(goal)}${usage}`);
 		lines.push(`  ${displayObjectiveTitle(goal.objective)}`);
 		if (goal.activePath) lines.push(`  ${goal.activePath}`);
 	}

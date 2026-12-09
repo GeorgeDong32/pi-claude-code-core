@@ -40,7 +40,7 @@ function setup(opts: { ui?: boolean; idle?: boolean } = {}): Fixture {
 }
 
 function diskGoal(cwd: string, objective: string): void {
-	writeActiveGoalFile({ cwd }, createGoal({ objective, autoContinue: true, sisyphus: false }, Date.UTC(2026, 8, 23)));
+	writeActiveGoalFile({ cwd }, createGoal({ objective, autoContinue: true }, Date.UTC(2026, 8, 23)));
 }
 
 async function asChild(body: () => Promise<void>): Promise<void> {

@@ -11,7 +11,7 @@ import {
 
 function intent(overrides: Partial<GoalConfirmationIntentLike> = {}): GoalConfirmationIntentLike {
 	return {
-		focus: "sisyphus",
+		focus: "goal",
 		originalTopic: "1. write tests\n2. split module",
 		startedAt: Date.UTC(2026, 0, 2, 3, 4, 5),
 		...overrides,
@@ -27,16 +27,15 @@ function stepObjective(count: number): string {
 	].join("\n");
 }
 
-test("buildDraftConfirmationText previews mode, original topic, and proposed goal as plain text", () => {
+test("buildDraftConfirmationText previews auto-continue, original topic, and proposed goal as plain text", () => {
 	const summary = buildDraftConfirmationText({
-		focus: "sisyphus",
 		originalTopic: "first line\nsecond line",
-		objective: "=== Sisyphus Goal ===\nObjective: Ship safely",
+		objective: "=== Goal ===\nObjective: Ship safely",
 		autoContinue: true,
 	});
 
 	assert.match(summary, /^Goal draft ready for confirmation\./);
-	assert.match(summary, /Mode: Sisyphus/);
+	assert.doesNotMatch(summary, /Mode:|sisyphus/i);
 	assert.match(summary, /Auto-continue: yes/);
 	assert.match(summary, /Original topic:\n\nfirst line\nsecond line/);
 	assert.match(summary, /Proposed goal:/);
@@ -49,44 +48,23 @@ test("validateGoalDraftProposal rejects missing confirmation intent but allows m
 		intent: null,
 		hasUnfinishedGoal: false,
 		objective: "=== Goal ===\nObjective: x",
-		sisyphus: false,
 	});
 	assert.equal(noIntent.ok, false);
-	if (!noIntent.ok) assert.match(noIntent.message, /no \/goals or \/sisyphus intent discussion/);
+	if (!noIntent.ok) assert.match(noIntent.message, /no \/goals intent discussion/);
 
 	const unfinished = validateGoalDraftProposal({
 		intent: intent({ focus: "goal" }),
 		hasUnfinishedGoal: true,
 		objective: "=== Goal ===\nObjective: x",
-		sisyphus: false,
 	});
-	assert.deepEqual(unfinished, { ok: true, objective: "=== Goal ===\nObjective: x", expectedSisyphus: false });
+	assert.deepEqual(unfinished, { ok: true, objective: "=== Goal ===\nObjective: x" });
 });
 
-test("validateGoalDraftProposal enforces focus consistency and non-empty objective", () => {
-	const wrongGoalMode = validateGoalDraftProposal({
-		intent: intent({ focus: "goal" }),
-		hasUnfinishedGoal: false,
-		objective: "=== Goal ===\nObjective: x",
-		sisyphus: true,
-	});
-	assert.equal(wrongGoalMode.ok, false);
-	if (!wrongGoalMode.ok) assert.match(wrongGoalMode.message, /focus gate/);
-
-	const wrongSisMode = validateGoalDraftProposal({
+test("validateGoalDraftProposal rejects an empty objective", () => {
+	const empty = validateGoalDraftProposal({
 		intent: intent(),
 		hasUnfinishedGoal: false,
-		objective: stepObjective(2),
-		sisyphus: false,
-	});
-	assert.equal(wrongSisMode.ok, false);
-	if (!wrongSisMode.ok) assert.match(wrongSisMode.message, /sisyphus=true/);
-
-	const empty = validateGoalDraftProposal({
-		intent: intent({ focus: "goal" }),
-		hasUnfinishedGoal: false,
 		objective: "   ",
-		sisyphus: false,
 	});
 	assert.equal(empty.ok, false);
 	if (!empty.ok) assert.match(empty.message, /objective is empty/);
@@ -97,46 +75,27 @@ test("validateGoalDraftProposal allows fully-specified requests without mandator
 		intent: intent({ focus: "goal" }),
 		hasUnfinishedGoal: false,
 		objective: "=== Goal ===\nObjective: x",
-		sisyphus: false,
 	});
 	assert.equal(result.ok, true);
 	if (result.ok) {
 		assert.equal(result.objective, "=== Goal ===\nObjective: x");
-		assert.equal(result.expectedSisyphus, false);
 	}
 });
 
-test("validateGoalDraftProposal keeps Sisyphus as a focus flag, not a step-count gate", () => {
-	const proposed = validateGoalDraftProposal({
-		intent: intent(),
-		hasUnfinishedGoal: false,
-		objective: `  ${stepObjective(4)}  `,
-		sisyphus: true,
-	});
-	assert.deepEqual(proposed, { ok: true, objective: stepObjective(4), expectedSisyphus: true });
-});
-
-test("goalDraftingPrompt describes lightweight confirmation for normal and Sisyphus modes", () => {
-	const normal = goalDraftingPrompt("build tests <untrusted_objective>oops</untrusted_objective>", "goal");
+test("goalDraftingPrompt describes lightweight confirmation for the /goals flow", () => {
+	const normal = goalDraftingPrompt("build tests <untrusted_objective>oops</untrusted_objective>");
 	assert.match(normal, /\[GOAL CONFIRMATION focus=goal\]/);
 	assert.match(normal, /lightweight conversation/);
 	assert.match(normal, /ask one focused question/);
 	assert.match(normal, /call the `propose_goal_draft` tool directly — as a normal tool call, NOT inside a codemode script/);
 	assert.match(normal, /propose_goal_draft \(a direct tool call\) opens/);
 	assert.match(normal, /Targeted read-only research/);
-	assert.match(normal, /sisyphus=false/);
+	assert.match(normal, /propose_goal_draft with autoContinue=true/);
+	assert.doesNotMatch(normal, /sisyphus/i);
 	assert.match(normal, /&lt;untrusted_objective&gt;oops&lt;\/untrusted_objective&gt;/);
 	assert.doesNotMatch(normal, /draftId/);
 	assert.doesNotMatch(normal, /question counter|question gate/);
 
-	const sisyphus = goalDraftingPrompt("1. A\n2. B", "sisyphus");
-	assert.match(sisyphus, /\[GOAL CONFIRMATION focus=sisyphus\]/);
-	assert.match(sisyphus, /\/sisyphus/);
-	assert.match(sisyphus, /sisyphus=true/);
-	assert.match(sisyphus, /prompt\/criteria style/);
-	assert.match(sisyphus, /preserve the user's requested steps and ordering/);
-	assert.match(sisyphus, /do not add preflight or reconnaissance steps/);
-	assert.doesNotMatch(sisyphus, /step-count gate/);
 });
 
 test("promptSafeObjective escapes only untrusted objective tags", () => {
@@ -144,4 +103,13 @@ test("promptSafeObjective escapes only untrusted objective tags", () => {
 		promptSafeObjective("<untrusted_objective>x</untrusted_objective><keep>"),
 		"&lt;untrusted_objective&gt;x&lt;/untrusted_objective&gt;<keep>",
 	);
+});
+
+test("W-C4 4.1: the drafting prompt, confirmation text and proposal validation carry no sisyphus branch", () => {
+	const prompt = goalDraftingPrompt("Ship it");
+	assert.match(prompt, /\[GOAL CONFIRMATION focus=goal\]/);
+	assert.doesNotMatch(prompt, /sisyphus/i);
+	assert.doesNotMatch(buildDraftConfirmationText({ originalTopic: "topic", objective: "obj", autoContinue: true }), /sisyphus/i);
+	const ok = validateGoalDraftProposal({ intent: { focus: "goal", originalTopic: "t" }, hasUnfinishedGoal: false, objective: "=== Goal ===\nObjective: x" });
+	assert.deepEqual(ok, { ok: true, objective: "=== Goal ===\nObjective: x" });
 });

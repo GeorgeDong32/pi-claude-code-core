@@ -42,7 +42,7 @@ function setup(): Fixture {
 }
 
 function diskGoal(cwd: string, objective: string): void {
-	writeActiveGoalFile({ cwd }, createGoal({ objective, autoContinue: true, sisyphus: true }, Date.UTC(2026, 10, 14)));
+	writeActiveGoalFile({ cwd }, createGoal({ objective, autoContinue: true }, Date.UTC(2026, 10, 14)));
 }
 
 function runEnd(stopReason: string, errorMessage?: string): unknown {

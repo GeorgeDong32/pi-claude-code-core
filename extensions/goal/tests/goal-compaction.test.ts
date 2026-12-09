@@ -12,7 +12,6 @@ function goal(overrides: Partial<GoalRecord> = {}): GoalRecord {
     status: "active",
     autoContinue: true,
     usage: { activeSeconds: 120, tokensUsed: 5000, costUsed: 0 },
-    sisyphus: false,
     createdAt: "2024-01-01T00:00:00.000Z",
     updatedAt: "2024-01-01T00:00:00.000Z",
     ...overrides,
@@ -22,7 +21,7 @@ function goal(overrides: Partial<GoalRecord> = {}): GoalRecord {
 test("buildGoalCompactSummary includes status, objective, usage, and recent events", () => {
   const g = goal({ id: "g1" });
   const events: GoalLedgerEvent[] = [
-    { type: "goal_created", goalId: "g1", objective: "o1", sisyphus: false, autoContinue: true, at: "2024-01-01T00:00:00.000Z" },
+    { type: "goal_created", goalId: "g1", objective: "o1", autoContinue: true, at: "2024-01-01T00:00:00.000Z" },
     { type: "goal_paused", goalId: "g1", reason: "missing tests", at: "2024-01-01T00:00:01.000Z" },
     { type: "goal_resumed", goalId: "g1", reason: "user", at: "2024-01-01T00:00:02.000Z" },
   ];
@@ -66,9 +65,9 @@ test("buildCompactionSummary produces full session snapshot", () => {
     ["g2", g2],
   ]);
   const events: GoalLedgerEvent[] = [
-    { type: "goal_created", goalId: "g1", objective: "Goal A", sisyphus: false, autoContinue: true, at: "2024-01-01T00:00:00.000Z" },
-    { type: "goal_created", goalId: "g2", objective: "Goal B", sisyphus: false, autoContinue: true, at: "2024-01-01T00:00:01.000Z" },
-    { type: "goal_created", goalId: "g3", objective: "Goal C", sisyphus: false, autoContinue: true, at: "2024-01-01T00:00:02.000Z" },
+    { type: "goal_created", goalId: "g1", objective: "Goal A", autoContinue: true, at: "2024-01-01T00:00:00.000Z" },
+    { type: "goal_created", goalId: "g2", objective: "Goal B", autoContinue: true, at: "2024-01-01T00:00:01.000Z" },
+    { type: "goal_created", goalId: "g3", objective: "Goal C", autoContinue: true, at: "2024-01-01T00:00:02.000Z" },
     { type: "goal_completed", goalId: "g3", at: "2024-01-01T00:00:03.000Z" },
   ];
 
@@ -93,7 +92,7 @@ test("buildCompactionSummary caps open goals and events", () => {
   for (let i = 0; i < 25; i++) {
     const g = goal({ id: `g${i}`, objective: `Goal ${i}`, status: "active" });
     goalsById.set(g.id, g);
-    events.push({ type: "goal_created", goalId: g.id, objective: g.objective, sisyphus: false, autoContinue: true, at: "2024-01-01T00:00:00.000Z" });
+    events.push({ type: "goal_created", goalId: g.id, objective: g.objective, autoContinue: true, at: "2024-01-01T00:00:00.000Z" });
   }
 
   const summary = buildCompactionSummary({ goalsById, focusedGoalId: "g0", ledgerEvents: events, capOpenGoals: 5, capEventsPerGoal: 2 });

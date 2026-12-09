@@ -31,7 +31,6 @@ test("serializeGoalFile and parseGoalFile round-trip metadata while allowing pro
 		const goal = createGoal({
 			objective: "=== Goal ===\nObjective: original",
 			autoContinue: true,
-			sisyphus: false,
 		}, Date.UTC(2026, 0, 2, 3, 4, 5));
 		const filePath = path.join(ctx.cwd, "goal.md");
 		const edited = serializeGoalFile(goal).replace(
@@ -56,7 +55,6 @@ test("goal file paths stay under active and archive roots even with unsafe metad
 		const goal = createGoal({
 			objective: "Persist safely",
 			autoContinue: true,
-			sisyphus: true,
 		}, Date.UTC(2026, 0, 2, 3, 4, 5));
 		const unsafe = { ...goal, activePath: "../escape.md", archivedPath: ".pi/goals/not-archive.md" };
 
@@ -82,11 +80,11 @@ test("readActiveGoalFiles scans deterministic safe active goal files only", () =
 	try {
 		mkdirSync(path.join(ctx.cwd, ".pi/goals"), { recursive: true });
 		const first = writeActiveGoalFile(ctx, {
-			...createGoal({ objective: "First", autoContinue: true, sisyphus: false }, Date.UTC(2026, 0, 2, 3, 4, 5)),
+			...createGoal({ objective: "First", autoContinue: true }, Date.UTC(2026, 0, 2, 3, 4, 5)),
 			id: "b-goal",
 		});
 		const second = writeActiveGoalFile(ctx, {
-			...createGoal({ objective: "Second", autoContinue: true, sisyphus: true }, Date.UTC(2026, 0, 1, 3, 4, 5)),
+			...createGoal({ objective: "Second", autoContinue: true }, Date.UTC(2026, 0, 1, 3, 4, 5)),
 			id: "a-goal",
 		});
 		writeFileSync(path.join(ctx.cwd, ".pi/goals", "active_goal_invalid.md"), "not json", "utf8");
@@ -129,3 +127,20 @@ test("W-PR2.2: a failed rename leaves no temporary file behind and the error pro
 	}
 });
 
+test("W-C4: serialized goal files no longer carry a Sisyphus mode line; legacy files with one still parse", () => {
+	const ctx = tempCtx();
+	try {
+		const goal = createGoal({ objective: "=== Goal ===\nObjective: plain", autoContinue: true }, Date.UTC(2026, 0, 2, 3, 4, 5));
+		const text = serializeGoalFile(goal);
+		assert.doesNotMatch(text, /sisyphus/i);
+		const legacyPath = path.join(ctx.cwd, "legacy.md");
+		const legacy = text.replace("- Auto-continue: on", "- Auto-continue: on\n- Sisyphus mode: yes (prompt/criteria style)");
+		writeFileSync(legacyPath, legacy, "utf8");
+		const parsed = parseGoalFile(legacyPath);
+		assert.ok(parsed);
+		assert.equal(parsed.id, goal.id);
+		assert.equal(Object.hasOwn(parsed, "sisyphus"), false);
+	} finally {
+		cleanup(ctx);
+	}
+});

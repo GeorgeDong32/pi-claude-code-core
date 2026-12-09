@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readdirSync, realpathSync } from "node:fs"
+import { existsSync, readdirSync, realpathSync } from "node:fs"
 import { remember } from "../../lib/bounded-map.ts"
 import { createHash } from "node:crypto"
 import { homedir } from "node:os"
@@ -208,12 +208,6 @@ export function hashPath(p: string): string {
 	return createHash("sha256").update(p).digest("hex").slice(0, 8)
 }
 
-export function getProjectTmpDir(cwd: string): string {
-	const id = getProjectId(cwd)
-	const dir = path.join(cwd, ".pi", "projects", id, "tmp", "outside-writes")
-	mkdirSync(dir, { recursive: true })
-	return dir
-}
 
 export function isInsideProject(
 	targetPath: string,

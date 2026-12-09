@@ -1,5 +1,3 @@
-import { readFileSync } from "node:fs";
-
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
 
 import {
@@ -26,8 +24,6 @@ import { readBranchEntries } from "../../lib/session-branch.ts";
 import { appendSessionUsage, withUsageRecording } from "../../lib/usage-report.ts";
 import { isAutoFallbackBash, isSafeCommand } from "./bash-analysis.ts";
 import { isOutsideCwd } from "./path-safety.ts";
-import { resolveWorkspacePath } from "./plan.ts";
-import { shortenPath } from "./ui/footer.ts";
 
 type Block = { block: true; reason: string } | undefined;
 
@@ -37,8 +33,6 @@ export interface AutoEngineDeps {
 	getMode(): string;
 	getFusionSchemaHint(toolName: string): string;
 	promptWithPermissionOptions(ctx: ExtensionContext, tool: string, input: Record<string, unknown>, label: string, category: string): Promise<Block>;
-	uiNotify(ctx: ExtensionContext, msg: string, level: "info" | "warning" | "error"): void;
-	trackOutsideWrite(cwd: string, record: { timestamp: string; originalPath: string; toolName: string; backupContent: string | null }): void;
 }
 
 export function createAutoEngine(deps: AutoEngineDeps) {
@@ -107,16 +101,6 @@ export function createAutoEngine(deps: AutoEngineDeps) {
     return { allow: true };
   }
 
-  function finishAutoTier3Allow(
-    ctx: ExtensionContext,
-    tool: string,
-    input: Record<string, unknown>,
-  ): undefined {
-    if (tool === "edit" || tool === "write") {
-      trackOutsideWriteIfNeeded(ctx, tool, String(input.path ?? ""));
-    }
-    return undefined;
-  }
 
   function classifierDenyBlock(tool: string, reason: string): Block {
     return { block: true, reason: buildYoloRejectionMessage(reason) };
@@ -177,7 +161,7 @@ export function createAutoEngine(deps: AutoEngineDeps) {
             );
           }
           classifierDenialState.current = recordClassifierSuccess(classifierDenialState.current);
-          return finishAutoTier3Allow(ctx, tool, input);
+          return undefined;
         },
       });
       if (outcome.ok) {
@@ -197,34 +181,7 @@ export function createAutoEngine(deps: AutoEngineDeps) {
       return deps.promptWithPermissionOptions(ctx, tool, input, local.reason, local.category);
     }
     classifierDenialState.current = recordClassifierSuccess(classifierDenialState.current);
-    return finishAutoTier3Allow(ctx, tool, input);
-  }
-
-  function trackOutsideWriteIfNeeded(
-    ctx: ExtensionContext,
-    tool: "edit" | "write",
-    pathStr: string,
-  ): void {
-    if (!pathStr || !isOutsideCwd(pathStr, ctx.cwd)) return;
-    const resolvedPath = resolveWorkspacePath(pathStr, ctx.cwd);
-    let backupContent: string | null = null;
-    try {
-      backupContent = readFileSync(resolvedPath, "utf-8");
-    } catch {
-      backupContent = null;
-    }
-    deps.trackOutsideWrite(ctx.cwd, {
-      timestamp: new Date().toISOString(),
-      originalPath: resolvedPath,
-      toolName: tool,
-      backupContent,
-    });
-    if (ctx.hasUI) {
-      deps.uiNotify(ctx, 
-        `📝 tracked outside-cwd ${tool}: ${shortenPath(resolvedPath)}`,
-        "info",
-      );
-    }
+    return undefined;
   }
 
   function describeTier3Review(
@@ -281,7 +238,6 @@ export function createAutoEngine(deps: AutoEngineDeps) {
 
 	return {
 		approveTier3,
-		trackOutsideWriteIfNeeded,
 		describeTier3Review,
 		collectClassifierSessionContext,
 		noteAllowed(): void {

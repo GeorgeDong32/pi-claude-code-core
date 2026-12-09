@@ -34,13 +34,7 @@ export type ComplianceEvent = {
 	timestamp: number;
 };
 
-export type InjectionEvent = {
-	kind: "injection";
-	signal: string;
-	timestamp: number;
-};
-
-export type ModesEventDetails = ModeEvent | ComplianceEvent | InjectionEvent;
+export type ModesEventDetails = ModeEvent | ComplianceEvent;
 
 export const MODES_EVENT_ENTRY = "pi-modes-event";
 

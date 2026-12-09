@@ -17,7 +17,7 @@ function ctxFor(name: string): GoalLedgerContext {
 }
 
 const ev = (goalId: string) =>
-	JSON.stringify({ type: "goal_created", at: new Date().toISOString(), goalId, objective: "o", sisyphus: false, autoContinue: true }) + "\n";
+	JSON.stringify({ type: "goal_created", at: new Date().toISOString(), goalId, objective: "o", autoContinue: true }) + "\n";
 
 describe("goal-ledger live JSONL read (cherry-batch1 B2-9)", () => {
 	it("a committed multi-line ledger reads back every complete event", () => {

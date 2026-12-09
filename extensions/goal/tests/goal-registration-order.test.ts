@@ -17,9 +17,7 @@ const COMMANDS = [
 	"goal-focus",
 	"goal-settings",
 	"goals",
-	"sisyphus",
 	"goals-set",
-	"sisyphus-set",
 	"goal-tweak",
 	"goal-clear",
 	"goal-abort",
@@ -35,7 +33,6 @@ const GOAL_TOOLS = [
 	"update_goal",
 	"pause_goal",
 	"abort_goal",
-	"step_complete",
 	"apply_goal_tweak",
 ];
 
@@ -112,12 +109,12 @@ test("E13a pin: the eight goal tools register in original order", () => {
 	assert.deepEqual(goalToolLog, GOAL_TOOLS.map((name) => `tool:${name}`));
 });
 
-test("E13a pin: goal tools are the LAST eight tool registrations (questionnaire tools first)", () => {
+test("E13a pin: goal tools are the LAST seven tool registrations (questionnaire tools first)", () => {
 	const { rec, pi } = record();
 	goalExtension(pi as never);
 	const toolEntries = rec.log.filter((entry) => entry.startsWith("tool:"));
-	const lastEight = toolEntries.slice(-8);
-	assert.deepEqual(lastEight, GOAL_TOOLS.map((name) => `tool:${name}`));
+	const lastGoalTools = toolEntries.slice(-GOAL_TOOLS.length);
+	assert.deepEqual(lastGoalTools, GOAL_TOOLS.map((name) => `tool:${name}`));
 });
 
 test("E13a pin: all fifteen pi.on handlers register in original order", () => {

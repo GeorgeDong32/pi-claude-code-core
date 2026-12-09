@@ -18,16 +18,13 @@ function usageLines(goal: GoalRecord): string[] {
 }
 
 export function detailedSummary(goal: GoalRecord | null): string {
-	if (!goal) return "No goal is set. Use /goals <topic> or /sisyphus <topic> to discuss, or /goals-set <objective> / /sisyphus-set <objective> to start immediately.";
+	if (!goal) return "No goal is set. Use /goals <topic> to discuss, or /goals-set <objective> to start immediately.";
 	const lines = [
 		`Goal: ${goal.objective}`,
 		`Status: ${statusLabel(goal)}`,
 		`Auto-continue: ${goal.autoContinue ? "on" : "off"}`,
 		...usageLines(goal),
 	];
-	if (goal.sisyphus) {
-		lines.push("Mode: Sisyphus (prompt/criteria variant; shared goal lifecycle)");
-	}
 	if (goal.activePath) lines.push(`File: ${goal.activePath}`);
 	if (goal.archivedPath) lines.push(`Archive: ${goal.archivedPath}`);
 	if (goal.stopReason) lines.push(`Stop reason: ${goal.stopReason}`);
@@ -41,7 +38,9 @@ export function detailedSummary(goal: GoalRecord | null): string {
 }
 
 export interface WidgetGoalProjection {
-	objective: string; status: string; sisyphus: boolean;
+	objective: string; status: string;
+	/** Always false: kept because the published CoreSnapshot schema (read by pi-claude-code-tui) carries it. */
+	sisyphus: boolean;
 	stopReason?: string; pauseReason?: string; pauseSuggestedAction?: string;
 	activePath?: string; archivedPath?: string; tokensUsed: number; activeSeconds: number; costUsed: number;
 }
@@ -50,7 +49,7 @@ export function widgetGoalProjection(goal: GoalRecord): WidgetGoalProjection {
 	return {
 		objective: goal.objective,
 		status: goal.status,
-		sisyphus: goal.sisyphus,
+		sisyphus: false,
 		...(goal.stopReason !== undefined ? { stopReason: goal.stopReason } : {}),
 		...(goal.pauseReason !== undefined ? { pauseReason: goal.pauseReason } : {}),
 		...(goal.pauseSuggestedAction !== undefined ? { pauseSuggestedAction: goal.pauseSuggestedAction } : {}),

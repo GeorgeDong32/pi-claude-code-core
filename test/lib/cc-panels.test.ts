@@ -14,7 +14,6 @@ import {
 	shapeCoreStatus,
 	shapeModelProfiles,
 	shapeModesExecute,
-	shapeOutsideWrites,
 	shapePermissions,
 	shapePlanComplete,
 	shapeReviewAgents,
@@ -179,19 +178,6 @@ describe("shapers — command-panel family", () => {
 		expect(parts.body).toContain("bash(git push) until 14:32");
 		expect(parts.body).toContain("clear with /permissions-clear-grants");
 	});
-
-	it("shapeOutsideWrites: count from the first line, snapshots as body", () => {
-		const parts = shapeOutsideWrites({
-			content: "Tracked outside-cwd writes (2):\n2026-10-20 14:32:10 · Write · /tmp/x (would restore)\n2026-10-20 14:33:00 · Edit · /tmp/y (would delete)",
-			details: { command: "/outside-writes" },
-		});
-		expect(parts).toEqual({
-			bar: "/outside-writes",
-			summary: "tracked outside-cwd writes: 2",
-			body: ["2026-10-20 14:32:10 · Write · /tmp/x (would restore)", "2026-10-20 14:33:00 · Edit · /tmp/y (would delete)"],
-		});
-	});
-
 	it("shapeRulesList: the shaper-side summary line gets middot separators", () => {
 		const parts = shapeRulesList({
 			content: "rules: 6 inline, 14 indexed, 8432/12000 chars, 9 activated this session\n\n### repo-conventions (inline)\n- tab indent",
@@ -253,7 +239,7 @@ describe("renderer safety + registration", () => {
 		expect(strip(rows[1]!)).toBe("⏺ mcp-gov · green — adapter connected, servers: exa");
 	});
 
-	it("registerCcPanels: registers all 10 core-owned customTypes exactly once", () => {
+	it("registerCcPanels: registers all 9 core-owned customTypes exactly once", () => {
 		const registered = new Map<string, unknown>();
 		const fakePi = {
 			registerMessageRenderer(customType: string, renderer: unknown) {
@@ -266,7 +252,6 @@ describe("renderer safety + registration", () => {
 			[
 				"model-profile-list",
 				"modes-execute",
-				"outside-writes-list",
 				"permissions-list",
 				"pi-core-status",
 				"pi-review-agents",

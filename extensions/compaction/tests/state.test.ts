@@ -1,14 +1,14 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { SessionRuntime, buildTelemetryEntry, TELEMETRY_ENTRY_TYPE, type CompactionTelemetryData } from "../state.ts";
+import { SessionRuntime, type CompactionOutcomeFields } from "../state.ts";
 import type { ReconcileResult } from "../apply.ts";
 import { DEFAULT_COMPACTION_CORE_SETTINGS, type CompactionSettings } from "../settings.ts";
 import { notifyAfter, notifyBefore, registerCompactionSubscriber, resetCompactionSeam } from "../../../lib/compaction-seam.ts";
 import type { PrecomputedSnapshot } from "../types.ts";
 
 function runtime(over: Partial<CompactionSettings> = {}) {
-	const emitted: CompactionTelemetryData[] = [];
+	const emitted: CompactionOutcomeFields[] = [];
 	const before: Array<Record<string, unknown>> = [];
 	const after: Array<Record<string, unknown>> = [];
 	const rt = new SessionRuntime({
@@ -74,11 +74,10 @@ test("boundary clock: observation + apply-time proposal tick once; unsafe/repeat
 	assert.equal(rt.state.turns, before + 1);
 });
 
-test("ST-01: telemetry entry type + frozen field set (SC-ENT-01)", () => {
-	const { type, data } = buildTelemetryEntry({ v: 1, outcome: "applied", origin: "precompute", validated: true, summaryChars: 500 });
-	assert.equal(type, TELEMETRY_ENTRY_TYPE);
-	assert.equal(type, "cc-core-compaction");
-	assert.deepEqual(Object.keys(data).sort(), ["outcome", "origin", "summaryChars", "validated", "v"].sort());
+test("W-C5 (SC-ENT-01 read-only): the runtime hands outcome fields to the metrics writer — no standalone telemetry entry, no schema version", () => {
+	const { rt, emitted } = runtime();
+	rt.onServed();
+	assert.deepEqual(emitted, [{ outcome: "served", origin: "native-backfill", validated: true }]);
 });
 
 test("APP-05/ST-01: committed — before (intent, no entryId) then after exactly once with the real entryId; telemetry applied", () => {

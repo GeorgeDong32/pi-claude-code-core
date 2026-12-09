@@ -1,7 +1,7 @@
 export type GoalStatus = "active" | "paused" | "complete";
 export type StopReason = "user" | "agent";
 export type GoalEventKind = "checkpoint" | "stale" | "drafting" | "active" | "paused" | "complete" | "aborted" | "resync";
-export type DraftingFocus = "goal" | "sisyphus";
+export type DraftingFocus = "goal";
 export type GoalFocusReason = "created" | "selected" | "resumed" | "completed" | "cleared" | "aborted" | "migrated";
 
 export interface GoalUsage {
@@ -16,7 +16,6 @@ export interface GoalRecord {
 	status: GoalStatus;
 	autoContinue: boolean;
 	usage: GoalUsage;
-	sisyphus: boolean;
 	createdAt: string;
 	updatedAt: string;
 	auditAttempts?: number;
@@ -56,7 +55,6 @@ export interface GoalEventDetails {
 export interface GoalCreationConfig {
 	objective: string;
 	autoContinue: boolean;
-	sisyphus: boolean;
 }
 
 export interface AssistantUsage {
@@ -127,7 +125,6 @@ export function createGoal(config: GoalCreationConfig, now = Date.now()): GoalRe
 		status: "active",
 		autoContinue: config.autoContinue,
 		usage: emptyUsage(),
-		sisyphus: config.sisyphus,
 		createdAt: timestamp,
 		updatedAt: timestamp,
 	};
@@ -153,7 +150,6 @@ export function normalizeGoalRecord(value: unknown): GoalRecord | null {
 	let status: GoalStatus = rawStatus === "complete" ? "complete" : rawStatus === "paused" ? "paused" : "active";
 	const autoContinue = typeof raw.autoContinue === "boolean" ? raw.autoContinue : true;
 	const usage = normalizeUsage(raw.usage);
-	const sisyphus = raw.sisyphus === true;
 
 	if (status === "paused" && autoContinue) {
 		status = "active";
@@ -165,7 +161,6 @@ export function normalizeGoalRecord(value: unknown): GoalRecord | null {
 		status,
 		autoContinue,
 		usage,
-		sisyphus,
 		createdAt: typeof raw.createdAt === "string" ? raw.createdAt : timestamp,
 		updatedAt: typeof raw.updatedAt === "string" ? raw.updatedAt : timestamp,
 		activePath: typeof raw.activePath === "string" ? raw.activePath : undefined,

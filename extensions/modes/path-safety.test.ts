@@ -2,7 +2,7 @@ import { describe, expect, it, beforeEach, afterEach } from "vitest";
 import { mkdtempSync, writeFileSync, mkdirSync, rmSync, symlinkSync, existsSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
-import { commandReferencesSensitivePath, commandTargetsOutsideCwd, findProjectRoot, getProjectId, getProjectTmpDir, hashPath, isCcSafetyPath, isInsideProject, isOutsideCwd, isSensitivePath } from "./path-safety.ts";
+import { commandReferencesSensitivePath, commandTargetsOutsideCwd, findProjectRoot, getProjectId, hashPath, isCcSafetyPath, isInsideProject, isOutsideCwd, isSensitivePath } from "./path-safety.ts";
 
 describe("isCcSafetyPath", () => {
 	it("sees a sensitive directory through a symlinked ancestor of a file that does not exist yet", () => {
@@ -223,42 +223,6 @@ describe("hashPath", () => {
 		expect(hashPath("")).toMatch(/^[a-f0-9]{8}$/);
 	});
 });
-
-describe("getProjectTmpDir", () => {
-	let tmpDir: string;
-
-	beforeEach(() => {
-		tmpDir = mkdtempSync(join(tmpdir(), "pm-tmp-"));
-	});
-
-	afterEach(() => {
-		rmSync(tmpDir, { recursive: true, force: true });
-	});
-
-	it("creates .pi/projects/<id>/tmp/outside-writes/", () => {
-		const result = getProjectTmpDir(tmpDir);
-		expect(existsSync(result)).toBe(true);
-		expect(result).toContain(".pi/projects/");
-		expect(result).toContain("/tmp/outside-writes");
-		expect(result.startsWith(tmpDir)).toBe(true);
-	});
-
-	it("uses existing project hash when present", () => {
-		mkdirSync(join(tmpDir, ".pi"), { recursive: true });
-		writeFileSync(
-			join(tmpDir, ".pi", "permission-modes-deadbeef.md"),
-			"",
-		);
-		expect(getProjectTmpDir(tmpDir)).toContain("/deadbeef/");
-	});
-
-	it("is idempotent (second call returns same path)", () => {
-		const a = getProjectTmpDir(tmpDir);
-		const b = getProjectTmpDir(tmpDir);
-		expect(a).toBe(b);
-	});
-});
-
 describe("isOutsideCwd with tilde", () => {
 	it("treats ~/outside as outside project cwd", () => {
 		const cwd = join(homedir(), "project")

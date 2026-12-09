@@ -39,11 +39,11 @@ function facts(patch: Partial<AdjudicationFacts>): AdjudicationFacts {
 }
 
 describe("decide: bypass", () => {
-	it("approves everything; edit/write carry outside-write tracking", () => {
+	it("approves everything (W-C1: edit/write no longer carry outside-write tracking)", () => {
 		expect(decide(facts({ mode: "bypass", tool: "bash", input: { command: "rm -rf /" } })))
 			.toEqual({ kind: "allow", effects: {} });
 		expect(decide(facts({ mode: "bypass", tool: "edit" })))
-			.toEqual({ kind: "allow", effects: { trackOutsideWrite: true } });
+			.toEqual({ kind: "allow", effects: {} });
 	});
 	it("W1: family default-ask auto-approves; explicit ask rule still prompts", () => {
 		expect(decide(facts({
@@ -64,9 +64,9 @@ describe("decide: bypass", () => {
 		expect(decide(facts({ mode: "bypass", tool: "edit", path: "~/.bashrc", pathCcSafety: true })))
 			.toMatchObject({ kind: "prompt", category: "sensitive-path" });
 		expect(decide(facts({ mode: "bypass", tool: "edit", path: "src/a.ts", pathSensitive: true })))
-			.toEqual({ kind: "allow", effects: { trackOutsideWrite: true } });
+			.toEqual({ kind: "allow", effects: {} });
 		expect(decide(facts({ mode: "bypass", tool: "write", path: "src/a.ts" })))
-			.toEqual({ kind: "allow", effects: { trackOutsideWrite: true } });
+			.toEqual({ kind: "allow", effects: {} });
 	});
 	it("W3: bash write-target check prompts in bypass; null (off/clean) allows", () => {
 		expect(decide(facts({
@@ -94,9 +94,9 @@ describe("decide: rule layer", () => {
 		expect(decide(facts({ verdict: deny, mode: "plan", tool: "edit" })))
 			.toEqual({ kind: "deny", reason: "Denied by permission rule [global]: Edit(src/**)" });
 	});
-	it("allow verdict: effects only for edit/write + family claims", () => {
+	it("allow verdict: no effects for a plain edit (W-C1); family claims still noted", () => {
 		expect(decide(facts({ verdict: allow, tool: "edit" })))
-			.toEqual({ kind: "allow", effects: { trackOutsideWrite: true } });
+			.toEqual({ kind: "allow", effects: {} });
 		expect(decide(facts({ verdict: allow, tool: "read" })))
 			.toEqual({ kind: "allow", effects: {} });
 		expect(decide(facts({

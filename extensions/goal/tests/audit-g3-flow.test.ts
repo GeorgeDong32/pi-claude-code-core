@@ -49,7 +49,7 @@ async function setupGoal(opts: { objective: string; auditAttempts?: number; audi
 		});
 	goalExtension(host.asPi(), { auditor: auditor as never } as never);
 	const ctx = host.makeCtx({ cwd, ui: true, idle: true });
-	const record = createGoal({ objective: opts.objective, autoContinue: false, sisyphus: false }, Date.UTC(2026, 9, 8));
+	const record = createGoal({ objective: opts.objective, autoContinue: false }, Date.UTC(2026, 9, 8));
 	if (opts.auditAttempts !== undefined) (record as { auditAttempts?: number }).auditAttempts = opts.auditAttempts;
 	writeActiveGoalFile({ cwd }, record);
 	await host.fire("session_start", { reason: "new" }, ctx);

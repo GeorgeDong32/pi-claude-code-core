@@ -279,8 +279,6 @@ describe("plan flow characterization (SPEC SR W-M)", () => {
 			"permissions-clear-grants",
 			"mode",
 			"plan-execute",
-			"outside-writes",
-			"undo-outside-writes",
 		])
 		expect(Array.from(pi.tools.keys())).toEqual(["plan_ready"])
 		expect(Array.from(pi.shortcuts.keys())).toEqual(["alt+i", "shift+tab"])

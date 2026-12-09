@@ -29,11 +29,6 @@ import {
 } from "./dangerous-permissions.ts";
 
 import {
-  buildInjectionWarningBlock,
-  scanBranchForInjectionSignals,
-} from "./injection-probe.ts";
-import {
-  readBranchMessages,
   readCustomEntryData,
   readGitBranch,
   readSessionId,
@@ -43,13 +38,11 @@ import {
   emptyBranchStatsState,
 } from "./branch-stats.ts";
 import { loadMergedPermissionRules } from "./permissions-loader.ts";
-import { planCcImport, executeCcImport, formatCcImportReport } from "./cc-import.ts";
 import {
   formatMergedRulesForDisplay,
   type PermissionRule,
 } from "./permissions.ts";
 import {
-  InjectionEvent,
   MODES_EVENT_ENTRY,
   MODES_MODE_SKELETON,
   ModeEvent,
@@ -64,12 +57,10 @@ import {
 	type ToolCallRequest,
 } from "./adjudicate.ts";
 import { interpretDecision } from "./interpret.ts";
-import { trackOutsideWrite } from "./outside-writes.ts";
 import { pathToolMatchesRuleContent } from "./path-permission-match.ts";
 import { createAdjudicationFacts } from "./adjudication-facts.ts";
 import { createApprovalFlow, type Block } from "./approval-flow.ts";
 import { createForwardingResponder } from "./forwarding-responder.ts";
-import { registerOutsideWritesCommands } from "./outside-writes-commands.ts";
 import { TodoItem, assistantMessageText, ensurePlanFile, isAssistantMessage } from "./plan.ts";
 import { createPlanSession, registerPlanSurfaces } from "./plan-session.ts";
 import {
@@ -97,7 +88,6 @@ let unregisterModesSeam: (() => void) | undefined;
 export default function permissionModesExtension(pi: ExtensionAPI): void {
   let fallbackAdapter = createFallbackAdapter({ hasUI: false, setWorkingMessage: () => {}, theme: { fg: (_r, s) => s } });
   let currentMode: Mode = "ask";
-  let lastInjectionSignal: string | null = null;
   let classifierConfig = resolveClassifierConfig(loadPermissionModesConfig());
   let autoModeConfig = resolveAutoModeConfig(loadPermissionModesConfig());
   let basePermissionRules: PermissionRule[] = [];
@@ -172,8 +162,6 @@ export default function permissionModesExtension(pi: ExtensionAPI): void {
     getFusionSchemaHint: (toolName) => facts.fusionSchemaHint(toolName),
     promptWithPermissionOptions: (...args) =>
       approval.promptWithPermissionOptions(...args),
-    uiNotify,
-    trackOutsideWrite,
   });
 
   function applyAutoModePermissionStrip(): void {
@@ -283,7 +271,6 @@ export default function permissionModesExtension(pi: ExtensionAPI): void {
         );
       },
     );
-    if (ctx.hasUI) uiNotify(ctx, `Mode: ${MODE_META[currentMode].label}`);
   }
 
   const statsPresenter = createStatsPresenter({
@@ -331,51 +318,8 @@ export default function permissionModesExtension(pi: ExtensionAPI): void {
 
   pi.registerCommand("permissions", {
     description:
-      "List merged permission rules (allow/deny/ask) from global + project config; 'import-cc [--dry-run]' imports Claude Code approved lists",
-    handler: async (args, ctx) => {
-      const raw = String(args ?? "").trim()
-      if (raw.startsWith("import-cc")) {
-        const dryRun = /\b--dry-run\b/.test(raw)
-        try {
-          const plan = planCcImport({ cwd: ctx.cwd })
-          if (dryRun) {
-            const text = formatCcImportReport(plan)
-            if (ctx.hasUI) {
-              pi.sendMessage(
-                {
-                  customType: "permissions-list",
-                  content: `${text}\n\n(dry run — nothing was written; rerun without --dry-run to import)`,
-                  details: { command: "/permissions import-cc --dry-run" },
-                  display: true,
-                },
-                { triggerTurn: false },
-              )
-            } else {
-              console.log(text)
-            }
-            return
-          }
-          const result = executeCcImport(plan, { cwd: ctx.cwd })
-          reloadMergedPermissionRules(ctx.cwd)
-          const text = formatCcImportReport(plan, result)
-          if (ctx.hasUI) {
-            pi.sendMessage(
-              {
-                customType: "permissions-list",
-                content: text,
-                details: { command: "/permissions import-cc" },
-                display: true,
-              },
-              { triggerTurn: false },
-            )
-          } else {
-            console.log(text)
-          }
-        } catch (err) {
-          console.warn("[permission-modes] import-cc failed:", err)
-        }
-        return
-      }
+      "List merged permission rules (allow/deny/ask) from global + project config",
+    handler: async (_args, ctx) => {
       reloadMergedPermissionRules(ctx.cwd);
       const text = formatMergedRulesForDisplay(mergedPermissionRules);
       const grants = listSessionGrants();
@@ -432,8 +376,6 @@ export default function permissionModesExtension(pi: ExtensionAPI): void {
 
   registerPlanSurfaces(pi, plan);
 
-  registerOutsideWritesCommands(pi);
-
 
     pi.registerShortcut("shift+tab", {
     description: "Cycle mode: Ask → Plan → Auto → Bypass",
@@ -469,12 +411,6 @@ export default function permissionModesExtension(pi: ExtensionAPI): void {
               path: tier3.path,
             }),
           recordAutoAllow: () => autoEngine.noteAllowed(),
-          trackOutsideWrite: (c) => {
-            const ctx = c.ctx as ExtensionContext;
-            if (c.tool === "edit" || c.tool === "write") {
-              autoEngine.trackOutsideWriteIfNeeded(ctx, c.tool, String(c.input.path ?? ""));
-            }
-          },
           noteFamilyAdjudication: (c, outcome) => approval.noteFamilyAdjudication(c.tool, c.input, outcome),
         },
         call,
@@ -522,24 +458,6 @@ export default function permissionModesExtension(pi: ExtensionAPI): void {
 
     const systemPromptBase =
       event?.systemPrompt ?? ctx?.getSystemPrompt?.() ?? "";
-
-    if (currentMode === "auto" || currentMode === "bypass") {
-      try {
-        const messages = readBranchMessages(ctx.sessionManager, 12);
-        const signal = scanBranchForInjectionSignals(
-          messages.length > 0 ? messages : (((ctx as any).messages ?? []) as never[]),
-        );
-        if (signal && signal !== lastInjectionSignal) {
-          lastInjectionSignal = signal;
-          sendModesEvent(
-            { kind: "injection", signal, timestamp: Date.now() } satisfies InjectionEvent,
-            buildInjectionWarningBlock(signal),
-          );
-        }
-      } catch (err) {
-        console.warn("[permission-modes] injection scan failed open:", err);
-      }
-    }
 
     const anchored = injectModePrompt(systemPromptBase, MODES_MODE_SKELETON);
     if (anchored !== systemPromptBase) return { systemPrompt: anchored };

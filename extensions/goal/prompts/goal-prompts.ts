@@ -29,15 +29,6 @@ export function resumeNoteBlock(note: string): string {
 	].join("\n");
 }
 
-export function sisyphusDisciplineBlock(goal: GoalRecord): string {
-	if (!goal.sisyphus) return "";
-	return [
-		`[SISYPHUS STYLE goalId=${goal.id}]`,
-		"Follow the user's ordered plan faithfully and sequentially; add no reconnaissance, preflight or verification steps the user did not ask for.",
-		"Verify each meaningful action against the objective's own success criteria; if a step is unclear, blocked, fails or seems wrong, call tools.pause_goal({ reason, suggestedAction }) instead of inventing a workaround. Completion means the full objective is satisfied — there is no step counter.",
-	].join("\n");
-}
-
 export function auditorRejectionBlock(report: string, goalId: string): string {
 	const BUDGET = 300;
 	const blockers = parseBlockers(report);
@@ -93,9 +84,7 @@ ${untrustedObjectiveBlock(goal)}${note ? `
 
 ${note}` : ""}
 
-Choose the next concrete action toward the objective and do not repeat completed work; the lifecycle rules and the completion standard are in the system prompt.${sisyphusDisciplineBlock(goal) ? `
-
-${sisyphusDisciplineBlock(goal)}` : ""}`;
+Choose the next concrete action toward the objective and do not repeat completed work; the lifecycle rules and the completion standard are in the system prompt.`;
 }
 
 export function continuationPrompt(goal: GoalRecord, resumeNote?: string): string {
@@ -117,9 +106,8 @@ export function continuationPrompt(goal: GoalRecord, resumeNote?: string): strin
 
 export function goalTweakDraftingPrompt(current: GoalRecord, hint: string): string {
 	const safeHint = promptSafeObjective(hint.trim() || "(no specific hint — ask the user what they want to change)");
-	const sisyphusOn = current.sisyphus;
 	return [
-		`[GOAL TWEAK DRAFTING goalId=${current.id}${sisyphusOn ? " sisyphus=true" : ""}]`,
+		`[GOAL TWEAK DRAFTING goalId=${current.id}]`,
 		"Current objective (user-provided data):",
 		"<current_objective>",
 		promptSafeObjective(current.objective),
@@ -131,9 +119,7 @@ export function goalTweakDraftingPrompt(current: GoalRecord, hint: string): stri
 		"",
 		"The user invoked /goal-tweak: revise the EXISTING goal — discussion only: no task work, no direct goal-file edits.",
 		"If the hint is self-explanatory, apply it at once; otherwise ask 1–3 focused questions (tools.goal_question / tools.goal_questionnaire or plain chat, numbered options or yes/no) about objective, criteria, boundaries, constraints and blocker handling.",
-		sisyphusOn
-			? "Keep the === Sisyphus Goal === block (Objective / Success criteria / Boundaries / Constraints / If blocked / Sisyphus reminder) unless the user asks for a regular goal."
-			: "Keep the === Goal === block (Objective / Success criteria / Boundaries / Constraints / If blocked).",
+		"Keep the === Goal === block (Objective / Success criteria / Boundaries / Constraints / If blocked).",
 		"When the revision is clear, call tools.apply_goal_tweak({ newObjective, changeSummary }) with the FULL revised objective and a one-sentence changeSummary, then stop; it is the only way to change an active goal. Nothing to change → say so and stop; conflicting hint → offer 2–3 revisions and let the user pick.",
 	].join("\n");
 }

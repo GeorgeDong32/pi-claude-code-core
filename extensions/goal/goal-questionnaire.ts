@@ -454,9 +454,8 @@ export async function runGoalQuestionnaire(ctx: ExtensionContext, rawQuestions: 
 export async function showProposalDialog(
 	ctx: ExtensionContext,
 	confirmationText: string,
-	focus: GoalDraftingFocus,
 ): Promise<ProposalDecision> {
-	const headerTitle = focus === "sisyphus" ? "Confirm Sisyphus Goal Draft" : "Confirm Goal Draft";
+	const headerTitle = "Confirm Goal Draft";
 	const result = await runGoalQuestionnaire(ctx, [{
 		id: "confirm",
 		question: headerTitle,

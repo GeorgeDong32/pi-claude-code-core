@@ -68,24 +68,6 @@ export function readBranchEntriesStrict(sessionManager: unknown): BranchEntry[] 
 	}
 }
 
-export function readBranchMessages(
-	sessionManager: unknown,
-	tail?: number,
-): BranchAgentMessage[] {
-	const messages: BranchAgentMessage[] = []
-	if (tail !== undefined && tail <= 0) return messages
-	const keep = tail ?? Number.POSITIVE_INFINITY
-	for (const entry of readBranchEntries(sessionManager)) {
-		if (entry?.type !== "message") continue
-		const msg = (entry as BranchMessageEntry).message
-		if (msg && (msg.role === "user" || msg.role === "assistant" || msg.role === "toolResult")) {
-			messages.push(msg)
-			if (messages.length > keep) messages.shift()
-		}
-	}
-	return messages
-}
-
 export function readCustomEntryData(
 	sessionManager: unknown,
 	customType: string,

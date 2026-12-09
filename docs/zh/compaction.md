@@ -11,11 +11,12 @@ fallback 腿可在 `session_before_compact` 向原生路径供稿（预computed 
 
 ## 运行期插桩（SC-MET-01）
 
-仅 `on` 模式新增独立 display-only entry `cc-core-compaction-metrics` v1：
+仅 `on` 模式写 display-only entry `cc-core-compaction-metrics` v1 的阶段行：
 compute-start/compute-ready/proposal/applied/fallback-start/fallback-end。
 只记录时间、随机关联 id、token 压力与有效阈值、配置比例、阶段/降级状态和耗时；
-不含对话、摘要正文、文件路径或凭据。`off`/`shadow` 不写此类 entry，
-冻结的 ST-01 字段与压缩参数均不变。
+不含对话、摘要正文、文件路径或凭据。压缩参数不变。
+
+自 2026-12-09（去冗余 spec W-C5）起这是唯一的压缩日志：不再写旧的 `cc-core-compaction` 遥测（SC-ENT-01），每个周期终态——applied / served / discarded / fellthrough / infeasible / refused，连同 reason、origin、validated 标志以及 `conflictEdit`、`summaryModelFallback`、`ledger`、`cutClass`、`summaryChars`、`tokensBefore`/`tokensAfter`、`computeMs`/`applyMs`/`waitedMs` 调试字段——都作为同一 entry 的 `event: "outcome"` 行写入，`on` 与 `shadow` 都写（shadow 模式的原生摘要审计因此保留）。outcome 行不带 token、阈值、阶段字段；`summarizeCompactionMetrics` 与回放脚本只统计阶段行；该日期之前写的会话文件里的 `cc-core-compaction` 条目仍可读。
 
 在本仓库本地聚合会话文件（不调模型、不访问网络）：
 
@@ -189,7 +190,7 @@ Air 推导阈值约 251.6K–643.6K，语料差异不能解释成 Air 的硬件�
 ## 默认开启后实测（2026-11-14）
 
 用户批准的默认开启（2026-11-11 落地）后的首次只读采集。方法：检索两台机器
-`~/.pi/agent/sessions/` 下含 `cc-core-compaction` / `cc-core-compaction-metrics`
+`~/.pi/agent/sessions/` 下含 `cc-core-compaction`（2026-12-09 前的遥测条目）/ `cc-core-compaction-metrics`
 条目的会话 JSONL，复制到仓库外的 /tmp 私有临时目录分析，评估后删除；
 只输出计数与时长，不输出会话正文；Air 经只读 ssh 取数。
 

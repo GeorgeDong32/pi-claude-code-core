@@ -13,7 +13,7 @@ describe("core-internal tool names", () => {
 		for (const name of ["get_goal", "propose_goal_draft", "update_goal", "pause_goal", "abort_goal", "apply_goal_tweak", "goal_question", "goal_questionnaire", "session_recall", "obs_recall", "pi_review_report"]) {
 			expect(CORE_INTERNAL_TOOL_NAMES.has(name), name).toBe(true);
 		}
-		for (const name of ["create_goal", "step_complete", "plan_ready", "bash", "write", "codemode"]) {
+		for (const name of ["create_goal", "plan_ready", "bash", "write", "codemode"]) {
 			expect(CORE_INTERNAL_TOOL_NAMES.has(name), name).toBe(false);
 		}
 		expect(canonicalCoreToolId("update_goal")).toBe("Core(update_goal)");
@@ -24,7 +24,7 @@ describe("core-internal tool names", () => {
 describe("core declared tool names", () => {
 	it("is every tool core registers: the internal set plus the draft-time, plan and bg tools", () => {
 		for (const name of CORE_INTERNAL_TOOL_NAMES) expect(CORE_DECLARED_TOOL_NAMES.has(name)).toBe(true);
-		for (const name of ["create_goal", "step_complete", "plan_ready", "TaskOutput", "TaskList", "TaskStop"]) {
+		for (const name of ["create_goal", "plan_ready", "TaskOutput", "TaskList", "TaskStop"]) {
 			expect(CORE_DECLARED_TOOL_NAMES.has(name)).toBe(true);
 		}
 		expect(CORE_DECLARED_TOOL_NAMES.has("bash")).toBe(false);

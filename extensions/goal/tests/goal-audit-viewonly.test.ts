@@ -35,7 +35,7 @@ async function setupGoal() {
 	const auditor = async () => ({ approved: true, disapproved: false, output: "<approved/>", model: "fake-auditor" });
 	goalExtension(host.asPi(), { auditor: auditor as never } as never);
 	const ctx = host.makeCtx({ cwd, ui: true, idle: true });
-	const record = createGoal({ objective: OBJECTIVE, autoContinue: false, sisyphus: false }, Date.UTC(2026, 10, 2));
+	const record = createGoal({ objective: OBJECTIVE, autoContinue: false }, Date.UTC(2026, 10, 2));
 	writeActiveGoalFile({ cwd }, record);
 	await host.fire("session_start", { reason: "new" }, ctx);
 	await host.fire("turn_start", {}, ctx);

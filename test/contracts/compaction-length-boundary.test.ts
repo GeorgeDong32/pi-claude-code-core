@@ -7,10 +7,13 @@
 import { describe, expect, it, vi } from "vitest";
 import { fauxAssistantMessage, fauxText, fauxToolCall } from "@earendil-works/pi-ai";
 import { createCompactionHost } from "./support/compaction-host.ts";
-import { metricFromEntry, summarizeCompactionMetrics, type CompactionMetric } from "../../extensions/compaction/metrics.ts";
+import { metricFromEntry, summarizeCompactionMetrics, type CompactionMetric, type CompactionOutcomeMetric, type CompactionPhaseMetric } from "../../extensions/compaction/metrics.ts";
 import { SessionRuntime } from "../../extensions/compaction/state.ts";
 
-const metricsOf = (entries: unknown[]) => entries.map(metricFromEntry).filter((row): row is CompactionMetric => row !== undefined);
+const isPhase = (row: CompactionMetric): row is CompactionPhaseMetric => row.event !== "outcome";
+const isOutcome = (row: CompactionMetric): row is CompactionOutcomeMetric => row.event === "outcome";
+const metricsOf = (entries: unknown[]) => entries.map(metricFromEntry).filter((row): row is CompactionPhaseMetric => row !== undefined && isPhase(row));
+const outcomesOf = (entries: unknown[]) => entries.map(metricFromEntry).filter((row): row is CompactionOutcomeMetric => row !== undefined && isOutcome(row));
 
 const AGGRESSIVE = {
 	targetPostRatio: 0.5,
@@ -134,6 +137,14 @@ describe("BLK-1 protection: ready snapshot + length boundary (POL-07/INV-11)", (
 			expect(applied.tokens).toBe(proposed.tokens);
 			expect(applied.tn).toBe(4000);
 			expect(summarizeCompactionMetrics([metrics]).earlyCommits).toBe(1);
+			// W-C5 5.1 on a real host: the outcome rides the same log; the standalone entry is gone.
+			const outcomes = outcomesOf(branch);
+			expect(outcomes.map((row) => `${row.outcome}:${row.reason ?? ""}`)).toEqual(["applied:"]);
+			expect(outcomes[0]).toMatchObject({ origin: "precompute", validated: true });
+			expect(typeof outcomes[0]!.summaryChars).toBe("number");
+			expect(outcomes[0]).toHaveProperty("computeMs");
+			expect(outcomes[0]).toHaveProperty("applyMs");
+			expect(branch.some((e) => (e as { customType?: string }).customType === "cc-core-compaction")).toBe(false);
 			const boundaries = host.events.filter((event) => event.name === "turn_end" || event.name === "agent_before_settle");
 			expect(observedRuntime?.state.turns).toBe(boundaries.length);
 		} finally {

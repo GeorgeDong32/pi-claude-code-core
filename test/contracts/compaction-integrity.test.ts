@@ -35,8 +35,9 @@ const grow = (mass: number) => [
 const precompute = (entry: unknown) => (entry as { details?: { ccCore?: { origin?: string } } }).details?.ccCore?.origin === "precompute";
 const telemetry = (entries: unknown[]) =>
 	entries
-		.filter((e) => (e as { type?: string }).type === "custom" && (e as { customType?: string }).customType === "cc-core-compaction")
-		.map((e) => (e as { data?: { outcome?: string; reason?: string } }).data);
+		.filter((e) => (e as { type?: string }).type === "custom" && (e as { customType?: string }).customType === "cc-core-compaction-metrics")
+		.map((e) => (e as { data?: { event?: string; outcome?: string; reason?: string } }).data)
+		.filter((data) => data?.event === "outcome");
 
 afterEach(() => {
 	summaryControl.wait = undefined;
@@ -84,6 +85,9 @@ describe("R1/R3/R4: pre-release review integrity guards", () => {
 			expect(branch.filter((e) => (e as { type?: string }).type === "compaction" && precompute(e)).length).toBe(0);
 			const discarded = telemetry(branch).filter((d) => d?.outcome === "discarded" && d?.reason === "v4-conflict-edit");
 			expect(discarded.length).toBeGreaterThanOrEqual(1);
+			// W-C5 5.1: one compaction log — no standalone telemetry entry, the discard kept its debug fields.
+			expect(branch.some((e) => (e as { customType?: string }).customType === "cc-core-compaction")).toBe(false);
+			expect(discarded[0]).toMatchObject({ origin: "precompute", validated: true });
 		} finally {
 			release();
 			host.cleanup();

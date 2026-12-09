@@ -63,7 +63,7 @@ async function startGoalTweakDrafting(hint: string, ctx: ExtensionContext): Prom
 			const selected = await chooseOpenGoal(ctx, "Tweak which open goal?");
 			if (!selected) return;
 		} else {
-			uiNotify(ctx, "No goal is set. Use /goals or /sisyphus to discuss, or /goals-set / /sisyphus-set to start immediately.", "warning");
+			uiNotify(ctx, "No goal is set. Use /goals to discuss, or /goals-set to start immediately.", "warning");
 			return;
 		}
 	}
@@ -78,8 +78,7 @@ async function startGoalTweakDrafting(hint: string, ctx: ExtensionContext): Prom
 	const trimmed = hint.trim();
 	const focused = lifecycle.focused();
 	if (!focused) return;
-	const sisyphusOn = focused.sisyphus;
-	const label = sisyphusOn ? "Sisyphus tweak drafting" : "Goal tweak drafting";
+	const label = "Goal tweak drafting";
 	lifecycle.handle({ tag: "draft-start", kind: "tweak", goalId: focused.id });
 	syncGoalTools();
 	uiNotify(ctx, 
@@ -97,7 +96,7 @@ async function startGoalTweakDrafting(hint: string, ctx: ExtensionContext): Prom
 					kind: "drafting",
 					goalId: draftId,
 					objective: trimmed,
-					focus: sisyphusOn ? "sisyphus" : "goal",
+					focus: "goal",
 					timestamp: Date.now(),
 				},
 			},
@@ -110,32 +109,30 @@ async function startGoalTweakDrafting(hint: string, ctx: ExtensionContext): Prom
 	}
 }
 
-function startGoalDrafting(topic: string, focus: DraftingFocus, ctx: ExtensionContext): void {
+function startGoalDrafting(topic: string, ctx: ExtensionContext): void {
 	clearContinuationState();
 	clearActiveAccounting();
 	const trimmed = topic.trim();
-	const label = focus === "sisyphus" ? "Sisyphus intent discussion" : "Goal intent discussion";
-	const hint = focus === "sisyphus"
-		? "The agent will research or grill the ordered plan as needed, then propose a draft for you to Confirm. No skipping, no rushing."
-		: "The agent will clarify, research, or grill assumptions as needed, then propose a draft for you to Confirm.";
+	const label = "Goal intent discussion";
+	const hint = "The agent will clarify, research, or grill assumptions as needed, then propose a draft for you to Confirm.";
 	uiNotify(ctx, 
 		`${label} started${trimmed ? `: ${truncateText(trimmed, 60)}` : ""}. ${hint}`,
 		"info",
 	);
 
-	lifecycle.handle({ tag: "draft-start", kind: "goal", focus, topic: trimmed, startedAt: Date.now() });
+	lifecycle.handle({ tag: "draft-start", kind: "goal", focus: "goal", topic: trimmed, startedAt: Date.now() });
 	syncGoalTools();
 	try {
 		pi.sendMessage<GoalEventDetails>(
 			{
 				customType: GOAL_EVENT_ENTRY,
-				content: goalDraftingPrompt(trimmed, focus),
+				content: goalDraftingPrompt(trimmed),
 				display: true,
 				details: {
 					kind: "drafting",
 					goalId: `draft-${Date.now().toString(36)}`,
 					objective: trimmed || undefined,
-					focus,
+					focus: "goal",
 					timestamp: Date.now(),
 				},
 			},
@@ -179,7 +176,7 @@ async function chooseOpenGoal(ctx: ExtensionContext, title: string): Promise<Goa
 async function focusGoalCommand(ctx: ExtensionContext): Promise<void> {
 	const open = openGoals();
 	if (open.length === 0) {
-		uiNotify(ctx, "No open goals. Use /goals or /sisyphus to discuss, or /goals-set / /sisyphus-set to start immediately.", "warning");
+		uiNotify(ctx, "No open goals. Use /goals to discuss, or /goals-set to start immediately.", "warning");
 		return;
 	}
 	if (open.length === 1) {
@@ -207,28 +204,27 @@ async function focusGoalCommand(ctx: ExtensionContext): Promise<void> {
 	uiNotify(ctx, `Focused goal: ${oneLineSummary(lifecycle.focused())}`, "info");
 }
 
-async function handleGoalCommandTopic(rawTopic: string, ctx: ExtensionContext, focus: DraftingFocus, opts: { replace: boolean }): Promise<void> {
+async function handleGoalCommandTopic(rawTopic: string, ctx: ExtensionContext, opts: { replace: boolean }): Promise<void> {
 	const topic = rawTopic.trim();
 	if (opts.replace) {
 		const replacementTarget = await chooseOpenGoal(ctx, "Replace which open goal?");
 		if (openGoals().length > 0 && !replacementTarget) return;
 		lifecycle.retireForReplacement(ctx);
 	}
-	startGoalDrafting(topic, focus, ctx);
+	startGoalDrafting(topic, ctx);
 }
 
-function handleDirectGoalSet(rawObjective: string, ctx: ExtensionContext, focus: DraftingFocus): void {
+function handleDirectGoalSet(rawObjective: string, ctx: ExtensionContext): void {
 	const objective = rawObjective.trim();
 	if (!objective) {
-		const command = focus === "sisyphus" ? "/sisyphus-set" : "/goals-set";
-		uiNotify(ctx, `No objective provided. Use ${command} <objective>.`, "warning");
+		uiNotify(ctx, "No objective provided. Use /goals-set <objective>.", "warning");
 		return;
 	}
 	clearContinuationState();
 	clearActiveAccounting();
 	lifecycle.handle({ tag: "draft-applied", kind: "goal" });
 	syncGoalTools();
-	replaceGoal({ objective, autoContinue: true, sisyphus: focus === "sisyphus" }, ctx, true);
+	replaceGoal({ objective, autoContinue: true }, ctx, true);
 }
 
 async function showGoalStatus(ctx: ExtensionContext): Promise<void> {
@@ -337,7 +333,7 @@ async function handleGoalAbort(ctx: ExtensionContext, rawNote?: string): Promise
 }
 
 const statusCommand = {
-	description: "Show the current goal: objective, status, sisyphus mode, usage.",
+	description: "Show the current goal: objective, status, usage.",
 	handler: async (_rawArgs: string, ctx: ExtensionContext) => {
 		await showGoalStatus(ctx);
 	},
@@ -363,7 +359,7 @@ pi.registerCommand("goal", {
 			await handleGoalClear(ctx);
 			return;
 		}
-		await handleGoalCommandTopic(trimmed, ctx, "goal", { replace: false });
+		await handleGoalCommandTopic(trimmed, ctx, { replace: false });
 	},
 });
 pi.registerCommand("goal-status", statusCommand);
@@ -391,30 +387,16 @@ pi.registerCommand("goal-settings", {
 pi.registerCommand("goals", {
 	description: "Discuss a new goal. The agent clarifies, researches, or grills assumptions, then proposes a draft for confirmation.",
 	handler: async (rawArgs, ctx) => {
-		await handleGoalCommandTopic(rawArgs, ctx, "goal", { replace: false });
-	},
-});
-
-pi.registerCommand("sisyphus", {
-	description: "Discuss a Sisyphus goal. The agent grills ordered steps, done criteria, blockers, and boundaries before proposing a draft.",
-	handler: async (rawArgs: string, ctx: ExtensionContext) => {
-		await handleGoalCommandTopic(rawArgs, ctx, "sisyphus", { replace: false });
+		await handleGoalCommandTopic(rawArgs, ctx, { replace: false });
 	},
 });
 
 pi.registerCommand("goals-set", {
 	description: "Immediately create and start a normal goal from the supplied objective. No draft discussion.",
 	handler: async (rawArgs, ctx) => {
-		handleDirectGoalSet(rawArgs, ctx, "goal");
+		handleDirectGoalSet(rawArgs, ctx);
 	},
 });
-pi.registerCommand("sisyphus-set", {
-	description: "Immediately create and start a Sisyphus goal from the supplied objective. No draft discussion.",
-	handler: async (rawArgs, ctx) => {
-		handleDirectGoalSet(rawArgs, ctx, "sisyphus");
-	},
-});
-
 pi.registerCommand("goal-tweak", {
 	description: "Refine the current goal via a drafting interview. The agent asks what to change, then edits the active goal file with the revised objective.",
 	handler: async (rawArgs, ctx) => {

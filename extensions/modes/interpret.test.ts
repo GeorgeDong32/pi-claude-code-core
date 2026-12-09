@@ -34,7 +34,6 @@ function recordingPorts(overrides: Partial<InterpretPorts> = {}): { ports: Inter
 			return undefined;
 		}) as never,
 		recordAutoAllow: (() => rec("recordAutoAllow")()) as never,
-		trackOutsideWrite: ((call: ToolCallRequest) => rec("trackOutsideWrite")(call)) as never,
 		noteFamilyAdjudication: ((call: ToolCallRequest, outcome: "rule-allow" | "session-grant") => rec("noteFamilyAdjudication")(call, outcome)) as never,
 		...overrides,
 	};
@@ -44,15 +43,15 @@ function recordingPorts(overrides: Partial<InterpretPorts> = {}): { ports: Inter
 const call: ToolCallRequest = { ctx: { cwd: "/w", hasUI: true }, tool: "edit", input: { path: "a.ts" } };
 
 describe("interpretDecision dispatch", () => {
-	it("allow: effects fire in order track -> family note -> denial reset; plain allow fires nothing", async () => {
+	it("allow: effects fire in order family note -> denial reset (W-C1: no outside-write tracking); plain allow fires nothing", async () => {
 		const { ports, calls } = recordingPorts();
 		const out = await interpretDecision(ports, call, {
 			kind: "allow",
-			effects: { trackOutsideWrite: true, familyAdjudication: "rule-allow", resetAutoDenialState: true },
+			effects: { familyAdjudication: "rule-allow", resetAutoDenialState: true },
 		});
 		expect(out).toBeUndefined();
-		expect(calls.map((c) => c.port)).toEqual(["trackOutsideWrite", "noteFamilyAdjudication", "recordAutoAllow"]);
-		expect(calls[1]!.args[1]).toBe("rule-allow");
+		expect(calls.map((c) => c.port)).toEqual(["noteFamilyAdjudication", "recordAutoAllow"]);
+		expect(calls[0]!.args[1]).toBe("rule-allow");
 
 		const plain = recordingPorts();
 		await interpretDecision(plain.ports, call, { kind: "allow", effects: {} });

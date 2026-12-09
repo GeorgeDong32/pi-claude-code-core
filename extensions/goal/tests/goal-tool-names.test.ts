@@ -10,7 +10,6 @@ import {
 	PROPOSE_DRAFT_TOOL_NAME,
 	QUESTIONNAIRE_TOOL_NAME,
 	QUESTION_TOOL_NAME,
-	SISYPHUS_STEP_TOOL_NAME,
 	TWEAK_APPLY_TOOL_NAME,
 	isQuestionLikeToolName,
 } from "../goal-tool-names.ts";
@@ -20,7 +19,6 @@ test("goal tool names are centralized and preserve published agent-facing names"
 	assert.equal(QUESTIONNAIRE_TOOL_NAME, "goal_questionnaire");
 	assert.equal(PROPOSE_DRAFT_TOOL_NAME, "propose_goal_draft");
 	assert.equal(TWEAK_APPLY_TOOL_NAME, "apply_goal_tweak");
-	assert.equal(SISYPHUS_STEP_TOOL_NAME, "step_complete");
 	assert.equal(CREATE_GOAL_TOOL_NAME, "create_goal");
 	assert.equal(ABORT_GOAL_TOOL_NAME, "abort_goal");
 	assert.deepEqual(POST_STOP_ALLOWED_TOOLS, ["get_goal"]);
@@ -49,14 +47,13 @@ test("goal work tool set keeps lifecycle and workhorse tools visible to continua
 	]) {
 		assert.equal(GOAL_WORK_TOOL_NAMES.includes(toolName as typeof GOAL_WORK_TOOL_NAMES[number]), true);
 	}
-	assert.equal(GOAL_WORK_TOOL_NAMES.includes(SISYPHUS_STEP_TOOL_NAME as typeof GOAL_WORK_TOOL_NAMES[number]), false);
 });
 
 test("isQuestionLikeToolName allows dialogue tools but not workhorse tools", () => {
 	for (const name of [QUESTION_TOOL_NAME, QUESTIONNAIRE_TOOL_NAME, "question", "questionnaire", "ask_user", "clarify_scope", "confirm_choice"]) {
 		assert.equal(isQuestionLikeToolName(name), true, name);
 	}
-	for (const name of ["bash", "read", "write", "edit", "grep", "find", "ls", "step_complete", "pause_goal", "abort_goal"]) {
+	for (const name of ["bash", "read", "write", "edit", "grep", "find", "ls", "pause_goal", "abort_goal"]) {
 		assert.equal(isQuestionLikeToolName(name), false, name);
 	}
 });

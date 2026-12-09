@@ -1,4 +1,4 @@
-# goal — Goal Lifecycle + Sisyphus Loop
+# goal — Goal Lifecycle
 
 > English. 中文版: [../zh/goal.md](../zh/goal.md)
 
@@ -10,24 +10,33 @@ diff whitelist in [FORK.md](../../extensions/goal/FORK.md))
 
 Gives the agent a durable goal contract: discussion-based creation with user
 confirmation, focused execution with continuation prompts, pause/resume with
-structured blocker reports, an independent completion auditor, and a
-**sisyphus mode** that keeps sending continuation prompts until the objective
-is audited complete.
+structured blocker reports, an independent completion auditor, and
+continuation prompts that keep being sent until the objective is audited
+complete.
+
+The sisyphus variant was removed on 2026-12-09 (debloat spec W-C4): the
+`/sisyphus` and `/sisyphus-set` commands, the `sisyphus` parameters of
+`create_goal` / `propose_goal_draft`, the drafting/tweak prompt branches, the
+widget badge and the legacy `step_complete` tool are gone. One goal style
+remains. Old on-disk files whose JSON header still carries `"sisyphus": true`
+load silently as plain goals (the field is ignored), old `goal_created` ledger
+lines that carry it still parse, and `pi-goal-event` details with a legacy
+`focus: "sisyphus"` render with the plain Goal noun.
 
 ## Key surfaces
 
-- **Commands**: `/goal`, `/goals`, `/sisyphus` (intent entry), `/goal-status`,
+- **Commands**: `/goal`, `/goals` (intent entry), `/goal-status`,
   `/goal-list`, `/goal-focus`, `/goal-settings`, `/goals-set`,
-  `/sisyphus-set`, `/goal-tweak`, `/goal-clear`, `/goal-abort`,
+  `/goal-tweak`, `/goal-clear`, `/goal-abort`,
   `/goal-pause`, `/goal-resume`.
 - **Tools**: `propose_goal_draft`, `create_goal`, `goal_question`,
   `goal_questionnaire`, `get_goal`, `update_goal`, `pause_goal`,
-  `abort_goal`, `step_complete`, `apply_goal_tweak` (names in
+  `abort_goal`, `apply_goal_tweak` (names in
   `goal-tool-names.ts`). Declared to the model: only `get_goal` and
   `propose_goal_draft` (plus the work tools). The six lifecycle tools
   carry `exposure: "codemode"` — nothing in the tool list, callable from
-  codemode scripts as `tools.update_goal(...)` etc.; `create_goal` and the
-  legacy `step_complete` stay hidden. The declared set is the same in every
+  codemode scripts as `tools.update_goal(...)` etc.; `create_goal` stays
+  hidden. The declared set is the same in every
   goal state (goal tools diet v2). The lifecycle tools and core-only codemode
   scripts are allowed by the `core-internal` rule family, so they never wait for
   the classifier; the drafting prompt asks for `propose_goal_draft` as a direct
@@ -37,8 +46,8 @@ is audited complete.
   drafting / active / paused / complete / aborted / resync / stale-legacy);
   `pi-goal-audit-event` entries stay `viewOnly` for the transcript only.
 - **Widget/status**: `goal` widget + `goal` status slot (contract P0-CT-07/08);
-  `goal` channel on the bus (objective, status, sisyphus flag, token/time
-  usage).
+  `goal` channel on the bus (objective, status, token/time usage; the
+  published snapshot keeps a `sisyphus` flag that is now always `false`).
 - **Disk**: `<cwd>/.pi/goals/` — state, ledger, archive (layout frozen,
   P0-CT-09; see `storage/goal-files.ts`).
 - **Env**: `PI_GOAL_AUTO_CONFIRM` auto-confirms proposals.
@@ -101,7 +110,7 @@ is audited complete.
   codemode-exposed; `GOAL_CODEMODE_ACTIONS_LINE` rides the constant skeleton
   once (plus `get_goal`'s guidelines and status-aware hint). Injected texts
   never restate the primer: `active` carries header + objective + user note +
-  a one-line nudge (Sisyphus goals add a three-line style block), sparse
+  a one-line nudge, sparse
   checkpoints are three lines without the objective (a compaction re-sends it
   with the resync), the full checkpoint keeps objective + notes + four audit
   lines, and the tweak prompt is a positive protocol with no retired tools.
@@ -112,7 +121,7 @@ is audited complete.
   read-only / cwd-only constraints and the verdict format; its user prompt
   carries only the objective, the claim and the goal details.
 - Subagent child sessions (`PI_SUBAGENT_CHILD`) never adopt disk goals or arm continuations (goal-hijack fix, GH-02/03).
-- Provider errors never loop the sisyphus continuation (BH-R1): two consecutive `stopReason:"error"` run terminations pause the goal through the lifecycle pause verb; the user is told to check the provider/quota and run `/goal resume`.
+- Provider errors never loop the continuation (BH-R1): two consecutive `stopReason:"error"` run terminations pause the goal through the lifecycle pause verb; the user is told to check the provider/quota and run `/goal resume`.
 - The completion auditor is authoritative: completion is only archived when
   its report approves; do not bypass it on `update_goal`.
 - Pause is the structured way out of blockers; abort only for

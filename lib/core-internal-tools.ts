@@ -21,7 +21,6 @@ export const CORE_INTERNAL_TOOL_NAMES: ReadonlySet<string> = new Set([
 export const CORE_DECLARED_TOOL_NAMES: ReadonlySet<string> = new Set([
 	...CORE_INTERNAL_TOOL_NAMES,
 	"create_goal",
-	"step_complete",
 	"plan_ready",
 	"TaskOutput",
 	"TaskList",

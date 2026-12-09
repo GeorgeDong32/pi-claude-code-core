@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { metricFromEntry, recordCompactionMetric, summarizeCompactionMetrics, COMPACTION_METRICS_ENTRY_TYPE, type CompactionMetric } from "../metrics.ts";
+import { metricFromEntry, recordCompactionMetric, summarizeCompactionMetrics, COMPACTION_METRICS_ENTRY_TYPE, type CompactionMetric, type CompactionPhaseMetric } from "../metrics.ts";
 
-function metric(event: CompactionMetric["event"], extra: Partial<CompactionMetric> = {}): CompactionMetric {
+function metric(event: CompactionPhaseMetric["event"], extra: Partial<CompactionPhaseMetric> = {}): CompactionPhaseMetric {
 	return { v: 1, event, at: 100, tokens: 80, tn: 100, phase: "ready", degraded: false, precomputeRatio: 0.6, applyRatio: 0.75, cycleId: "cycle-1", ...extra };
 }
 
@@ -56,4 +56,23 @@ test("SC-MET-01: proposal alone is not success; duplicate rows dedupe within, no
 	const row = metric("applied", { proposalId: "p" });
 	assert.equal(summarizeCompactionMetrics([[row, row], [row]]).earlyCommits, 2);
 	assert.equal(summarizeCompactionMetrics([]).observedEarlyTakeoverRate, null);
+});
+
+test("W-C5 5.1/5.2: outcome rows ride the metrics entry with every former telemetry field; the summarizer ignores them", () => {
+	const written: CompactionMetric[] = [];
+	recordCompactionMetric((data) => written.push(data), {
+		event: "outcome", outcome: "applied", origin: "precompute", validated: true,
+		summaryChars: 500, tokensBefore: 9000, tokensAfter: 3000, applyMs: 12, computeMs: 40, summaryModelFallback: true, conflictEdit: 2,
+		ledger: { tierADegraded: 0, directivesCollapsed: 1, directivesPointerOnly: 2, openOverflow: 0 },
+	});
+	const row = written[0]!;
+	assert.equal(row.v, 1);
+	assert.ok(Number.isFinite(row.at));
+	assert.deepEqual(metricFromEntry({ type: "custom", customType: COMPACTION_METRICS_ENTRY_TYPE, data: row }), row);
+	assert.equal(metricFromEntry({ type: "custom", customType: COMPACTION_METRICS_ENTRY_TYPE, data: { v: 1, at: 1, event: "outcome", origin: "precompute", validated: true } }), undefined);
+	const summary = summarizeCompactionMetrics([[row]]);
+	assert.equal(summary.sessionsWithMetrics, 1);
+	for (const key of ["computeStarts", "computeReady", "proposals", "earlyCommits", "lateCommits", "thresholdFallbacks"] as const) {
+		assert.equal(summary[key], 0, key);
+	}
 });

@@ -13,7 +13,6 @@ import {
 const baseConfig: GoalCreationConfig = {
 	objective: "=== Goal ===\nObjective: ship the refactor",
 	autoContinue: true,
-	sisyphus: false,
 };
 
 test("createGoal builds stable goal records with fresh usage and requested mode", () => {
@@ -22,7 +21,6 @@ test("createGoal builds stable goal records with fresh usage and requested mode"
 	assert.equal(goal.objective, baseConfig.objective);
 	assert.equal(goal.status, "active");
 	assert.equal(goal.autoContinue, true);
-	assert.equal(goal.sisyphus, false);
 	assert.deepEqual(goal.usage, { tokensUsed: 0, activeSeconds: 0, costUsed: 0 });
 	assert.equal(goal.createdAt, "2026-01-02T03:04:05.000Z");
 	assert.equal(goal.updatedAt, "2026-01-02T03:04:05.000Z");
@@ -39,7 +37,6 @@ test("normalizeGoalRecord preserves known fields while sanitizing unsafe or miss
 		pauseSuggestedAction: "ask user",
 		autoContinue: false,
 		usage: { tokensUsed: 12.9, activeSeconds: 7.2, costUsed: 0.023 },
-		sisyphus: true,
 		activePath: ".pi/goals/active.md",
 		archivedPath: ".pi/goals/archived/old.md",
 		createdAt: "2026-02-03T04:05:06.000Z",
@@ -55,7 +52,6 @@ test("normalizeGoalRecord preserves known fields while sanitizing unsafe or miss
 	assert.equal(normalized.pauseSuggestedAction, "ask user");
 	assert.equal(normalized.autoContinue, false);
 	assert.deepEqual(normalized.usage, { tokensUsed: 12, activeSeconds: 7, costUsed: 0.023 });
-	assert.equal(normalized.sisyphus, true);
 	assert.equal(normalized.activePath, ".pi/goals/active.md");
 	assert.equal(normalized.archivedPath, ".pi/goals/archived/old.md");
 	assert.equal(normalized.createdAt, "2026-02-03T04:05:06.000Z");
@@ -102,4 +98,17 @@ test("normalizeGoalRecord preserves positive audit attempt counts, drops junk", 
 	assert.equal(kept?.auditAttempts, 2);
 	const dropped = normalizeGoalRecord({ ...base, auditAttempts: -1 });
 	assert.equal(dropped?.auditAttempts, undefined);
+});
+
+test("W-C4 4.2: a legacy on-disk header with sisyphus: true loads as a plain record, silently", () => {
+	const normalized = normalizeGoalRecord({
+		id: "goal-legacy",
+		objective: "=== Sisyphus Goal ===\nObjective: old plan\nOrdered steps: 1. a 2. b",
+		sisyphus: true,
+		autoContinue: true,
+	});
+	assert.ok(normalized);
+	assert.equal(normalized.id, "goal-legacy");
+	assert.equal(Object.hasOwn(normalized, "sisyphus"), false);
+	assert.equal(normalized.status, "active");
 });

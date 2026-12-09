@@ -1,11 +1,17 @@
-import type { ControllerPhase } from "./types.ts";
+import type { ControllerPhase, CycleOutcome } from "./types.ts";
 
 export const COMPACTION_METRICS_ENTRY_TYPE = "cc-core-compaction-metrics";
-const EVENTS = ["compute-start", "compute-ready", "proposal", "applied", "fallback-start", "fallback-end"] as const;
-export interface CompactionMetric {
+const PHASE_EVENTS = ["compute-start", "compute-ready", "proposal", "applied", "fallback-start", "fallback-end"] as const;
+
+interface CompactionMetricBase {
 	v: 1;
-	event: typeof EVENTS[number];
 	at: number;
+	proposalId?: string;
+}
+
+/** Controller phase timing rows (mode `on` only). */
+export interface CompactionPhaseMetric extends CompactionMetricBase {
+	event: typeof PHASE_EVENTS[number];
 	tokens: number | null;
 	tn: number | null;
 	phase: ControllerPhase;
@@ -13,7 +19,6 @@ export interface CompactionMetric {
 	precomputeRatio: number;
 	applyRatio: number;
 	cycleId?: string;
-	proposalId?: string;
 	attemptId?: string;
 	reason?: "threshold" | "overflow" | "manual";
 	elapsedMs?: number;
@@ -22,9 +27,33 @@ export interface CompactionMetric {
 	failed?: boolean;
 }
 
-export function recordCompactionMetric(write: (data: CompactionMetric) => void, data: Omit<CompactionMetric, "v" | "at">): void {
+/** Cycle outcome rows (modes `on` and `shadow`): the field set of the former
+ * `cc-core-compaction` telemetry entry, SC-ENT-01. */
+export interface CompactionOutcomeMetric extends CompactionMetricBase {
+	event: "outcome";
+	outcome: CycleOutcome;
+	reason?: string;
+	origin: "precompute" | "native-backfill" | "native";
+	validated: boolean;
+	cutClass?: string;
+	summaryChars?: number;
+	tokensBefore?: number;
+	tokensAfter?: number;
+	estPostTokens?: number;
+	computeMs?: number;
+	applyMs?: number;
+	waitedMs?: number;
+	summaryModelFallback?: boolean;
+	ledger?: { tierADegraded: number; directivesCollapsed: number; directivesPointerOnly: number; openOverflow: number };
+	conflictEdit?: number;
+}
+
+export type CompactionMetric = CompactionPhaseMetric | CompactionOutcomeMetric;
+export type CompactionMetricInput = CompactionMetric extends infer M ? (M extends CompactionMetric ? Omit<M, "v" | "at"> : never) : never;
+
+export function recordCompactionMetric(write: (data: CompactionMetric) => void, data: CompactionMetricInput): void {
 	try {
-		write({ ...data, v: 1, at: Date.now() });
+		write({ ...data, v: 1, at: Date.now() } as CompactionMetric);
 	} catch {
 	}
 }
@@ -34,8 +63,9 @@ export function metricFromEntry(entry: unknown): CompactionMetric | undefined {
 	const row = entry as { type?: string; customType?: string; data?: CompactionMetric };
 	const data = row.data;
 	if (row.type !== "custom" || row.customType !== COMPACTION_METRICS_ENTRY_TYPE || data?.v !== 1) return undefined;
-	if (!EVENTS.includes(data.event) || !Number.isFinite(data.at)) return undefined;
-	return data;
+	if (!Number.isFinite(data.at)) return undefined;
+	if (data.event === "outcome") return typeof data.outcome === "string" ? data : undefined;
+	return PHASE_EVENTS.includes(data.event) ? data : undefined;
 }
 
 function sampleStats(values: number[]) {
@@ -67,6 +97,7 @@ export function summarizeCompactionMetrics(sessions: ReadonlyArray<ReadonlyArray
 		const seen = new Set<string>();
 		const computeStartTokens = new Map<string, number>();
 		for (const row of rows) {
+			if (row.event === "outcome") continue;
 			const id = row.proposalId ?? row.attemptId ?? row.cycleId;
 			if (!id) continue;
 			const key = `${row.event}:${id}`;

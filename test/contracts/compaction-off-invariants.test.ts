@@ -25,7 +25,8 @@ const summaries = () => [
 const telemetryEntries = (host: { sessionManager: { getBranch: () => Array<unknown> } }) =>
 	host.sessionManager
 		.getBranch()
-		.filter((e) => (e as { type?: string }).type === "custom" && ["cc-core-compaction", COMPACTION_METRICS_ENTRY_TYPE].includes((e as { customType?: string }).customType ?? ""));
+		.filter((e) => (e as { type?: string }).type === "custom" && (e as { customType?: string }).customType === COMPACTION_METRICS_ENTRY_TYPE);
+const isOutcome = (entry: unknown) => (entry as { data?: { event?: string } }).data?.event === "outcome";
 
 describe("C6: off mode + INV-7 telemetry hygiene", () => {
 	it("mode:'off' — zero controller writes: no telemetry entries, no ccCore compactions", async () => {
@@ -125,8 +126,9 @@ describe("C6: off mode + INV-7 telemetry hygiene", () => {
 			]);
 			await host.session.prompt("native invalid summary in passive mode");
 			const entries = telemetryEntries(host);
-			expect(entries.some((entry) => (entry as { customType?: string }).customType === "cc-core-compaction")).toBe(true);
-			expect(entries.filter((entry) => (entry as { customType?: string }).customType === COMPACTION_METRICS_ENTRY_TYPE)).toHaveLength(0);
+			// The native-summary audit rides the merged log as an outcome row (W-C5); no phase metric is written in shadow.
+			expect(entries.filter(isOutcome).length).toBeGreaterThanOrEqual(1);
+			expect(entries.filter((entry) => !isOutcome(entry))).toHaveLength(0);
 		} finally {
 			host.cleanup();
 		}

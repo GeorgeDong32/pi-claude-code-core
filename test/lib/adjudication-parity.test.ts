@@ -115,7 +115,6 @@ interface Trace {
 	persistedRules: unknown;
 	sessionGrants: string[];
 	adjudications: Record<string, string>;
-	outsideWriteCount: number;
 }
 
 function normalize(text: string, cwd: string, agentDir: string): string {
@@ -177,14 +176,6 @@ async function runCase(c: ParityCase): Promise<Trace> {
 		if (c.sessionGrant) grantSession(c.sessionGrant);
 		const result = await host.fire("tool_call", { type: "tool_call", toolCallId: "c1", toolName: c.tool, input: c.input }, ctx);
 		const persisted = existsSync(cfgPath) ? JSON.parse(readFileSync(cfgPath, "utf-8")) : null;
-		const outsideDir = join(agentDir, "permission-modes");
-		let outsideWriteCount = 0;
-		try {
-			const ow = JSON.parse(readFileSync(join(outsideDir, "outside-writes.json"), "utf-8")) as unknown;
-			outsideWriteCount = Array.isArray(ow) ? ow.length : 0;
-		} catch {
-			outsideWriteCount = 0;
-		}
 		const adjudications: Record<string, string> = {};
 		for (const cid of ["mcp_exa_search"]) {
 			const a = getAdjudication(cid);
@@ -202,7 +193,6 @@ async function runCase(c: ParityCase): Promise<Trace> {
 			persistedRules: persisted,
 			sessionGrants: c.sessionGrant && getAdjudication(c.sessionGrant) ? [c.sessionGrant] : [],
 			adjudications,
-			outsideWriteCount,
 		};
 	} finally {
 		for (const [k, v] of prevEnv) {

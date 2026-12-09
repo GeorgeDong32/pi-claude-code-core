@@ -16,7 +16,7 @@ import {
 
 function goal(id: string, overrides: Partial<GoalRecord> = {}): GoalRecord {
 	return {
-		...createGoal({ objective: `=== Goal ===\nObjective: ${id}`, autoContinue: true, sisyphus: false }, Date.UTC(2026, 0, Number(id.replace(/\D/g, "")) || 1, 3, 4, 5)),
+		...createGoal({ objective: `=== Goal ===\nObjective: ${id}`, autoContinue: true }, Date.UTC(2026, 0, Number(id.replace(/\D/g, "")) || 1, 3, 4, 5)),
 		id,
 		activePath: `.pi/goals/active_goal_${id}.md`,
 		...overrides,
@@ -27,7 +27,7 @@ test("goal pool helpers sort open goals and resolve focused records", () => {
 	const pool = goalPoolFromGoals([
 		goal("g2"),
 		goal("done", { status: "complete" }),
-		goal("g1", { sisyphus: true }),
+		goal("g1"),
 	]);
 
 	assert.deepEqual(openGoalsFromPool(pool).map((item) => item.id), ["g1", "g2"]);
@@ -72,7 +72,7 @@ test("resolveSessionFocus prefers valid branch focus, then legacy goal, then sin
 test("goal list and selector labels expose focus without storing it in goals", () => {
 	const pool = goalPoolFromGoals([goal("g1"), goal("g2", { status: "paused", autoContinue: false })]);
 	const label = goalSelectorLabel(goal("g1"), "g1");
-	assert.match(label, /^\* g1 \| running \| goal \| g1/);
+	assert.match(label, /^\* g1 \| running \| g1/);
 	assert.match(label, /\.pi\/goals\/active_goal_g1\.md/);
 
 	const list = buildGoalListText(pool, "g2");

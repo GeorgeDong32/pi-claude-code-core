@@ -8,7 +8,7 @@ import { versionAtLeast } from "../../lib/pi-compat.ts";
 import { compactionLedgerProvider, notifyAfter, notifyBefore } from "../../lib/compaction-seam.ts";
 import { appendSessionUsage, withUsageRecording } from "../../lib/usage-report.ts";
 import type { GoalLedgerState } from "./ledger/types.ts";
-import { SessionRuntime, buildTelemetryEntry, OVERRIDE_DEGRADE_AFTER, type CompactionTelemetryData } from "./state.ts";
+import { SessionRuntime, OVERRIDE_DEGRADE_AFTER, type CompactionOutcomeFields } from "./state.ts";
 import {
 	applyPointSafe,
 	lastAssistantStopReason,
@@ -31,7 +31,7 @@ import { buildFlowLedger, previousLedgerRunIds } from "./ledger/rex-flow.ts";
 import { runClosedSignal } from "./signals/rex-flow.ts";
 import { gitCommitSignal, goalStepSignal, verifiedSignal } from "./signals/long-task.ts";
 import { stripLedgerBlock } from "./validate.ts";
-import { COMPACTION_METRICS_ENTRY_TYPE, recordCompactionMetric, type CompactionMetric } from "./metrics.ts";
+import { COMPACTION_METRICS_ENTRY_TYPE, recordCompactionMetric, type CompactionPhaseMetric } from "./metrics.ts";
 import {
 	DEFAULT_COMPACTION_CORE_SETTINGS,
 	loadCompactionSettings,
@@ -72,11 +72,8 @@ export default function compactionController(pi: ExtensionAPI): void {
 	let metricCycleId: string | undefined;
 	let fallbackMetric: { attemptId: string; at: number; reason: "threshold" | "overflow" | "manual" } | undefined;
 
-	const emitTelemetry = (pi2: ExtensionAPI) => (data: CompactionTelemetryData) => {
-		try {
-			pi2.appendEntry(buildTelemetryEntry(data).type, buildTelemetryEntry(data).data);
-		} catch {
-		}
+	const emitTelemetry = (pi2: ExtensionAPI) => (data: CompactionOutcomeFields) => {
+		recordCompactionMetric((metric) => pi2.appendEntry(COMPACTION_METRICS_ENTRY_TYPE, metric), { event: "outcome", ...data });
 	};
 
 	const agentDirOf = (ctx: ExtensionContext): string => {
@@ -147,7 +144,7 @@ export default function compactionController(pi: ExtensionAPI): void {
 		}
 	};
 
-	const measure = (ctx: ExtensionContext, event: CompactionMetric["event"], extra: Partial<CompactionMetric> = {}): void => {
+	const measure = (ctx: ExtensionContext, event: CompactionPhaseMetric["event"], extra: Partial<CompactionPhaseMetric> = {}): void => {
 		if (resolvedMode !== "on") return;
 		try {
 			recordCompactionMetric((data) => pi.appendEntry(COMPACTION_METRICS_ENTRY_TYPE, data), {
@@ -920,7 +917,6 @@ export default function compactionController(pi: ExtensionAPI): void {
 			});
 			if (!audit.valid) {
 				emitTelemetry(pi)({
-					v: 1,
 					outcome: "discarded",
 					reason: "native-summary-invalid",
 					origin: "native",

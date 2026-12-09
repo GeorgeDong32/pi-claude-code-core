@@ -50,7 +50,6 @@ function displayIcon(goal: GoalWidgetRecord): { icon: string; color: GoalWidgetC
 			? { icon: "⊘", color: "warning", label: "blocked" }
 			: { icon: "◐", color: "muted", label: "paused" };
 	}
-	if (goal.sisyphus) return { icon: "◆", color: "accent", label: goal.autoContinue ? "sisyphus running" : "sisyphus idle" };
 	return goal.autoContinue ? { icon: "●", color: "accent", label: "goal running" } : { icon: "○", color: "muted", label: "goal idle" };
 }
 
@@ -77,10 +76,9 @@ export function renderGoalWidgetLines(goal: GoalWidgetRecord | null, theme: Them
 	}
 	const safeWidth = Math.max(1, width);
 	const { icon, color, label } = displayIcon(goal);
-	const mode = goal.sisyphus ? "Sisyphus" : "Goal";
 	const otherOpenGoalCount = Math.max(0, (options.openGoalCount ?? (goal ? 1 : 0)) - 1);
 	const meta = headingMeta(goal, otherOpenGoalCount);
-	const headingLeft = `${theme.fg(color, icon)} ${theme.fg(color, theme.bold(mode))} ${theme.fg("muted", label.replace(/^sisyphus |^goal /, ""))}${meta ? `${theme.fg("dim", " · ")}${theme.fg("muted", meta)}` : ""}`;
+	const headingLeft = `${theme.fg(color, icon)} ${theme.fg(color, theme.bold("Goal"))} ${theme.fg("muted", label.replace(/^goal /, ""))}${meta ? `${theme.fg("dim", " · ")}${theme.fg("muted", meta)}` : ""}`;
 	const lines: string[] = [heading(theme, safeWidth, headingLeft)];
 	const body: string[] = [];
 

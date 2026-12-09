@@ -52,7 +52,7 @@ UI 适配器。发布形状在 `types/`(JS + 手工维护的声明孪生,由
 | `modes` | @georgedong32/permission-modes 2.8.0 | ask/plan/auto/bypass 权限引擎、分类器、审批转发 |
 | `core-tools` | 新写(2026-11-28) | `core-internal` 规则族:core 自有效果有界的工具与纯 core 的 codemode 脚本不再等分类器 |
 | `effort` | @georgedong32/pi-effort 0.1.2 | 思考档位所有权链、/effort /fast、alt+t |
-| `goal` | capyup/pi-goal 0.6.0 fork | goal 生命周期工具/命令、sisyphus 循环、完成度审计 |
+| `goal` | capyup/pi-goal 0.6.0 fork | goal 生命周期工具/命令、续跑提示、完成度审计 |
 | `review` | @georgedong32/pi-review 0.8.6 | /review 扇出流水线、pi_review_report 工具 |
 | `rules` | 新写(P3) | 仓库规则文件 → system prompt 注入,/rules |
 | `notes` | 新写(2026-11-28,替代 `memory`;2026-11-29 并入 session-recall) | 会话开始把 agent-notes vault 里本机本项目目录(`<vault>/<LocalHostName>-<项目>`)的索引注入 system prompt + `session_recall` 工具;只做这两件事 |

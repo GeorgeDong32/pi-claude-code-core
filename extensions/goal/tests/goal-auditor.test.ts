@@ -22,7 +22,6 @@ function goal(overrides: Partial<GoalRecord> = {}): GoalRecord {
 		status: "active",
 		autoContinue: true,
 		usage: { tokensUsed: 0, activeSeconds: 0, costUsed: 0 },
-		sisyphus: false,
 		createdAt: "2026-05-12T00:00:00.000Z",
 		updatedAt: "2026-05-12T00:00:00.000Z",
 		...overrides,

@@ -40,7 +40,7 @@ function recordingPorts() {
 }
 
 function goal(idSeed: string, opts: { status?: "active" | "paused" | "complete"; autoContinue?: boolean } = {}): GoalRecord {
-	const g = createGoal({ objective: `=== Goal ===\nObjective: ${idSeed}`, autoContinue: opts.autoContinue ?? true, sisyphus: false }, Date.UTC(2026, 9, 8));
+	const g = createGoal({ objective: `=== Goal ===\nObjective: ${idSeed}`, autoContinue: opts.autoContinue ?? true }, Date.UTC(2026, 9, 8));
 	return { ...g, status: opts.status ?? "active" } as GoalRecord;
 }
 
@@ -88,7 +88,7 @@ test("encapsulation: mutating a confirmationIntent projection never reaches owne
 	lc.handle({ tag: "draft-start", kind: "goal", focus: "goal", topic: "original topic", startedAt: 1 });
 	const stolen = lc.confirmationIntent!;
 	stolen.originalTopic = "MUTATED-TOPIC";
-	stolen.focus = "sisyphus";
+	(stolen as { focus: string }).focus = "tampered";
 	assert.equal(lc.confirmationIntent!.originalTopic, "original topic");
 	assert.equal(lc.confirmationIntent!.focus, "goal");
 	assert.deepEqual(lc.confirmationIntent, { focus: "goal", originalTopic: "original topic", startedAt: 1 });
@@ -151,7 +151,7 @@ test("encapsulation: public surface has no silent write entries", () => {
 
 test("create on empty: full effect order (setGoal leg + clock + nudge + intent clear + ledger)", () => {
 	const rec = makeLifecycle();
-	const report = rec.lc.create({ objective: "=== Goal ===\nObjective: new", autoContinue: true, sisyphus: false }, ctx);
+	const report = rec.lc.create({ objective: "=== Goal ===\nObjective: new", autoContinue: true }, ctx);
 	assert.equal(report.kind, "create");
 	assert.equal(report.nextGoalId, rec.lc.focusedId);
 	assert.deepEqual(rec.calls, [
@@ -169,7 +169,7 @@ test("create A -> B (focus change): full effect order, focus entry only with rea
 	const a = goal("a");
 	seedFocused(rec, a);
 	rec.calls.length = 0;
-	const report = rec.lc.create({ objective: "=== Goal ===\nObjective: b", autoContinue: true, sisyphus: false }, ctx);
+	const report = rec.lc.create({ objective: "=== Goal ===\nObjective: b", autoContinue: true }, ctx);
 	assert.equal(rec.lc.focusedId, report.nextGoalId);
 	assert.equal(report.previousGoalId, a.id);
 	assert.deepEqual(rec.calls, [
@@ -616,8 +616,8 @@ test("event usage-accounted / agent-settled: routing pins — owned state untouc
 
 test("event draft-start/cancel/applied: both intents, kind-specific cancels", () => {
 	const { lc } = makeLifecycle();
-	lc.handle({ tag: "draft-start", kind: "goal", focus: "sisyphus", topic: "the plan", startedAt: 42 });
-	assert.deepEqual(lc.confirmationIntent, { focus: "sisyphus", originalTopic: "the plan", startedAt: 42 });
+	lc.handle({ tag: "draft-start", kind: "goal", focus: "goal", topic: "the plan", startedAt: 42 });
+	assert.deepEqual(lc.confirmationIntent, { focus: "goal", originalTopic: "the plan", startedAt: 42 });
 	lc.handle({ tag: "draft-start", kind: "tweak", goalId: "g7" });
 	assert.equal(lc.tweakDraftingFor, "g7");
 	assert.equal(lc.isDrafting, true);
@@ -757,7 +757,7 @@ test("verbs survive a throwing ledger port (best-effort pinned)", () => {
 	rec.calls.length = 0;
 	seedFocused(rec, goal("lf2"));
 	assert.doesNotThrow(() => rec.lc.terminate("abort", ctx, { by: "agent", reason: "r" }));
-	assert.doesNotThrow(() => rec.lc.create({ objective: "=== Goal ===\nObjective: x", autoContinue: true, sisyphus: false }, ctx));
+	assert.doesNotThrow(() => rec.lc.create({ objective: "=== Goal ===\nObjective: x", autoContinue: true }, ctx));
 	assert.doesNotThrow(() => rec.lc.pause(ctx));
 	assert.doesNotThrow(() => rec.lc.resume(ctx));
 });

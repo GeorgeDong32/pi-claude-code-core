@@ -22,7 +22,7 @@ function setup(opts: { clock?: () => number } = {}): Fixture {
 	const host = new FakeHost();
 	goalExtension(host.asPi(), opts.clock ? { now: opts.clock } : undefined);
 	const ctx = host.makeCtx({ cwd, ui: false, sessionEntries: [] });
-	writeActiveGoalFile({ cwd }, createGoal({ objective: "=== Goal ===\nObjective: ship cost accounting", autoContinue: false, sisyphus: false }, Date.UTC(2026, 10, 14)));
+	writeActiveGoalFile({ cwd }, createGoal({ objective: "=== Goal ===\nObjective: ship cost accounting", autoContinue: false }, Date.UTC(2026, 10, 14)));
 	return {
 		cwd,
 		host,

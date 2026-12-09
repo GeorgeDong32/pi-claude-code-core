@@ -15,12 +15,24 @@ record.
 
 ## Runtime Measurements (SC-MET-01)
 
-Only `on` writes the separate display-only `cc-core-compaction-metrics` v1
-entry: compute-start/compute-ready/proposal/applied/fallback-start/fallback-end.
+Only `on` writes the phase rows of the display-only `cc-core-compaction-metrics`
+v1 entry: compute-start/compute-ready/proposal/applied/fallback-start/fallback-end.
 Rows contain timestamps, random correlation ids, token pressure, the effective
 threshold, configured ratios, phase/degraded state, and durations. They contain
-no conversation, summary, file paths, or credentials. `off`/`shadow` write none;
-the frozen ST-01 schema and compression parameters do not change.
+no conversation, summary, file paths, or credentials. The compression
+parameters do not change.
+
+Since 2026-12-09 (debloat spec W-C5) this is the single compaction log: the
+former `cc-core-compaction` telemetry (SC-ENT-01) is no longer written; every
+cycle outcome — applied / served / discarded / fellthrough / infeasible /
+refused, with its reason, origin, validated flag and the debug fields
+`conflictEdit`, `summaryModelFallback`, `ledger`, `cutClass`, `summaryChars`,
+`tokensBefore`/`tokensAfter`, `computeMs`/`applyMs`/`waitedMs` — is an
+`event: "outcome"` row of the same entry, written in `on` and `shadow` (so the
+shadow-mode native-summary audit still lands). Outcome rows carry no token,
+threshold or phase fields; `summarizeCompactionMetrics` and the replay scripts
+only count phase rows, and session files written before that date still hold
+readable `cc-core-compaction` entries.
 
 From this checkout, aggregate session files locally (no model/network calls):
 
@@ -236,7 +248,7 @@ pool only the deduplicated inputs, never average the two percentages.
 
 First read-only collection after the user-authorized default-on landing
 (2026-11-11). Method: both machines' `~/.pi/agent/sessions/` JSONLs were
-searched for `cc-core-compaction` / `cc-core-compaction-metrics` entries;
+searched for `cc-core-compaction` (the telemetry entry until 2026-12-09) / `cc-core-compaction-metrics` entries;
 matches were copied to a private `/tmp` directory outside the repository,
 analyzed, and deleted afterwards. Only counts and durations are reported —
 no session content. Air was read over read-only ssh.

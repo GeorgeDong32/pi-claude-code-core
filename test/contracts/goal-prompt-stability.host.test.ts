@@ -97,7 +97,7 @@ describe("goal flow on a real host: /goals → Confirm → go → pause → resu
 			// active and the loop runs: checkpoint (full) → checkpoint (sparse) → stop.
 			host.faux.setResponses([
 				fauxAssistantMessage(
-					fauxToolCall("propose_goal_draft", { objective: DRAFT_OBJECTIVE, sisyphus: false }),
+					fauxToolCall("propose_goal_draft", { objective: DRAFT_OBJECTIVE }),
 					{ stopReason: "toolUse" },
 				),
 				fauxAssistantMessage("Goal confirmed. Say go when ready."),

@@ -16,7 +16,7 @@ export interface ForwardingApplyApproval {
 		tool: string,
 		input: Record<string, unknown>,
 		decision: "allow_always_local" | "allow_always_global",
-		opts?: { ruleCwd?: string; trackWrite?: boolean },
+		opts?: { ruleCwd?: string },
 	): Promise<{ block: true; reason: string } | undefined>;
 }
 
@@ -65,7 +65,6 @@ export function createForwardingResponder(deps: ForwardingResponderDeps) {
 				denialReason = undefined;
 				await deps.applyApprovalDecision(ctx, request.tool, request.input, "allow_always_local", {
 					ruleCwd: request.cwd,
-					trackWrite: false,
 				});
 			} else if (choice === "Allow always (global)") {
 				decision = "allow_always_global";
@@ -73,7 +72,6 @@ export function createForwardingResponder(deps: ForwardingResponderDeps) {
 				denialReason = undefined;
 				await deps.applyApprovalDecision(ctx, request.tool, request.input, "allow_always_global", {
 					ruleCwd: request.cwd,
-					trackWrite: false,
 				});
 			}
 		} catch {

@@ -136,17 +136,6 @@ export function shapePermissions(message: PanelMessage): CcPanelParts {
 	return { bar: commandFromDetails(message), summary, body };
 }
 
-export function shapeOutsideWrites(message: PanelMessage): CcPanelParts {
-	const lines = contentText(message).split("\n");
-	const count = (lines[0] ?? "").match(/^Tracked outside-cwd writes \((\d+)\):$/);
-	if (!count) return { bar: commandFromDetails(message), body: lines };
-	return {
-		bar: commandFromDetails(message),
-		summary: `tracked outside-cwd writes: ${count[1]}`,
-		body: lines.slice(1),
-	};
-}
-
 export function shapeModesExecute(message: PanelMessage): CcPanelParts {
 	const lines = contentText(message).split("\n");
 	const steps = lines.filter((l) => /^\d+\.\s/.test(l));
@@ -197,7 +186,6 @@ export const CC_PANEL_SHAPERS: Readonly<Record<string, PanelShaper>> = {
 	"pi-review-agents": shapeReviewAgents,
 	"model-profile-list": shapeModelProfiles,
 	"permissions-list": shapePermissions,
-	"outside-writes-list": shapeOutsideWrites,
 	"modes-execute": shapeModesExecute,
 	"plan-complete": shapePlanComplete,
 	"pi-rules-list": shapeRulesList,

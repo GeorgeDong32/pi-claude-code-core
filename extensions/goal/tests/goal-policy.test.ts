@@ -25,18 +25,9 @@ function goal(overrides: Partial<GoalPolicyRecordLike> = {}): GoalPolicyRecordLi
 		status: "active",
 		autoContinue: true,
 		usage: { tokensUsed: 0, activeSeconds: 0, costUsed: 0 },
-		sisyphus: false,
 		updatedAt: "2026-05-12T00:00:00.000Z",
 		...overrides,
 	};
-}
-
-function sisyphus(overrides: Partial<GoalPolicyRecordLike> = {}): GoalPolicyRecordLike {
-	return goal({
-		objective: "=== Sisyphus Goal ===\nSteps:\n1. A\n2. B",
-		sisyphus: true,
-		...overrides,
-	});
 }
 
 function rejectedMessage(result: { ok: true } | { ok: false; message: string }): string {
@@ -50,7 +41,7 @@ test("goal lifecycle creation and completion gates reject unsafe transitions", (
 	assert.equal(isGoalUnfinished(goal({ status: "complete" })), false);
 
 
-	assert.deepEqual(validateGoalCompletion({ goal: goal({ sisyphus: false }) }), { ok: true });
+	assert.deepEqual(validateGoalCompletion({ goal: goal() }), { ok: true });
 	const noGoal = validateGoalCompletion({ goal: null });
 	assert.equal(noGoal.ok, false);
 	if (!noGoal.ok) assert.match(noGoal.message, /No goal is set/);
@@ -62,7 +53,7 @@ test("goal lifecycle creation and completion gates reject unsafe transitions", (
 	assert.deepEqual(validateGoalCompletion({ goal: goal({ status: "paused", autoContinue: false }) }), { ok: true });
 	assert.match(rejectedMessage(validateGoalCompletion({ goal: goal({ status: "complete", autoContinue: false }) })), /complete/);
 
-	assert.deepEqual(validateGoalCompletion({ goal: sisyphus() }), { ok: true });
+	assert.deepEqual(validateGoalCompletion({ goal: goal() }), { ok: true });
 });
 
 test("pause, resume, and clear policy preserve human-owned lifecycle affordances", () => {
@@ -140,6 +131,6 @@ test("continuation and compaction policies are deterministic", () => {
 	assert.equal(shouldQueueContinuation(goal({ status: "active", autoContinue: true })), true);
 	assert.equal(shouldQueueContinuation(goal({ status: "paused", autoContinue: true })), false);
 
-	assert.equal(shouldArmPostCompactReminder(sisyphus({ status: "active" })), true);
-	assert.equal(shouldArmPostCompactReminder(sisyphus({ status: "paused", autoContinue: false })), false);
+	assert.equal(shouldArmPostCompactReminder(goal({ status: "active" })), true);
+	assert.equal(shouldArmPostCompactReminder(goal({ status: "paused", autoContinue: false })), false);
 });

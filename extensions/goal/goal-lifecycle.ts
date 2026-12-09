@@ -346,7 +346,6 @@ export function createGoalLifecycle(ports: GoalLifecyclePorts): GoalLifecycle {
 					type: "goal_created",
 					goalId: created.id,
 					objective: created.objective,
-					sisyphus: created.sisyphus,
 					autoContinue: created.autoContinue,
 					at: created.createdAt,
 				});

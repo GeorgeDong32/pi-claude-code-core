@@ -5,36 +5,16 @@ import type {
 import type { ReconcileResult } from "./apply.ts";
 import { evaluate, initialState, type PolicyEvent, type PolicySettings } from "./policy.ts";
 import type { CompactionSettings } from "./settings.ts";
+import type { CompactionOutcomeMetric } from "./metrics.ts";
 import type { ControllerState, CycleOutcome, DiscardReason, PrecomputedSnapshot } from "./types.ts";
 
-export interface CompactionTelemetryData {
-	v: 1;
-	outcome: CycleOutcome;
-	reason?: string;
-	origin: "precompute" | "native-backfill" | "native";
-	cutClass?: string;
-	summaryChars?: number;
-	tokensBefore?: number;
-	tokensAfter?: number;
-	estPostTokens?: number;
-	computeMs?: number;
-	applyMs?: number;
-	waitedMs?: number;
-	validated: boolean;
-	summaryModelFallback?: boolean;
-	ledger?: { tierADegraded: number; directivesCollapsed: number; directivesPointerOnly: number; openOverflow: number };
-	conflictEdit?: number;
-}
-
-export const TELEMETRY_ENTRY_TYPE = "cc-core-compaction";
-
-export function buildTelemetryEntry(data: CompactionTelemetryData): { type: string; data: CompactionTelemetryData } {
-	return { type: TELEMETRY_ENTRY_TYPE, data };
-}
+/** What the runtime reports when a cycle ends; the controller writes it as an
+ * `event: "outcome"` row of the single compaction metrics log. */
+export type CompactionOutcomeFields = Omit<CompactionOutcomeMetric, "event" | "v" | "at" | "proposalId">;
 
 export interface SessionRuntimeDeps {
 	settings: CompactionSettings;
-	emitTelemetry: (data: CompactionTelemetryData) => void;
+	emitTelemetry: (data: CompactionOutcomeFields) => void;
 	notifyBefore: (info: CompactionSeamInfo) => void;
 	notifyAfter: (info: CompactionSeamInfo) => void;
 }
@@ -109,7 +89,7 @@ export class SessionRuntime {
 		});
 	}
 
-	onDiscarded(reason: DiscardReason, meta: Partial<CompactionTelemetryData> = {}) {
+	onDiscarded(reason: DiscardReason, meta: Partial<CompactionOutcomeFields> = {}) {
 		const decision = evaluate(this.state, { type: "discard", reason }, this.policySettings());
 		this.state = decision.state;
 		this.snapshot = null;
@@ -234,9 +214,9 @@ export class SessionRuntime {
 		this.state = { ...this.state, phase: "ready", proposalId: undefined };
 	}
 
-	private emit(data: Omit<CompactionTelemetryData, "v">): void {
+	private emit(data: CompactionOutcomeFields): void {
 		try {
-			this.deps.emitTelemetry({ v: 1, ...data });
+			this.deps.emitTelemetry(data);
 		} catch {
 		}
 	}

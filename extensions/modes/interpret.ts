@@ -14,7 +14,6 @@ export interface InterpretPorts {
 		tier3: { command?: string; path?: string },
 	): Promise<BlockShape | undefined>;
 	recordAutoAllow(): void;
-	trackOutsideWrite(call: ToolCallRequest): void;
 	noteFamilyAdjudication(
 		call: ToolCallRequest,
 		outcome: "rule-allow" | "session-grant",
@@ -28,7 +27,6 @@ export async function interpretDecision(
 ): Promise<BlockShape | undefined> {
 	switch (decision.kind) {
 		case "allow": {
-			if (decision.effects.trackOutsideWrite) ports.trackOutsideWrite(call);
 			if (decision.effects.familyAdjudication) {
 				ports.noteFamilyAdjudication(call, decision.effects.familyAdjudication);
 			}

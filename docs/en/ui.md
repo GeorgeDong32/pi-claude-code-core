@@ -39,7 +39,7 @@ against a fake.
 ## CC panel renderers (2026-10-20)
 
 Command-panel outputs (`/core`, `/memory*`, `/review-agents`, `/model-profile`,
-`/permissions`, `/outside-writes`, `/rules`) render as a command bar +
+`/permissions`, `/rules`) render as a command bar +
 `⏺` summary + `⎿` body instead of pi's native `[customType]` box.
 `modes-execute` becomes a synthetic approval bar + steps, `plan-complete`
 a single terminal row, `pi-rules-activate` a dim `⎿` block. The bar text

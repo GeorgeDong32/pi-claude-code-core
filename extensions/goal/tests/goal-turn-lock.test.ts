@@ -37,7 +37,7 @@ async function setupActiveGoal(opts: { auditor?: unknown } = {}) {
 	goalExtension(host.asPi(), (opts.auditor ? { auditor: opts.auditor as never } : {}) as never);
 	const ctx = host.makeCtx({ cwd, ui: true, idle: true });
 	const cleanup = () => rmSync(cwd, { recursive: true, force: true });
-	writeActiveGoalFile({ cwd }, createGoal({ objective: "=== Goal ===\nObjective: ship the decoder", autoContinue: true, sisyphus: false }, Date.UTC(2026, 9, 8)));
+	writeActiveGoalFile({ cwd }, createGoal({ objective: "=== Goal ===\nObjective: ship the decoder", autoContinue: true }, Date.UTC(2026, 9, 8)));
 	await host.fire("session_start", { reason: "new" }, ctx);
 	await host.fire("turn_start", {}, ctx);
 	const f = { cwd, host, ctx, cleanup };

@@ -16,7 +16,7 @@ The two trees mirror each other file-for-file — keep them in sync.
 | 3 | [en/bus.md](en/bus.md) | [zh/bus.md](zh/bus.md) | Capability bus / 能力总线 |
 | 4 | [en/modes.md](en/modes.md) | [zh/modes.md](zh/modes.md) | Permission modes / 权限模式 |
 | 5 | [en/effort.md](en/effort.md) | [zh/effort.md](zh/effort.md) | Thinking effort / 思考档位 |
-| 6 | [en/goal.md](en/goal.md) | [zh/goal.md](zh/goal.md) | Goal lifecycle + sisyphus / 目标生命周期 |
+| 6 | [en/goal.md](en/goal.md) | [zh/goal.md](zh/goal.md) | Goal lifecycle / 目标生命周期 |
 | 7 | [en/review.md](en/review.md) | [zh/review.md](zh/review.md) | Fan-out code review / 代码评审 |
 | 8 | [en/rules.md](en/rules.md) | [zh/rules.md](zh/rules.md) | Rules injection / 规则注入 |
 | 9 | [en/notes.md](en/notes.md) | [zh/notes.md](zh/notes.md) | Notes index + session recall (replaces Memory) / 笔记索引 + 会话召回(替代记忆) |

@@ -9,7 +9,6 @@ export interface GoalDisplayRecordLike {
 	status: "active" | "paused" | "complete";
 	autoContinue: boolean;
 	usage: GoalUsageLike;
-	sisyphus: boolean;
 	stopReason?: "user" | "agent";
 }
 
@@ -80,11 +79,10 @@ export function formatDurationWords(seconds: number): string {
 	return "less than a minute";
 }
 
-export function statusLabel(goal: Pick<GoalDisplayRecordLike, "sisyphus" | "status" | "autoContinue" | "stopReason">): string {
-	const prefix = goal.sisyphus ? "sisyphus " : "";
-	if (goal.status === "active" && goal.autoContinue) return `${prefix}running`;
-	if (goal.status === "paused" && goal.stopReason === "agent") return `${prefix}paused (agent)`;
-	return `${prefix}${goal.status}`;
+export function statusLabel(goal: Pick<GoalDisplayRecordLike, "status" | "autoContinue" | "stopReason">): string {
+	if (goal.status === "active" && goal.autoContinue) return "running";
+	if (goal.status === "paused" && goal.stopReason === "agent") return "paused (agent)";
+	return goal.status;
 }
 
 export function footerStatus(goal: GoalDisplayRecordLike): string {
@@ -93,8 +91,7 @@ export function footerStatus(goal: GoalDisplayRecordLike): string {
 	if (goal.usage.tokensUsed > 0) usageBits.push(formatTokenValue(goal.usage.tokensUsed).split(" ")[0]);
 	if (goal.usage.costUsed > 0) usageBits.push(formatCostValue(goal.usage.costUsed));
 	const usage = usageBits.length > 0 ? ` [${usageBits.join(" ")}]` : "";
-	const prefix = goal.sisyphus ? "goal✊" : "goal";
-	return `${prefix}: ${statusLabel(goal)}${usage} - ${truncateText(goal.objective, 60)}`;
+	return `goal: ${statusLabel(goal)}${usage} - ${truncateText(goal.objective, 60)}`;
 }
 
 export function pauseReasonLabel(pauseReason: string): { label: string; text: string } {
@@ -116,8 +113,7 @@ export function oneLineSummary(goal: GoalDisplayRecordLike | null): string {
 	return `${statusLabel(goal)}${tail} - ${truncateText(goal.objective)}`;
 }
 
-export function buildGoalRunningNotification(args: { objective: string; sisyphus: boolean; autoContinue: boolean }): string {
-	const noun = args.sisyphus ? "Sisyphus goal" : "Goal";
+export function buildGoalRunningNotification(args: { objective: string; autoContinue: boolean }): string {
 	const drive = args.autoContinue ? "auto-continue on" : "manual mode";
-	return `${noun} set · ${drive}`;
+	return `Goal set · ${drive}`;
 }

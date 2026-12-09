@@ -142,12 +142,12 @@ test("R2 (2026-11-11 pre-release review): carried directives keep a resolvable s
 
 test("LED-03: goal section reuses the goal module's formatter (focused + other open + terminal)", () => {
 	const goal = (id: string, status: GoalRecord["status"]): GoalRecord =>
-		Object.assign(createGoal({ objective: `=== Goal ===\nObjective: goal ${id}`, autoContinue: true, sisyphus: false }, Date.UTC(2026, 10, 9)), { id, status });
+		Object.assign(createGoal({ objective: `=== Goal ===\nObjective: goal ${id}`, autoContinue: true }, Date.UTC(2026, 10, 9)), { id, status });
 	const g1 = goal("g1", "active");
 	const g2 = goal("g2", "paused");
 	const g3 = goal("g3", "complete");
 	const events: GoalLedgerEvent[] = [
-		{ type: "goal_created", goalId: "g1", objective: "o", sisyphus: false, autoContinue: true, at: "2026-11-09T10:00:00Z" },
+		{ type: "goal_created", goalId: "g1", objective: "o", autoContinue: true, at: "2026-11-09T10:00:00Z" },
 		{ type: "goal_completed", goalId: "g3", at: "2026-11-09T10:00:01Z" },
 	];
 	const state: GoalLedgerState = {
@@ -211,7 +211,7 @@ test("LED-07: a throwing provider degrades to unavailable; others intact", () =>
 
 test("LED-08 + LED-01: self-check passes; degradation ladder keeps Tier A id+status within maxOpenItems and INV-8 holds", () => {
 	const goal = (id: string): GoalRecord =>
-		Object.assign(createGoal({ objective: `=== Goal ===\nObjective: goal ${id}`, autoContinue: true, sisyphus: false }, 0), { id });
+		Object.assign(createGoal({ objective: `=== Goal ===\nObjective: goal ${id}`, autoContinue: true }, 0), { id });
 	const goals = new Map(Array.from({ length: 8 }, (_, i) => [`g${i}`, goal(`g${i}`)]));
 	const region: CompressedRegionView = {
 		entries: [
@@ -295,7 +295,7 @@ test("B1 (2026-11-10 review): forged ledger tags in user directives are neutrali
 });
 
 const rbGoal = (id: string): GoalRecord =>
-	Object.assign(createGoal({ objective: `=== Goal ===\nObjective: goal ${id}`, autoContinue: true, sisyphus: false }, 0), { id });
+	Object.assign(createGoal({ objective: `=== Goal ===\nObjective: goal ${id}`, autoContinue: true }, 0), { id });
 const rbGoals = (n: number) => new Map(Array.from({ length: n }, (_, i) => [`g${i}`, rbGoal(`g${i}`)]));
 const rbAssemble = (providers: LedgerProviders, over: Partial<CompactionSettings> = {}) =>
 	assembleLedger({ region: { entries: [] }, providers, settings: settings(over) });
@@ -456,7 +456,7 @@ test("F1 (2026-11-10 final): each provider runs at most ONCE per assembleLedger 
 	};
 	const goal = () => {
 		goalCalls += 1;
-		return { goalsById: new Map([["g0", Object.assign(createGoal({ objective: "=== Goal ===\nObjective: x", autoContinue: true, sisyphus: false }, 0), { id: "g0" })]]), focusedGoalId: "g0", ledgerEvents: [] };
+		return { goalsById: new Map([["g0", Object.assign(createGoal({ objective: "=== Goal ===\nObjective: x", autoContinue: true }, 0), { id: "g0" })]]), focusedGoalId: "g0", ledgerEvents: [] };
 	};
 	const result = assembleLedger({ region: { entries: [] }, providers: { flow, goal }, settings: settings() });
 	assert.equal(flowCalls, 1, "flow provider must be called exactly once");
@@ -536,7 +536,7 @@ test("D5: ⑤ clamps the goal objective only — a 70-char id and its status sta
 	const longObjective = `=== Goal ===\nObjective: ${"objective words ".repeat(12)}`;
 	const id = (i: number) => `g${i}-`.padEnd(70, "x");
 	const goals = new Map(Array.from({ length: 60 }, (_, i) => {
-		const g = Object.assign(createGoal({ objective: longObjective, autoContinue: true, sisyphus: false }, 0), { id: id(i) });
+		const g = Object.assign(createGoal({ objective: longObjective, autoContinue: true }, 0), { id: id(i) });
 		return [g.id, g] as const;
 	}));
 	const r = assembleLedger({

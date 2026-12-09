@@ -31,7 +31,7 @@ function normalizeGoalEventDetails(value: unknown): GoalEventDetails {
 	const raw = asRecord(value);
 	const kind: GoalEventKind = raw?.kind === "stale" ? "stale" : raw?.kind === "drafting" ? "drafting" : "checkpoint";
 	const goalId = typeof raw?.goalId === "string" ? raw.goalId : "unknown";
-	const focus: DraftingFocus | undefined = raw?.focus === "sisyphus" ? "sisyphus" : raw?.focus === "goal" ? "goal" : undefined;
+	const focus: DraftingFocus | undefined = raw?.focus === "goal" ? "goal" : undefined;
 	const status = raw?.status === "active" || raw?.status === "paused" || raw?.status === "complete" ? (raw.status as GoalStatus) : undefined;
 	const currentStatus =
 		raw?.currentStatus === "active" || raw?.currentStatus === "paused" || raw?.currentStatus === "complete"
@@ -67,12 +67,11 @@ export function renderGoalEvent(message: { details?: GoalEventDetails }, options
 	const details = normalizeGoalEventDetails(message.details);
 	const label =
 		details.kind === "stale" ? "stale checkpoint"
-			: details.kind === "drafting" ? (details.focus === "sisyphus" ? "sisyphus drafting" : "goal drafting")
+			: details.kind === "drafting" ? "goal drafting"
 				: "checkpoint";
 	if (!options.expanded) {
 		if (details.kind === "drafting" && details.objective) {
-			const noun = details.focus === "sisyphus" ? "Sisyphus" : "Goal";
-			return new Text(theme.fg("customMessageLabel", `\uf4de  ${noun} `) + theme.fg("customMessageText", truncateText(details.objective, 72)), 0, 0);
+			return new Text(theme.fg("customMessageLabel", `\uf4de  Goal `) + theme.fg("customMessageText", truncateText(details.objective, 72)), 0, 0);
 		}
 		return new Text(theme.fg("customMessageLabel", `Goal ${label}`), 0, 0);
 	}

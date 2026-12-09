@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest"
 
 import {
 	readBranchEntries,
-	readBranchMessages,
 	readCustomEntryData,
 	readGitBranch,
 	readSessionId,
@@ -52,37 +51,6 @@ describe("readBranchEntries", () => {
 		expect(readBranchEntries({})).toEqual([])
 		expect(readBranchEntries({ getBranch: () => { throw new Error("stale") } })).toEqual([])
 		expect(readBranchEntries({ getBranch: () => null })).toEqual([])
-	})
-})
-
-describe("readBranchMessages", () => {
-	it("unwraps message entries in order and skips non-message entries", () => {
-		const messages = readBranchMessages(sessionManager)
-		expect(messages.map((m) => m.role)).toEqual([
-			"user",
-			"assistant",
-			"toolResult",
-		])
-		expect(messages[1]?.usage).toMatchObject({ input: 10 })
-		expect(messages[2]?.toolName).toBe("bash")
-	})
-
-	it("tail parameter is equivalent to slicing the full materialization (A1a)", () => {
-		const full = readBranchMessages(sessionManager)
-		expect(readBranchMessages(sessionManager, 2)).toEqual(full.slice(-2))
-		expect(readBranchMessages(sessionManager, 0)).toEqual([])
-		expect(readBranchMessages(sessionManager, 99)).toEqual(full.slice(-99))
-	})
-
-	it("drops malformed message entries instead of throwing", () => {
-		const sm = {
-			getBranch: () => [
-				{ type: "message", message: { role: "toolResult", content: "x" } },
-				{ type: "message", message: null },
-				{ type: "message", message: { role: "weird" } },
-			],
-		}
-		expect(readBranchMessages(sm).map((m) => m.role)).toEqual(["toolResult"])
 	})
 })
 

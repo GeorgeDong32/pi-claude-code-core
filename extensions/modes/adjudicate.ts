@@ -45,7 +45,6 @@ export interface AdjudicationFacts {
 }
 
 export interface AllowEffects {
-	trackOutsideWrite?: boolean;
 	familyAdjudication?: "rule-allow" | "session-grant";
 	resetAutoDenialState?: boolean;
 }
@@ -124,9 +123,7 @@ export function decide(f: AdjudicationFacts): Decision {
 		if (f.bashFlagAsk) {
 			return bashFlagAskPrompt(f.bashFlagAsk);
 		}
-		const effects: AllowEffects = {};
-		if (f.tool === "edit" || f.tool === "write") effects.trackOutsideWrite = true;
-		return { kind: "allow", effects };
+		return { kind: "allow", effects: {} };
 	}
 
 	if (f.planHardBlock) {
@@ -143,7 +140,6 @@ export function decide(f: AdjudicationFacts): Decision {
 
 	if (f.verdict.behavior === "allow") {
 		const effects: AllowEffects = {};
-		if (f.tool === "edit" || f.tool === "write") effects.trackOutsideWrite = true;
 		if (f.family) effects.familyAdjudication = f.familySessionGrant ? "session-grant" : "rule-allow";
 		if (f.mode === "auto") effects.resetAutoDenialState = true;
 		return { kind: "allow", effects };

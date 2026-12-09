@@ -124,7 +124,7 @@ function setupWiring() {
 	const host = new FakeHost();
 	goalExtension(host.asPi(), { now: clk.now });
 	const ctx = host.makeCtx({ cwd, ui: false, sessionEntries: [] });
-	writeActiveGoalFile({ cwd }, createGoal({ objective: "=== Goal ===\nObjective: ship the clock", autoContinue: false, sisyphus: false }, Date.UTC(2026, 9, 5)));
+	writeActiveGoalFile({ cwd }, createGoal({ objective: "=== Goal ===\nObjective: ship the clock", autoContinue: false }, Date.UTC(2026, 9, 5)));
 	return { cwd, host, ctx, clk, cleanup: () => rmSync(cwd, { recursive: true, force: true }) };
 }
 
@@ -177,10 +177,10 @@ test("GO-T09 (BH-E1): a usage event parses ZERO files; the run-boundary flush pa
 	const clk = fixedClock(2_000_000);
 	const host = new FakeHost();
 	goalExtension(host.asPi(), { now: clk.now });
-	const focused = writeActiveGoalFile({ cwd }, createGoal({ objective: "=== Goal ===\nObjective: original objective", autoContinue: false, sisyphus: false }, Date.UTC(2026, 9, 5)));
+	const focused = writeActiveGoalFile({ cwd }, createGoal({ objective: "=== Goal ===\nObjective: original objective", autoContinue: false }, Date.UTC(2026, 9, 5)));
 	const ctx = host.makeCtx({ cwd, ui: false, sessionEntries: [{ type: "custom", customType: "pi-goal-focus", data: { version: 1, focusedGoalId: focused.id } }] });
-	writeActiveGoalFile({ cwd }, createGoal({ objective: "=== Goal ===\nObjective: another goal", autoContinue: false, sisyphus: false }, Date.UTC(2026, 9, 5)));
-	writeActiveGoalFile({ cwd }, createGoal({ objective: "=== Goal ===\nObjective: third goal", autoContinue: false, sisyphus: false }, Date.UTC(2026, 9, 5)));
+	writeActiveGoalFile({ cwd }, createGoal({ objective: "=== Goal ===\nObjective: another goal", autoContinue: false }, Date.UTC(2026, 9, 5)));
+	writeActiveGoalFile({ cwd }, createGoal({ objective: "=== Goal ===\nObjective: third goal", autoContinue: false }, Date.UTC(2026, 9, 5)));
 	try {
 		await host.fire("session_start", { reason: "new" }, ctx);
 		await host.fire("before_agent_start", { messageType: "user", systemPrompt: "BASE", prompt: "work" }, ctx);

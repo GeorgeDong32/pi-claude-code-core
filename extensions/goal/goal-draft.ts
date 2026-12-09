@@ -1,4 +1,4 @@
-export type GoalDraftingFocus = "goal" | "sisyphus";
+export type GoalDraftingFocus = "goal";
 
 export interface GoalConfirmationIntentLike {
 	focus: GoalDraftingFocus;
@@ -10,11 +10,10 @@ export interface DraftProposalInput {
 	intent: GoalConfirmationIntentLike | null;
 	hasUnfinishedGoal: boolean;
 	objective: string;
-	sisyphus?: boolean;
 }
 
 export type DraftProposalValidation =
-	| { ok: true; objective: string; expectedSisyphus: boolean }
+	| { ok: true; objective: string }
 	| { ok: false; message: string; clearDrafting?: boolean };
 
 export function promptSafeObjective(objective: string): string {
@@ -22,17 +21,14 @@ export function promptSafeObjective(objective: string): string {
 }
 
 export function buildDraftConfirmationText(args: {
-	focus: GoalDraftingFocus;
 	originalTopic: string;
 	objective: string;
 	autoContinue: boolean;
 }): string {
 	const lines: string[] = [];
-	const modeLabel = args.focus === "sisyphus" ? "Sisyphus (prompt/criteria style)" : "Normal goal";
 	lines.push("Goal draft ready for confirmation.");
 	lines.push("");
 	lines.push("Draft details:");
-	lines.push(`Mode: ${modeLabel}`);
 	lines.push(`Auto-continue: ${args.autoContinue ? "yes" : "no"}`);
 	lines.push("");
 	lines.push("Original topic:");
@@ -49,16 +45,7 @@ export function validateGoalDraftProposal(input: DraftProposalInput): DraftPropo
 	if (input.intent === null) {
 		return {
 			ok: false,
-			message: "propose_goal_draft REJECTED: no /goals or /sisyphus intent discussion is in progress. Tell the user to invoke /goals <topic> or /sisyphus <topic> first, or use /goals-set / /sisyphus-set for immediate creation.",
-		};
-	}
-
-	const expectedSisyphus = input.intent.focus === "sisyphus";
-	const actualSisyphus = input.sisyphus === true;
-	if (actualSisyphus !== expectedSisyphus) {
-		return {
-			ok: false,
-			message: `propose_goal_draft REJECTED (focus gate): confirmation focus is "${input.intent.focus}" (user invoked ${input.intent.focus === "sisyphus" ? "/sisyphus" : "/goals"}) but you passed sisyphus=${actualSisyphus}. Set sisyphus=${expectedSisyphus} to match the user's choice, then retry. Do NOT change the user's mode autonomously.`,
+			message: "propose_goal_draft REJECTED: no /goals intent discussion is in progress. Tell the user to invoke /goals <topic> first, or use /goals-set <objective> for immediate creation.",
 		};
 	}
 
@@ -67,14 +54,12 @@ export function validateGoalDraftProposal(input: DraftProposalInput): DraftPropo
 		return { ok: false, message: "propose_goal_draft REJECTED: objective is empty." };
 	}
 
-	return { ok: true, objective, expectedSisyphus };
+	return { ok: true, objective };
 }
 
-export function goalDraftingPrompt(topic: string, focus: GoalDraftingFocus): string {
+export function goalDraftingPrompt(topic: string): string {
 	const safeTopic = promptSafeObjective(topic.trim() || "(no topic provided — ask the user what they want to accomplish)");
-	const header = focus === "sisyphus"
-		? "[GOAL CONFIRMATION focus=sisyphus]\nThe user invoked Sisyphus intent discussion (/sisyphus). Help turn their request into a confirmed goal contract. Do NOT start substantive work yet."
-		: "[GOAL CONFIRMATION focus=goal]\nThe user invoked goal intent discussion (/goals). Help turn their request into a confirmed goal contract. Do NOT start substantive work yet.";
+	const header = "[GOAL CONFIRMATION focus=goal]\nThe user invoked goal intent discussion (/goals). Help turn their request into a confirmed goal contract. Do NOT start substantive work yet.";
 
 	const commonProtocol = [
 		"Confirmation protocol:",
@@ -96,21 +81,7 @@ export function goalDraftingPrompt(topic: string, focus: GoalDraftingFocus): str
 		"Boundaries: <in scope / out of scope>",
 		"Constraints: <hard rules>",
 		"If blocked: <default = stop and ask the user>",
-		"Call propose_goal_draft with sisyphus=false and autoContinue=true unless the user asked otherwise.",
-	];
-
-	const sisyphusFocusItems = [
-		"For /sisyphus, remember that Sisyphus is a prompt/criteria style, not a separate step-counter mechanism.",
-		"Propose a Sisyphus goal in this shape when ready:",
-		"=== Sisyphus Goal ===",
-		"Objective: <one-sentence outcome>",
-		"Success criteria: <observable evidence the whole ordered goal is done>",
-		"Boundaries: <in scope / out of scope>",
-		"Constraints: <hard rules, files not to touch, etc.>",
-		"Ordered steps: <preserve the user's requested steps and ordering; do not add preflight or reconnaissance steps they did not ask for>",
-		"If blocked / unclear / failing: <default = stop and ask the user>",
-		"Sisyphus reminder: Work patiently and sequentially. No rushing, no unrequested preflight steps, no improvising around blockers.",
-		"Call propose_goal_draft with sisyphus=true and autoContinue=true unless the user asked otherwise.",
+		"Call propose_goal_draft with autoContinue=true unless the user asked otherwise.",
 	];
 
 	return [
@@ -123,6 +94,6 @@ export function goalDraftingPrompt(topic: string, focus: GoalDraftingFocus): str
 		"",
 		...commonProtocol,
 		"",
-		...(focus === "sisyphus" ? sisyphusFocusItems : goalFocusItems),
+		...goalFocusItems,
 	].join("\n");
 }

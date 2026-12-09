@@ -15,15 +15,14 @@ function goal(overrides: Partial<GoalWidgetRecord> = {}): GoalWidgetRecord {
 		status: "active",
 		autoContinue: true,
 		usage: { activeSeconds: 65, tokensUsed: 2500, costUsed: 0 },
-		sisyphus: true,
 		activePath: ".pi/goals/active_goal.md",
 		...overrides,
 	};
 }
 
-test("renderGoalWidgetLines renders a distinct Sisyphus goal beacon", () => {
+test("renderGoalWidgetLines renders the running goal beacon (one style for every goal, W-C4)", () => {
 	const lines = renderGoalWidgetLines(goal(), theme, 100);
-	assert.match(lines[0], /^◆ Sisyphus running/);
+	assert.match(lines[0], /^● Goal running/);
 	assert.match(lines[0], /auto · 1m05s · 2\.5K/);
 	assert.doesNotMatch(lines[0], /▰|▱/);
 	assert.match(lines[1], /^├─ ⟡ Componentize the goal widget/);
@@ -35,7 +34,6 @@ test("renderGoalWidgetLines merges complete usage into the heading", () => {
 	const lines = renderGoalWidgetLines(goal({
 		status: "complete",
 		autoContinue: false,
-		sisyphus: false,
 		archivedPath: ".pi/goals/archived/goal.md",
 	}), theme, 100);
 	assert.match(lines[0], /^✓ Goal complete/);
@@ -52,7 +50,7 @@ test("renderGoalWidgetLines highlights agent blockers and suggested action", () 
 		pauseReason: "Missing API token",
 		pauseSuggestedAction: "Set TOKEN and run /goal-resume",
 	}), theme, 100);
-	assert.match(lines[0], /⊘ Sisyphus blocked/);
+	assert.match(lines[0], /⊘ Goal blocked/);
 	assert.match(lines.join("\n"), /^├─ blocker Missing API token/m);
 	assert.match(lines.join("\n"), /^├─ next Set TOKEN and run \/goal-resume/m);
 });
@@ -69,9 +67,7 @@ test("renderGoalWidgetLines shows other open goals and unfocused multi-goal guid
 
 test("active heading merges the meta inline after the label", () => {
 	const lines = renderGoalWidgetLines(goal(), theme, 100, { openGoalCount: 1 });
-	assert.match(lines[0], /Sisyphus running · auto · 1m05s · 2\.5K \(2,500\) tokens/);
-	const plain = renderGoalWidgetLines(goal({ sisyphus: false }), theme, 100, { openGoalCount: 1 });
-	assert.match(plain[0], /Goal running · auto · 1m05s · 2\.5K \(2,500\) tokens/);
+	assert.match(lines[0], /Goal running · auto · 1m05s · 2\.5K \(2,500\) tokens/);
 });
 
 test("unfocused heading merges the open count inline", () => {

@@ -36,7 +36,7 @@ function setup(opts: { ui?: boolean; entries?: unknown[] } = {}): Fixture {
 }
 
 function diskGoal(fixture: Fixture, objective: string): GoalRecord {
-	return writeActiveGoalFile({ cwd: fixture.cwd }, createGoal({ objective, autoContinue: true, sisyphus: false }, Date.UTC(2026, 8, 23)));
+	return writeActiveGoalFile({ cwd: fixture.cwd }, createGoal({ objective, autoContinue: true }, Date.UTC(2026, 8, 23)));
 }
 
 const focusEntry = (goalId: string) => ({
@@ -154,19 +154,24 @@ test("ui: /goals injects a compact custom message — full prompt to the model, 
 	}
 });
 
-test("ui: /sisyphus injects the sisyphus drafting variant of the same channel", async () => {
+test("ui: /sisyphus and /sisyphus-set are gone; /goals injects the single drafting variant of the channel (W-C4)", async () => {
 	const f = setup({ ui: true });
 	try {
 		await f.host.fire("session_start", { reason: "new" }, f.ctx);
+		assert.equal(f.host.commands.has("sisyphus"), false);
+		assert.equal(f.host.commands.has("sisyphus-set"), false);
+		assert.equal(f.host.commands.has("goals"), true);
+		assert.equal(f.host.commands.has("goals-set"), true);
 		f.host.sentMessages.length = 0;
-		await f.host.commands.get("sisyphus")!("ordered retry rollout", f.ctx);
+		await f.host.commands.get("goals")!("ordered retry rollout", f.ctx);
 		const sent = f.host.sentMessages.at(-1);
 		assert.equal(sent?.message.customType, "pi-goal-event");
 		const text = typeof sent?.message.content === "string" ? sent.message.content : "";
-		assert.match(text, /\[GOAL CONFIRMATION focus=sisyphus\]/);
+		assert.match(text, /\[GOAL CONFIRMATION focus=goal\]/);
+		assert.doesNotMatch(text, /sisyphus/i);
 		const details = asRecord(sent?.message.details);
 		assert.equal(details?.kind, "drafting");
-		assert.equal(details?.focus, "sisyphus");
+		assert.equal(details?.focus, "goal");
 		assert.equal(details?.objective, "ordered retry rollout");
 	} finally {
 		f.cleanup();

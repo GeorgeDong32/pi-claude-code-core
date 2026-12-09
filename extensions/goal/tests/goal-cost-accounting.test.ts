@@ -16,7 +16,7 @@ function setup(opts: { ui?: boolean } = {}) {
 	const host = new FakeHost();
 	goalExtension(host.asPi());
 	const ctx = host.makeCtx({ cwd, ui: opts.ui ?? false, sessionEntries: [] });
-	writeActiveGoalFile({ cwd }, createGoal({ objective: "=== Goal ===\nObjective: ship cost accounting", autoContinue: false, sisyphus: false }, Date.UTC(2026, 9, 4)));
+	writeActiveGoalFile({ cwd }, createGoal({ objective: "=== Goal ===\nObjective: ship cost accounting", autoContinue: false }, Date.UTC(2026, 9, 4)));
 	return { cwd, host, ctx, cleanup: () => rmSync(cwd, { recursive: true, force: true }) };
 }
 
@@ -137,7 +137,6 @@ test("footerStatus / oneLineSummary carry cost next to tokens", () => {
 		status: "active",
 		autoContinue: true,
 		usage: { activeSeconds: 125, tokensUsed: 4_500, costUsed: 0.487 },
-		sisyphus: false,
 	};
 	assert.match(footerStatus(goal), /\[2m05s 4\.5K \$0\.487\]/);
 	assert.match(oneLineSummary(goal), /\[4\.5K \$0\.487\]/);

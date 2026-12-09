@@ -9,6 +9,15 @@
   - `goal`：`GOAL_MODE_SKELETON` 成为生命周期规则的唯一载体（补入独立审计与 `[Cn]` 证据要求，≤ 900 字符）；`goalPrompt` 只剩头 + 目标 + 用户 note + 一行提示（Sisyphus 风格压成三行）；sparse checkpoint 不再重复目标/note/codemode 行（三行，≤ 450 字符，压缩后由 resync 重发）；完整 checkpoint 保留目标 + note + 四条审计要点；`paused` 消息与 tweak 提示精简为正向协议，删除已下线的 `step_complete` 提及；审计员规则移入 `GOAL_AUDITOR_SYSTEM_PROMPT`，user prompt 只带数据。字节预算测试钉住上限。源码 17 228 B → 8 817 B。
   - `modes`：`auto_mode_system_prompt.txt` 4 379 B → 2 396 B——删掉进 Tier-3 前已被规则/`adjudicate.ts` 裁决的 ALLOW 明细与 `.bashrc` 等细目，修正「git reset/删分支不是不可逆」的误导表述（force-reset/force-push 需要用户明确意图）；`modeEventText` 只输出 `[PERMISSION MODE …]` 标记行 + `Plan file:`，纪律由 `MODES_MODE_SKELETON` 承接；**不再产生 `compliance` 事件**（被拦调用已以 tool result `{ block, reason }` 回到模型；kind 保留在 details 联合类型里供旧会话反序列化）。契约 CORE-STAB-01 / MODES-MSG-01 / GOAL-STAB-01 的 README 行与断言同步更新。
 
+### Removed
+
+- **冗余清理 Batch 1（2026-12-09，spec `spec/2026-12-09-debloat-and-module-consolidation.md`）**：① **`outside-writes` 整套下线**——写 CWD 外文件不再做同步整文件备份、不再写 `.pi/projects/<id>/tmp/outside-writes/`、不再有 `📝 tracked outside-cwd` 通知，`/outside-writes`、`/undo-outside-writes` 命令与 `outside-writes-list` 面板删除；② **正则注入扫描 `injection-probe.ts` 删除**——工具结果含注入短语不再产生 `kind: "injection"` 的 `pi-modes-event`（骨架里的数据/指令隔离句保留，`path-safety` / `protected-writes` / `bash-path-check` 硬拦截不变）；③ **`/permissions import-cc` 删除**（一次性迁移工具；`/permissions` 只列规则与 session grants，`/model-profile` 不变）；④ **`Shift+Tab` 不再弹 `Mode: …` toast**（底部常驻栏展示模式，切换失败仍通知）；⑤ **goal 的 sisyphus 变体整体移除**——`/sisyphus`、`/sisyphus-set` 命令，`create_goal` / `propose_goal_draft` 的 `sisyphus` 参数与 focus gate，起草/tweak 提示词分支、widget 徽章、`Sisyphus mode` 文件行，以及遗留的 `step_complete` 工具（自首次 `syncGoalTools()` 起就一直隐藏，对模型可见面无影响）；旧磁盘文件头里的 `"sisyphus": true` 静默忽略，旧 `goal_created` 台账行仍可解析。
+
+### Changed
+
+- **compaction 单一日志（2026-12-09，同一 spec W-C5）**：不再写独立的 `cc-core-compaction` 遥测条目；每个周期终态（applied / served / discarded / fellthrough / infeasible / refused）连同 reason、origin、validated 与 `conflictEdit` / `summaryModelFallback` / `ledger` / `cutClass` / `summaryChars` / `tokensBefore` / `tokensAfter` / `computeMs` / `applyMs` / `waitedMs` 作为 `cc-core-compaction-metrics` 的 `event: "outcome"` 行写入（`on` 与 `shadow` 都写；阶段行仍只在 `on`）。`scripts/compaction-metrics.mjs` 与回放脚本兼容：outcome 行不计入阶段计数，也不被当作阈值观测。
+- **`modes` 的 `readBranchMessages` 辅助函数删除**（`lib/session-branch.ts`）：注入扫描是它唯一的生产调用方。
+
 ### Added
 
 - **Smart Compaction 阶段 2：带成本刻度的回测（2026-12-06）**：`scripts/compaction-replay.mjs` 拆为 core / economics / 入口三模块；新增跨机去重（同内容哈希折叠、同 session id 前缀链取最长、分叉取最长分支）、按模型窗口表的阈值解析（`--model-windows`，优先级 cli > 实测 metrics > 窗口表 > 原生上簇）、`--latency-profile`（消费 `compaction-metrics.mjs` 新导出的 `computeMsSamples`）、双轨模拟（Track A 对齐真实穿越评接管与阻塞，Track B 连续合成轨迹评压缩次数与成本）、经济量（额外未缓存 prefill、准备层裁剪标定的摘要器输入、USD 敏感性）、比例/提前量/自适应候选网格 `--sweep`、帕累托前沿与推荐、人类可读报告。顺带修正阶段 1 视图：补上 thinking 块与工具结果（此前只覆盖 ~40% 真实 usage，M8 ≈ 2.0 是视图问题而非生产估算器），Track A 在提议时像生产一样重切。本机语料：现默认 0.60/0.75 压缩频率为原生的 3.1×、白做 50%、相对原生 +7.9M token；锚在阈值的 25 K 提前量为前沿（1.11× 原生频率、接管 1.00、白做 0、−0.4M token）。默认值未改（O2 决策归用户）。Review `REVIEW-2026-12-06-smart-compaction-phase2.md` 四处已修：原生基线摘要器输入补自测裁剪比例（0.86）、lead-adaptive 钳到可行下界、Track A 消费 p90 延迟、aggregate 去重；修正后 lead-25k 相对原生 +0.3M（默认 +8.6M）。

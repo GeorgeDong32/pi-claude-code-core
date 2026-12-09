@@ -33,11 +33,6 @@ export type ApprovalDecision =
 	| "block";
 
 export interface ApprovalFlowAutoEngine {
-	trackOutsideWriteIfNeeded(
-		ctx: ExtensionContext,
-		tool: "edit" | "write",
-		pathStr: string,
-	): void;
 }
 
 export interface ApprovalFlowDeps {
@@ -56,22 +51,13 @@ export function createApprovalFlow(deps: ApprovalFlowDeps) {
 			category?: string;
 			ruleCwd?: string;
 			persistRules?: boolean;
-			trackWrite?: boolean;
 			blockReason?: string;
 		} = {},
 	): Promise<Block | undefined> {
 		const ruleCwd = opts.ruleCwd ?? ctx.cwd;
 		const persistRules = opts.persistRules !== false;
-		const trackWrite = opts.trackWrite !== false;
-
-		const trackOutsideWrite = (): void => {
-			if (trackWrite && (tool === "edit" || tool === "write")) {
-				deps.getAutoEngine().trackOutsideWriteIfNeeded(ctx, tool, String(input.path ?? ""));
-			}
-		};
 
 		if (decision === "allow") {
-			trackOutsideWrite();
 			noteFamilyAdjudication(tool, input, "allow-once");
 			return undefined;
 		}
@@ -106,12 +92,10 @@ export function createApprovalFlow(deps: ApprovalFlowDeps) {
 			} else {
 				deps.reloadRules(ctx.cwd);
 			}
-			trackOutsideWrite();
 			return undefined;
 		}
 		if (decision === "bypass") {
 			await deps.setMode("bypass", ctx);
-			trackOutsideWrite();
 			return undefined;
 		}
 		return {

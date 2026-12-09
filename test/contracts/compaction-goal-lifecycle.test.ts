@@ -66,7 +66,7 @@ async function runGoal(path: Path, state: GoalState = "active") {
 			pi.on("session_start", (_event, ctx) => {
 				if (state !== "none") writeActiveGoalFile(ctx, createGoal({
 					objective: "=== Goal ===\nObjective: finite compaction review",
-					autoContinue: false, sisyphus: true,
+					autoContinue: false,
 				}, Date.now()));
 			});
 			pi.on("before_agent_start", (_event, ctx) => {
@@ -148,9 +148,9 @@ async function runGoal(path: Path, state: GoalState = "active") {
 		const checkpoints = branch.filter((entry) => entry.type === "custom_message"
 			&& entry.customType === "pi-goal-event"
 			&& (entry.details as { kind?: string })?.kind === "checkpoint").length;
-		const discarded = branch.filter((entry) => entry.type === "custom" && entry.customType === "cc-core-compaction")
-			.map((entry) => (entry as { data: { outcome?: string; reason?: string } }).data)
-			.filter((data) => data.outcome === "discarded" && data.reason === "overridden").length;
+		const discarded = branch.filter((entry) => entry.type === "custom" && entry.customType === "cc-core-compaction-metrics")
+			.map((entry) => (entry as { data: { event?: string; outcome?: string; reason?: string } }).data)
+			.filter((data) => data.event === "outcome" && data.outcome === "discarded" && data.reason === "overridden").length;
 		expect(errors).toEqual([]);
 		expect(host.session.isStreaming).toBe(false);
 		expect(host.events.some((event) => event.name === "session_before_compact")).toBe(false);

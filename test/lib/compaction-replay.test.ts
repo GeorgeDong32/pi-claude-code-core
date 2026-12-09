@@ -326,3 +326,13 @@ describe("phase 2 economics (W2-1…W2-3)", () => {
 		}
 	});
 });
+
+describe("merged compaction log (W-C5, 2026-12-09)", () => {
+	it("outcome rows in cc-core-compaction-metrics are not threshold observations; phase rows still are", () => {
+		const session = extractSession([
+			{ type: "custom", timestamp: "2026-12-09T00:00:00.000Z", customType: "cc-core-compaction-metrics", data: { v: 1, at: 1, event: "outcome", outcome: "applied", origin: "precompute", validated: true, tokensBefore: 9000, tokensAfter: 3000 } },
+			{ type: "custom", timestamp: "2026-12-09T00:00:01.000Z", customType: "cc-core-compaction-metrics", data: { v: 1, at: 2, event: "applied", tokens: 400, tn: 500, phase: "ready", degraded: false, precomputeRatio: 0.6, applyRatio: 0.75 } },
+		]);
+		expect(session.metricsTn).toEqual([{ t: Date.parse("2026-12-09T00:00:01.000Z"), tn: 500 }]);
+	});
+});

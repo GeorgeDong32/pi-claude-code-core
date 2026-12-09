@@ -44,12 +44,10 @@ test("goal display helpers derive labels and footer", () => {
 		status: "active",
 		autoContinue: true,
 		usage: { activeSeconds: 125, tokensUsed: 4_500, costUsed: 0 },
-		sisyphus: false,
 	};
 	assert.equal(statusLabel(goal), "running");
 	assert.match(footerStatus(goal), /^goal: running \[2m05s 4.5K\] - === Goal === Objective:/);
 
-	assert.equal(statusLabel({ ...goal, sisyphus: true }), "sisyphus running");
 	assert.equal(statusLabel({ ...goal, status: "paused", stopReason: "agent" }), "paused (agent)");
 });
 
@@ -77,17 +75,8 @@ test("buildGoalRunningNotification is a one-line ack that does not duplicate the
 	assert.equal(
 		buildGoalRunningNotification({
 			objective: "=== Goal ===\nObjective: 研究 pi-goal 的 compact 行为\nSuccess criteria: answer",
-			sisyphus: false,
 			autoContinue: true,
 		}),
 		"Goal set · auto-continue on",
-	);
-	assert.equal(
-		buildGoalRunningNotification({
-			objective: "=== Sisyphus Goal ===\nObjective: Ship safely",
-			sisyphus: true,
-			autoContinue: false,
-		}),
-		"Sisyphus goal set · manual mode",
 	);
 });
