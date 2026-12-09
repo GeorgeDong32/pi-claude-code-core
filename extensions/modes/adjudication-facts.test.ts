@@ -8,7 +8,7 @@ import { loadMergedPermissionRules } from "./permissions-loader.ts";
 import { setConfigPath } from "./config.ts";
 import { getPlanFilePath } from "./plan.ts";
 import type { PermissionMode } from "./mode-prompt.ts";
-import { createMcpRuleFamily } from "../mcp-gov/family.ts";
+import { createMcpRuleFamily } from "./families/mcp/family.ts";
 import {
 	clearRuleFamilies,
 	clearSessionGrants,

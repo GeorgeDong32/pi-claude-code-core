@@ -2,7 +2,7 @@
 
 > 中文版。English: [../en/web-gov.md](../en/web-gov.md)
 
-**目录**:`extensions/web-gov/index.ts`(单文件)—— 新模块(P4-WB)
+**目录**:`extensions/modes/families/web.ts`(单文件)—— `extensions/modes/families/` 下三个内建规则族之一(P4-WB;2026-12-09 迁入)
 
 ## 做什么
 
@@ -33,7 +33,7 @@
   可能渲染内部标记形态(无法解析的输入如 `Allow ?github.com/docs?`,
   userinfo 如 `Allow @evil.example?`);持久化的建议规则对 userinfo 是
   干净主机规则,对无法解析输入是原始字符串的精确规则。
-- 在 `extensions/index.ts` 中装配于 mcp-gov **之前**,URL 类调用因此优先
+- 由 `families/index.ts#registerBuiltinRuleFamilies` 注册在 mcp 族**之前**(`extensions/index.ts` 里只有一个装配槽位,紧跟 notes-index),URL 类调用因此优先
   命中域名规则而非 `mcp_*` 前缀规则(P4-WB-01)。
 
 ## 不变量与坑
@@ -46,6 +46,6 @@
 
 `test/lib/p4-families.test.ts`(vitest)—— 认领映射、主机提取、
 deny/ask/allow 求值、预批准渲染。
-`extensions/web-gov/tests/bh-s2-host.test.ts`(node:test 经 tsx)——
+`extensions/modes/families/web.test.ts`(vitest,就近摆放;迁入 modes 目录时由 node:test 移植)——
 BH-S2 主机解析契约:userinfo、IP 字面量、末尾点归一化、无法解析字段的
 fail-closed,以及标记 id 的规则语法。

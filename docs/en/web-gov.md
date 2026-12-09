@@ -2,7 +2,7 @@
 
 > English. 中文版: [../zh/web-gov.md](../zh/web-gov.md)
 
-**Directory**: `extensions/web-gov/index.ts` (single file) — new module (P4-WB)
+**Directory**: `extensions/modes/families/web.ts` (single file) — one of the three builtin rule families under `extensions/modes/families/` (P4-WB; moved there 2026-12-09)
 
 ## What it does
 
@@ -41,8 +41,9 @@ The second rule family, and the proof that the family seam is real
   `Allow @evil.example?` for userinfo); the persisted suggested rule is
   the clean host rule for userinfo and the exact raw-string rule for
   unparsable input.
-- Assembled BEFORE mcp-gov in `extensions/index.ts` so domain rules take
-  precedence over `mcp_*` prefix rules for URL-carrying calls (P4-WB-01).
+- Registered BEFORE the mcp family by `families/index.ts#registerBuiltinRuleFamilies`
+  (one assembly slot in `extensions/index.ts`, right after notes-index) so domain
+  rules take precedence over `mcp_*` prefix rules for URL-carrying calls (P4-WB-01).
 
 ## Invariants & gotchas
 
@@ -56,7 +57,7 @@ The second rule family, and the proof that the family seam is real
 
 `test/lib/p4-families.test.ts` (vitest) — claim mapping, host extraction,
 deny/ask/allow evaluation, preapproved rendering.
-`extensions/web-gov/tests/bh-s2-host.test.ts` (node:test via tsx) — the
+`extensions/modes/families/web.test.ts` (vitest, colocated; ported from node:test when it moved into the modes directory) — the
 BH-S2 host-parsing contract: userinfo, IP literals, trailing-dot
 normalization, fail-closed unparsable fields, and the marked-id rule
 grammar.

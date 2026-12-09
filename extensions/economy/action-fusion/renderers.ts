@@ -1,6 +1,6 @@
 import { Container, Text, type Component } from "@earendil-works/pi-tui";
 
-import { type ThemeLike } from "../../lib/tool-render.ts";
+import { type ThemeLike } from "../../../lib/tool-render.ts";
 import { interpretThenRunResult, type ThenRunOutcome } from "./outcome.ts";
 
 export interface ThenRunArgs {

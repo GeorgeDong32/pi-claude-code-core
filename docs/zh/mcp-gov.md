@@ -2,7 +2,7 @@
 
 > 中文版。English: [../en/mcp-gov.md](../en/mcp-gov.md)
 
-**目录**:`extensions/mcp-gov/` —— 新模块(P4-MC)
+**目录**:`extensions/modes/families/mcp/` —— `extensions/modes/families/` 下三个内建规则族之一(P4-MC;2026-12-09 迁入)
 
 ## 做什么
 

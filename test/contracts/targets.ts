@@ -2,8 +2,8 @@ import modesFactory from "../../extensions/modes/index.ts";
 import effortFactory from "../../extensions/effort/index.ts";
 import goalFactory from "../../extensions/goal/goal.ts";
 import reviewFactory from "../../extensions/review/index.ts";
-import fusionFactory from "../../extensions/action-fusion/index.ts";
-import observationFactory from "../../extensions/observation-pack/index.ts";
+import fusionFactory from "../../extensions/economy/action-fusion/index.ts";
+import observationFactory from "../../extensions/economy/observation-pack/index.ts";
 
 export type TargetFactory = (pi: never) => unknown;
 

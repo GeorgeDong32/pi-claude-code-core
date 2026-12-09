@@ -12,9 +12,9 @@ import {
 	type WriteToolOptions,
 } from "@earendil-works/pi-coding-agent";
 import type { AgentToolResult } from "@earendil-works/pi-agent-core";
-import { assessEconomyModule, probePiCompat } from "../../lib/pi-compat.ts";
-import { coreBus } from "../bus.ts";
-import { setFooterLine } from "../ui/footer-lines.ts";
+import { assessEconomyModule, probePiCompat } from "../../../lib/pi-compat.ts";
+import { coreBus } from "../../bus.ts";
+import { setFooterLine } from "../../ui/footer-lines.ts";
 import { withFusedFileQueue } from "./file-queue.ts";
 import { withThenRunBadge, withThenRunStatus, type ThenRunArgs } from "./renderers.ts";
 import { resolveToolPath } from "./tool-path.ts";

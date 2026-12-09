@@ -2,7 +2,7 @@
 
 > 中文版。English: [../en/action-fusion.md](../en/action-fusion.md)
 
-**目录**:`extensions/action-fusion/` —— economy 模块,移植自
+**目录**:`extensions/economy/action-fusion/` —— economy 模块(由 `extensions/economy/index.ts` 挂载,2026-12-09 迁入),移植自
 NVlabs/SoL-Pi(MIT),SPEC FUS-01..11(0.2.0 吸收)
 
 ## 做什么
@@ -48,4 +48,4 @@ NVlabs/SoL-Pi(MIT),SPEC FUS-01..11(0.2.0 吸收)
 
 ## 测试
 
-`extensions/action-fusion/tests/then-run.test.ts` —— node:test 经 tsx。
+`extensions/economy/action-fusion/tests/then-run.test.ts` —— node:test 经 tsx。

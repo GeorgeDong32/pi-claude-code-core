@@ -2,7 +2,7 @@
 
 > 中文版。English: [../en/observation-pack.md](../en/observation-pack.md)
 
-**目录**:`extensions/observation-pack/` —— economy 模块,移植自
+**目录**:`extensions/economy/observation-pack/` —— economy 模块(由 `extensions/economy/index.ts` 挂载,2026-12-09 迁入),移植自
 NVlabs/SoL-Pi(MIT),SPEC OBS-01..10(0.2.0 吸收)
 
 ## 做什么
@@ -67,7 +67,7 @@ fail-open——适配器任何一处抛错(会话根解析、ledger 接线、总
 
 ## 测试
 
-`extensions/observation-pack/tests/` —— node:test 经 tsx(P0-2 见 `recall-selection.test.ts`);投影的宿主语义
+`extensions/economy/observation-pack/tests/` —— node:test 经 tsx(P0-2 见 `recall-selection.test.ts`);投影的宿主语义
 另在 `test/contracts/pi-host-semantics.test.ts` 钉住。
 
 ## 内存占用（2026-12-06）

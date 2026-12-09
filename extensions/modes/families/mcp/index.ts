@@ -1,9 +1,9 @@
 import { join } from "node:path";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 
-import { loadMergedPermissionRules } from "../modes/permissions-loader.ts";
-import { ruleMatchesId, ruleValueText } from "../../lib/rule-text.js";
-import { getAdjudication, hasSessionGrant, isBypassActive } from "../modes/rule-families.ts";
+import { loadMergedPermissionRules } from "../../permissions-loader.ts";
+import { ruleMatchesId, ruleValueText } from "../../../../lib/rule-text.js";
+import { getAdjudication, hasSessionGrant, isBypassActive } from "../../rule-families.ts";
 import { createBrokerMirror, probeMcpAdapterPort, type McpEventPort } from "./broker.ts";
 import { createMcpRuleFamily, directKnownServersFromEnv } from "./family.ts";
 import { renderMcpPanel } from "./panel.ts";
@@ -20,8 +20,8 @@ import { renderMcpPanel } from "./panel.ts";
 const PI_AI_CHARS_PER_TOKEN = 3.5;
 const estimateTextTokens = (text: string): number => Math.ceil(text.length / PI_AI_CHARS_PER_TOKEN);
 import { createDeclarationMeter } from "./declaration-meter.ts";
-import { readJson, writeJsonAtomic } from "../../lib/settings.ts";
-import { coreAgentDir } from "../../lib/agent-dir.ts";
+import { readJson, writeJsonAtomic } from "../../../../lib/settings.ts";
+import { coreAgentDir } from "../../../../lib/agent-dir.ts";
 
 export default function mcpGovExtension(pi: ExtensionAPI): void {
 	createMcpRuleFamily({ knownServers: directKnownServersFromEnv() });

@@ -8,8 +8,8 @@ import {
 	shortId,
 	stripProtocolHeader,
 	RecallRows,
-} from "../../extensions/observation-pack/renderers.ts";
-import { thenRunStatusRow, withThenRunBadge, withThenRunStatus } from "../../extensions/action-fusion/renderers.ts";
+} from "../../extensions/economy/observation-pack/renderers.ts";
+import { thenRunStatusRow, withThenRunBadge, withThenRunStatus } from "../../extensions/economy/action-fusion/renderers.ts";
 import { sessionRecallCallText, sessionRecallResultRows } from "../../extensions/notes/recall-renderers.ts";
 import { humanBytes } from "../../lib/tool-render.ts";
 

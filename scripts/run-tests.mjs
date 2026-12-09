@@ -31,11 +31,10 @@ const nodeTestDirs = [
 	join(root, "extensions", "effort", "tests"),
 	join(root, "extensions", "goal", "tests"),
 	join(root, "extensions", "review", "tests"),
-	join(root, "extensions", "action-fusion", "tests"),
-	join(root, "extensions", "observation-pack", "tests"),
+	join(root, "extensions", "economy", "action-fusion", "tests"),
+	join(root, "extensions", "economy", "observation-pack", "tests"),
 	join(root, "extensions", "bg-shell", "tests"),
 	join(root, "extensions", "compaction", "tests"),
-	join(root, "extensions", "web-gov", "tests"),
 ].filter(existsSync);
 
 for (const dir of nodeTestDirs) {

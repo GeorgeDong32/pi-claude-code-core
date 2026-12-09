@@ -6,7 +6,7 @@ import { FakeHost, clearCoreGlobals, restoreCoreGlobals, snapshotCoreGlobals } f
 import { setConfigPath } from "./config.ts";
 import { clearRuleFamilies } from "./rule-families.ts";
 import permissionModesExtension from "./index.ts";
-import coreToolsExtension from "../core-tools/index.ts";
+import coreToolsExtension from "./families/core-tools.ts";
 
 const CORE_ONLY = 'await tools.update_goal({ status: "complete", completionSummary: "done" })';
 const OTHER_TOOL = 'await tools.bash({ command: "rm -rf /tmp/x" })';

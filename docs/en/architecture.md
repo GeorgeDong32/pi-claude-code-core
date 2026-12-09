@@ -9,14 +9,18 @@ exports the assembly function and runs the module factories in a fixed order
 against one shared `ExtensionAPI` instance:
 
 ```
-bus → modes → core-tools → effort → goal → review → rules → protected-writes → notes → web-gov → mcp-gov → bg-shell → compaction → ui panels → economy(action-fusion, observation-pack)
+bus → modes → effort → goal → review → rules → protected-writes → notes → rule families(core-tools → web → mcp) → bg-shell → compaction → ui panels → economy(action-fusion, observation-pack)
 ```
 
 Order matters in two places:
 
 - **web-gov before mcp-gov** — for URL-carrying tool calls the domain rule
   family (`webfetch(domain:host)`) must evaluate before the MCP family falls
-  through to `mcp_*`-prefix rules.
+  through to `mcp_*`-prefix rules. Since 2026-12-09 the three families
+  (`core-tools`, `web`, `mcp`) live under `extensions/modes/families/` and
+  are mounted by one slot, `families/index.ts#registerBuiltinRuleFamilies`,
+  which registers them in that order right after notes-index — the slot every
+  host handler registration order they had as separate modules was kept for.
 - **economy modules last** — observation-pack must own the final `context`
   projection slot (after modes and notes handlers); action-fusion's registration
   order is position-independent but fixed for determinism.
@@ -35,7 +39,7 @@ shared primitives     modules, one directory each
   need extension-shaped data use structural typing.
 - `extensions/` holds the fifteen modules. Modules talk to each other through
   two sanctioned seams: **direct imports** (e.g. effort/modes import
-  `lib/effort-owner.ts`; web-gov reuses `mcp-gov/family.ts`) and the
+  `lib/effort-owner.ts`; web-gov reuses `families/mcp/family.ts`) and the
   **capability bus** (read-only state).
 
 ## The capability bus
@@ -108,8 +112,11 @@ per-module implementation status in `PROGRESS.md`.
 
 - **vitest**: `test/lib/` (lib units + cross-module wiring) and
   `extensions/modes/` (colocated `*.test.ts`).
-- **node:test via tsx**: `extensions/{effort,goal,review,action-fusion,
-  observation-pack,bg-shell,compaction,web-gov}/tests/` — each migrated package kept its framework.
+- **node:test via tsx**: `extensions/{effort,goal,review,bg-shell,compaction}/tests/`
+  and `extensions/economy/{action-fusion,observation-pack}/tests/` — each
+  migrated package kept its framework; the web family's suite moved into the
+  modes directory as vitest (`families/web.test.ts`) so one suite directory
+  never mixes frameworks.
 - **contracts** (`pnpm run contracts`): `test/contracts/` pins cross-package
   surfaces; includes a host-semantics suite (`pi-host-semantics.test.ts`)
   that is the first red light when a pi upgrade breaks an assumed behavior.

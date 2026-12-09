@@ -2,7 +2,7 @@
 
 > English. 中文版: [../zh/action-fusion.md](../zh/action-fusion.md)
 
-**Directory**: `extensions/action-fusion/` — economy module, ported from
+**Directory**: `extensions/economy/action-fusion/` — economy module (mounted by `extensions/economy/index.ts`, moved there 2026-12-09), ported from
 NVlabs/SoL-Pi (MIT), SPEC FUS-01..11 (absorbed in 0.2.0)
 
 ## What it does
@@ -55,4 +55,4 @@ this back.
 
 ## Tests
 
-`extensions/action-fusion/tests/then-run.test.ts` — node:test via tsx.
+`extensions/economy/action-fusion/tests/then-run.test.ts` — node:test via tsx.

@@ -23,8 +23,8 @@ npx vitest run test/lib/upgrade-canary.test.ts --config vitest.config.ts
 
 只查两个机制：
 
-1. `ObservationPack projection degraded` → 投影管线（`extensions/observation-pack/projection.ts#projectContext` → `observation.ts#createObservation`/`placeholderFor`）不再替换大结果。
-2. `Action Fusion then_run recognition degraded` → 重注册的 write/edit schema 或 `extensions/action-fusion/then-run.ts#executeMutationThenRun` 不再合并后续命令。
+1. `ObservationPack projection degraded` → 投影管线（`extensions/economy/observation-pack/projection.ts#projectContext` → `observation.ts#createObservation`/`placeholderFor`）不再替换大结果。
+2. `Action Fusion then_run recognition degraded` → 重注册的 write/edit schema 或 `extensions/economy/action-fusion/then-run.ts#executeMutationThenRun` 不再合并后续命令。
 
 ## 与三门禁的关系
 

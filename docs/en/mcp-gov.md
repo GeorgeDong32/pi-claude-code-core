@@ -2,7 +2,7 @@
 
 > English. 中文版: [../zh/mcp-gov.md](../zh/mcp-gov.md)
 
-**Directory**: `extensions/mcp-gov/` — new module (P4-MC)
+**Directory**: `extensions/modes/families/mcp/` — one of the three builtin rule families under `extensions/modes/families/` (P4-MC; moved there 2026-12-09)
 
 ## What it does
 

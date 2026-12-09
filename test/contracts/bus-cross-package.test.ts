@@ -102,7 +102,7 @@ type CoreSnapshotLike = { instance?: string };
 
 describe("XPKG-04 obs_recall result protocol (shape pin)", () => {
 	it("the structured details fields are the display-side source (id/offset/bytes/lines/nextOffset/eof; a selection only adds)", async () => {
-		const mod = await import("../../extensions/observation-pack/index.ts");
+		const mod = await import("../../extensions/economy/observation-pack/index.ts");
 		const { mkdtempSync, mkdirSync, writeFileSync } = await import("node:fs");
 		const { tmpdir } = await import("node:os");
 		const { join } = await import("node:path");

@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
-import { coreBus, resetCoreBusForTests } from "../../bus.ts";
+import { coreBus, resetCoreBusForTests } from "../../../bus.ts";
 import createActionFusion from "../index.ts";
 
 function fakeCtx(cwd: string): never {

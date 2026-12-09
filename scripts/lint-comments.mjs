@@ -10,7 +10,7 @@ const SCANDIRS = ["extensions", "lib", "types", "scripts", "test"];
 const SKIP_PATH = [/\/node_modules\//, /\/archive\//, /test\/spikes\//];
 
 const ALLOW = [
-{ file: "extensions/action-fusion/then-run.ts", includes: "2026-11-14" },
+{ file: "extensions/economy/action-fusion/then-run.ts", includes: "2026-11-14" },
 	{ file: "test/contracts/pi-host-semantics.test.ts", includes: "@ts-expect-error" },
 ];
 

@@ -8,13 +8,16 @@ pi 对每个 manifest 条目只加载一个工厂。`extensions/index.ts` 默认
 函数,按固定顺序对同一个 `ExtensionAPI` 实例依次调用各模块工厂:
 
 ```
-bus → modes → core-tools → effort → goal → review → rules → protected-writes → notes → web-gov → mcp-gov → bg-shell → compaction → ui panels → economy(action-fusion, observation-pack)
+bus → modes → effort → goal → review → rules → protected-writes → notes → 规则族(core-tools → web → mcp) → bg-shell → compaction → ui panels → economy(action-fusion, observation-pack)
 ```
 
 顺序在两处有讲究:
 
 - **web-gov 先于 mcp-gov** —— 携带 URL 的工具调用必须先命中域名规则族
-  (`webfetch(domain:host)`),未命中才落入 MCP 族的 `mcp_*` 前缀规则。
+  (`webfetch(domain:host)`),未命中才落入 MCP 族的 `mcp_*` 前缀规则。2026-12-09 起
+  三个规则族(`core-tools`、`web`、`mcp`)住在 `extensions/modes/families/`,由
+  同一槽位 `families/index.ts#registerBuiltinRuleFamilies` 按此顺序注册,位置紧跟
+  notes-index——它们作为独立模块时的宿主处理器注册顺序原样保留。
 - **economy 模块最后** —— observation-pack 必须占据最终的 `context` 投影槽
   (在 modes 与 notes 处理器之后);action-fusion 的注册顺序虽与位置无关,
   也固定在此以保证确定性。
@@ -32,7 +35,7 @@ lib/                  extensions/
   按规则自包含——需要扩展形状数据的助手用结构化类型。
 - `extensions/` 存放十五个模块。模块间通过两条许可的接缝通信:**直接
   import**(如 effort/modes 引 `lib/effort-owner.ts`;web-gov 复用
-  `mcp-gov/family.ts`)与**能力总线**(只读状态)。
+  `families/mcp/family.ts`)与**能力总线**(只读状态)。
 
 ## 能力总线
 
@@ -91,8 +94,8 @@ P4 mcp-gov/web-gov,另有 0.2.0 吸收 SoL-Pi economy 的 SPEC 2026-09-29)。
 
 - **vitest**:`test/lib/`(lib 单元 + 跨模块接线)与 `extensions/modes/`
   (就近 `*.test.ts`)。
-- **node:test 经 tsx**:`extensions/{effort,goal,review,action-fusion,
-  observation-pack,bg-shell,compaction,web-gov}/tests/` —— 各包保留迁移时的框架。
+- **node:test 经 tsx**:`extensions/{effort,goal,review,bg-shell,compaction}/tests/`
+  与 `extensions/economy/{action-fusion,observation-pack}/tests/` —— 各包保留迁移时的框架;web 规则族的套件随目录迁入 modes 后改为 vitest(`families/web.test.ts`),同一套件目录不混框架。
 - **契约**(`pnpm run contracts`):`test/contracts/` 钉住跨包表面;内含
   pi 宿主语义套件(`pi-host-semantics.test.ts`),pi 升级破坏被依赖行为时
   第一个亮红灯。

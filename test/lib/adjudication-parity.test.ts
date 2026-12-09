@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 import { FakeHost, clearCoreGlobals, snapshotCoreGlobals } from "../contracts/fake-host.ts";
 import { resetCoreBusForTests } from "../../extensions/bus.ts";
 import { targets } from "../contracts/targets.ts";
-import { createMcpRuleFamily } from "../../extensions/mcp-gov/family.ts";
+import { createMcpRuleFamily } from "../../extensions/modes/families/mcp/family.ts";
 import { clearRuleFamilies, clearSessionGrants, grantSession, getAdjudication, clearAdjudications } from "../../extensions/modes/rule-families.ts";
 import { setConfigPath } from "../../extensions/modes/config.ts";
 import { setModelsPath } from "../../extensions/modes/profiles.ts";

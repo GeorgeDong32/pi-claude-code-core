@@ -1,9 +1,9 @@
-import { canonicalizeMcpShape } from "../../lib/mcp-shape.js";
-import { ruleMatchesId, ruleValueText } from "../../lib/rule-text.js";
-import type { PermissionRule } from "../modes/permissions.ts";
-import { registerRuleFamily, type RuleFamily } from "../modes/rule-families.ts";
+import { canonicalizeMcpShape } from "../../../../lib/mcp-shape.js";
+import { ruleMatchesId, ruleValueText } from "../../../../lib/rule-text.js";
+import type { PermissionRule } from "../../permissions.ts";
+import { registerRuleFamily, type RuleFamily } from "../../rule-families.ts";
 
-export { directKnownServersFromEnv } from "../../lib/mcp-shape.js";
+export { directKnownServersFromEnv } from "../../../../lib/mcp-shape.js";
 
 export function canonicalizeMcpTool(
 	toolName: string,

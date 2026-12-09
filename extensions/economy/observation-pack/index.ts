@@ -3,9 +3,9 @@ import { join } from "node:path";
 import { VERSION } from "@earendil-works/pi-coding-agent";
 import type { ExtensionAPI, ExtensionContext, ExtensionFactory } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
-import { assessEconomyModule, probePiCompat } from "../../lib/pi-compat.ts";
-import { setFooterLine } from "../ui/footer-lines.ts";
-import { coreBus } from "../bus.ts";
+import { assessEconomyModule, probePiCompat } from "../../../lib/pi-compat.ts";
+import { setFooterLine } from "../../ui/footer-lines.ts";
+import { coreBus } from "../../bus.ts";
 import { createLedger, type Ledger } from "./ledger.ts";
 import {
 	countLines,

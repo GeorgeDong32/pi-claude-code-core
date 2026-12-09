@@ -7,12 +7,14 @@
 
 `@georgedong32/pi-claude-code-core` — the unified core extension package for the
 [pi coding agent](https://github.com/earendil-works/pi-coding-agent). One npm
-package that assembles **fifteen modules** behind a single extension entry
-(`extensions/index.ts`): permission modes, core-tools (the `core-internal` rule
-family), effort, goal, review, rules, notes (index injection of the notes directory plus the
-`session_recall` tool — the memory module is gone), mcp-gov, web-gov, action-fusion, observation-pack,
-bg-shell, the capability bus, the compaction controller, and the UI adapter
-layer.
+package that assembles **thirteen module factories** behind a single extension
+entry (`extensions/index.ts`): the capability bus, permission modes (with the
+three builtin rule families — core-tools / `core-internal`, web and mcp — under
+`extensions/modes/families/`), effort, goal, review, rules, protected-writes,
+notes (index injection of the notes directory plus the `session_recall` tool —
+the memory module is gone), bg-shell, the compaction controller, the UI adapter
+layer, and the economy layer (`extensions/economy/`: action-fusion +
+observation-pack behind `core-economy.json`).
 
 pi loads exactly one factory per manifest entry (see the `pi` field in
 `package.json`): the default export of `extensions/index.ts` invokes each
@@ -22,7 +24,7 @@ module factory in a fixed order with the same `ExtensionAPI` instance.
 
 - `pnpm install` — dependencies (pnpm is the package manager).
 - `pnpm run check` — lint plus two tsc passes (main project and the contract suite).
-- `pnpm run test` — unit tests, per framework: vitest for `test/lib/` and `extensions/modes/` (colocated), node:test via tsx for `extensions/{effort,goal,review,action-fusion,observation-pack,bg-shell,compaction,web-gov}/tests/`.
+- `pnpm run test` — unit tests, per framework: vitest for `test/lib/` and `extensions/modes/` (colocated), node:test via tsx for `extensions/{effort,goal,review,bg-shell,compaction}/tests/` and `extensions/economy/{action-fusion,observation-pack}/tests/`.
 - `pnpm run contracts` — the cross-package contract suite (`test/contracts/`).
 
 **All three gates must be exit 0 before a change is considered done.** Run tests
@@ -32,8 +34,7 @@ by invoking vitest/tsc directly. Before upgrading pi, run the upgrade canary:
 
 ## Layout
 
-One directory per module under `extensions/`, assembled in the order given by
-`extensions/index.ts`. Shared primitives live in `lib/`, vitest suites in
+One directory per module under `extensions/` (rule families inside `extensions/modes/families/`, economy modules inside `extensions/economy/`), assembled in the order given by `extensions/index.ts`. Shared primitives live in `lib/`, vitest suites in
 `test/lib/`, the contract suite in `test/contracts/` (its `README.md` is the
 contract table), published types in `types/`, architecture docs per module in
 `docs/en/` and `docs/zh/`. Start with
@@ -57,9 +58,9 @@ contract table), published types in `types/`, architecture docs per module in
    - No timers, no polling. Subscriptions are data (version-gated), never an
      event system.
 4. **Rule family seam**: additional governance families register via
-   `modes/rule-families.ts` (`registerRuleFamily`). web-gov is assembled
-   BEFORE mcp-gov so URL-carrying calls hit domain rules first.
-   `mcp-gov/family.ts#canonicalizeMcpTool` is the single authority on
+   `modes/rule-families.ts` (`registerRuleFamily`). web-gov is
+   registered BEFORE mcp-gov, inside that one slot, so URL-carrying calls hit domain rules first.
+   `extensions/modes/families/mcp/family.ts#canonicalizeMcpTool` is the single authority on
    "is this an MCP-shaped tool" — reuse it, don't reimplement. Its pure
    shape core lives in `lib/mcp-shape.ts` and is shared with the modes
    plan gate (arch B1); consume the authority or the lib core, never

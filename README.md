@@ -1,10 +1,10 @@
 # @georgedong32/pi-claude-code-core
 
-Unified core extension for the [pi coding agent](https://github.com/earendil-works/pi-coding-agent): permission modes + effort + goal + review in one package, plus core-tools / rules / notes / mcp-gov / web-gov / bg-shell / compaction / bus / ui modules.
+Unified core extension for the [pi coding agent](https://github.com/earendil-works/pi-coding-agent): permission modes + effort + goal + review in one package, plus the builtin rule families (core-tools / web / mcp), rules / notes / bg-shell / compaction / bus / ui and the economy layer (action-fusion, observation-pack).
 
 > Contributing? Start with [AGENTS.md](AGENTS.md) (agent working guide, 中文版 [AGENTS.zh.md](AGENTS.zh.md)) and the architecture docs under [docs/](docs/README.md) (bilingual, `en/` + `zh/`).
 
-> **Status: 0.7.0.** All fifteen modules are landed (P1 modes/effort/bus → P2 goal/review → P3 rules/notes → P4 mcp-gov/web-gov, plus the SoL-Pi economy absorption, bg-shell, smart compaction and the core-tools family). Specs live in the parent workspace `../specs/`.
+> **Status: 0.7.0.** Every module has landed (P1 modes/effort/bus → P2 goal/review → P3 rules/notes → P4 mcp-gov/web-gov, plus the SoL-Pi economy absorption, bg-shell, smart compaction and the core-tools family); since 2026-12-09 the three rule families live under `extensions/modes/families/` and the economy modules under `extensions/economy/`. Specs live in the parent workspace `../specs/`.
 
 ## Install (once released)
 

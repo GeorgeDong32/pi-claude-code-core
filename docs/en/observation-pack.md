@@ -2,7 +2,7 @@
 
 > English. 中文版: [../zh/observation-pack.md](../zh/observation-pack.md)
 
-**Directory**: `extensions/observation-pack/` — economy module, ported from
+**Directory**: `extensions/economy/observation-pack/` — economy module (mounted by `extensions/economy/index.ts`, moved there 2026-12-09), ported from
 NVlabs/SoL-Pi (MIT), SPEC OBS-01..10 (absorbed in 0.2.0)
 
 ## What it does
@@ -76,7 +76,7 @@ inside packs.
 
 ## Tests
 
-`extensions/observation-pack/tests/` — node:test via tsx (`recall-selection.test.ts`
+`extensions/economy/observation-pack/tests/` — node:test via tsx (`recall-selection.test.ts`
 for P0-2); host semantics of the projection are additionally pinned in
 `test/contracts/pi-host-semantics.test.ts`.
 

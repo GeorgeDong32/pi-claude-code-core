@@ -1,7 +1,7 @@
-import { ruleMatchesId, ruleValueText } from "../../lib/rule-text.ts";
-import { canonicalizeCoreToolCall } from "../../lib/core-internal-tools.ts";
-import type { PermissionRule } from "../modes/permissions.ts";
-import { registerRuleFamily, type RuleFamily } from "../modes/rule-families.ts";
+import { ruleMatchesId, ruleValueText } from "../../../lib/rule-text.ts";
+import { canonicalizeCoreToolCall } from "../../../lib/core-internal-tools.ts";
+import type { PermissionRule } from "../permissions.ts";
+import { registerRuleFamily, type RuleFamily } from "../rule-families.ts";
 
 export type CoreVerdict = "deny" | "allow" | "ask";
 

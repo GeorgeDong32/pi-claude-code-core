@@ -1,9 +1,9 @@
 
 import { statSync } from "node:fs";
 import { join } from "node:path";
-import { readJson } from "../../lib/settings.ts";
+import { readJson } from "../../../../lib/settings.ts";
 import type { McpEventPort } from "./broker.ts";
-import { coreAgentDir } from "../../lib/agent-dir.ts";
+import { coreAgentDir } from "../../../../lib/agent-dir.ts";
 
 export interface McpPanelSection {
 	status: "green" | "warn" | "absent";

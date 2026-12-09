@@ -6,7 +6,7 @@ import test from "node:test";
 
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 
-import { resetCoreBusForTests } from "../../bus.ts";
+import { resetCoreBusForTests } from "../../../bus.ts";
 import { createObservationPackExtension, observationRootsFor, type ObservationRoots } from "../index.ts";
 
 type Handler = (event: unknown, ctx: unknown) => Promise<unknown> | void;

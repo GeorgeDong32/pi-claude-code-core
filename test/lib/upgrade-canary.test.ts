@@ -6,10 +6,10 @@ import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import type { ToolResultMessage } from "@earendil-works/pi-ai";
 
 import { resetCoreBusForTests } from "../../extensions/bus.ts";
-import { FULL_SENDS, THRESHOLD_BYTES } from "../../extensions/observation-pack/observation.ts";
-import { createProjectionState, projectContext, type ProjectionPorts } from "../../extensions/observation-pack/projection.ts";
-import createActionFusion from "../../extensions/action-fusion/index.ts";
-import { THEN_RUN_SUCCEEDED } from "../../extensions/action-fusion/then-run.ts";
+import { FULL_SENDS, THRESHOLD_BYTES } from "../../extensions/economy/observation-pack/observation.ts";
+import { createProjectionState, projectContext, type ProjectionPorts } from "../../extensions/economy/observation-pack/projection.ts";
+import createActionFusion from "../../extensions/economy/action-fusion/index.ts";
+import { THEN_RUN_SUCCEEDED } from "../../extensions/economy/action-fusion/then-run.ts";
 
 afterEach(() => {
 	resetCoreBusForTests();

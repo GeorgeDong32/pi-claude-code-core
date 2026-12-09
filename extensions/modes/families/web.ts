@@ -1,12 +1,12 @@
 import { statSync } from "node:fs";
-import { readJson } from "../../lib/settings.ts";
+import { readJson } from "../../../lib/settings.ts";
 import { join } from "node:path";
 
-import { ruleValueText } from "../../lib/rule-text.js";
-import type { PermissionRule } from "../modes/permissions.ts";
-import { registerRuleFamily, type RuleFamily } from "../modes/rule-families.ts";
-import { canonicalizeMcpTool, directKnownServersFromEnv } from "../mcp-gov/family.ts";
-import { coreAgentDir } from "../../lib/agent-dir.ts";
+import { ruleValueText } from "../../../lib/rule-text.js";
+import type { PermissionRule } from "../permissions.ts";
+import { registerRuleFamily, type RuleFamily } from "../rule-families.ts";
+import { canonicalizeMcpTool, directKnownServersFromEnv } from "./mcp/family.ts";
+import { coreAgentDir } from "../../../lib/agent-dir.ts";
 
 export const BUILTIN_PREAPPROVED = [
 	"developer.mozilla.org",

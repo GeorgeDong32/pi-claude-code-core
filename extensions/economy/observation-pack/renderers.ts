@@ -1,6 +1,6 @@
 import { Container, Text } from "@earendil-works/pi-tui";
 
-import { firstLines, humanBytes, resultText, type ThemeLike } from "../../lib/tool-render.ts";
+import { firstLines, humanBytes, resultText, type ThemeLike } from "../../../lib/tool-render.ts";
 
 export const RECALL_PREVIEW_LINES = 5;
 

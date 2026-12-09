@@ -1,4 +1,4 @@
-import { CORE_DECLARED_TOOL_NAMES } from "../../lib/core-internal-tools.ts";
+import { CORE_DECLARED_TOOL_NAMES } from "../../../../lib/core-internal-tools.ts";
 
 export interface DeclarationSnapshot {
 	totalBytes: number;

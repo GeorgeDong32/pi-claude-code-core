@@ -7,9 +7,7 @@
 
 `@georgedong32/pi-claude-code-core` —— [pi coding agent](https://github.com/earendil-works/pi-coding-agent)
 的统一核心扩展包。一个 npm 包,经单一扩展入口(`extensions/index.ts`)装配
-**十五个模块**:权限模式、core-tools(`core-internal` 规则族)、effort、goal、review、rules、notes(笔记目录的索引注入 + `session_recall` 工具——
-memory 模块已下线)、mcp-gov、web-gov、action-fusion、
-observation-pack、bg-shell、能力总线、智能压缩控制器(compaction)与 UI 适配层。
+**十三个模块工厂**:能力总线、权限模式(含三个内建规则族——core-tools / `core-internal`、web、mcp——位于 `extensions/modes/families/`)、effort、goal、review、rules、protected-writes、notes(笔记目录的索引注入 + `session_recall` 工具——memory 模块已下线)、bg-shell、智能压缩控制器(compaction)、UI 适配层,以及经济层(`extensions/economy/`:action-fusion + observation-pack,由 `core-economy.json` 开关)。
 
 pi 对每个 manifest 条目只加载一个工厂(见 `package.json` 的 `pi` 字段):
 `extensions/index.ts` 的默认导出按固定顺序依次调用各模块工厂,共享同一个
@@ -19,7 +17,7 @@ pi 对每个 manifest 条目只加载一个工厂(见 `package.json` 的 `pi` �
 
 - `pnpm install` —— 安装依赖(pnpm 是本仓库的包管理器)。
 - `pnpm run check` —— lint + 两遍 tsc(主工程与契约工程)。
-- `pnpm run test` —— 单元测试,按框架分流:vitest 跑 `test/lib/` 与 `extensions/modes/`(就近摆放),node:test(经 tsx)跑 `extensions/{effort,goal,review,action-fusion,observation-pack,bg-shell,compaction,web-gov}/tests/`。
+- `pnpm run test` —— 单元测试,按框架分流:vitest 跑 `test/lib/` 与 `extensions/modes/`(就近摆放),node:test(经 tsx)跑 `extensions/{effort,goal,review,bg-shell,compaction}/tests/` 与 `extensions/economy/{action-fusion,observation-pack}/tests/`。
 - `pnpm run contracts` —— 跨包契约套件(`test/contracts/`)。
 
 **三项门禁全绿(exit 0)才算完成。** 测试一律走 script 入口(`scripts/run-tests.mjs`、
@@ -50,7 +48,7 @@ pi 对每个 manifest 条目只加载一个工厂(见 `package.json` 的 `pi` �
    - 无定时器、无轮询。订阅是数据(带版本门控),不是事件系统。
 4. **规则族接缝**:治理类规则族经 `modes/rule-families.ts` 的
    `registerRuleFamily` 注册。web-gov 在装配顺序上先于 mcp-gov,URL 类调用
-   优先命中域名规则。`mcp-gov/family.ts#canonicalizeMcpTool` 是「是否为
+   优先命中域名规则。`extensions/modes/families/mcp/family.ts#canonicalizeMcpTool` 是「是否为
    MCP 形态工具」的唯一权威——复用它,不要重新实现。其纯形态核心在
    `lib/mcp-shape.ts`,与 modes 的 plan 门禁共用(arch B1);用权威函数或
    lib 核心,不要再写第二份形态测试。

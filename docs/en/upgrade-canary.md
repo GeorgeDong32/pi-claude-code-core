@@ -23,8 +23,8 @@ Run it **before** bumping the pi dependency and again right after, in the upgrad
 
 Check exactly two mechanisms:
 
-1. `ObservationPack projection degraded` → the projection pipeline (`extensions/observation-pack/projection.ts#projectContext` → `observation.ts#createObservation`/`placeholderFor`) no longer replaces large results.
-2. `Action Fusion then_run recognition degraded` → the re-registered write/edit schema or `extensions/action-fusion/then-run.ts#executeMutationThenRun` no longer merges the follow-up command.
+1. `ObservationPack projection degraded` → the projection pipeline (`extensions/economy/observation-pack/projection.ts#projectContext` → `observation.ts#createObservation`/`placeholderFor`) no longer replaces large results.
+2. `Action Fusion then_run recognition degraded` → the re-registered write/edit schema or `extensions/economy/action-fusion/then-run.ts#executeMutationThenRun` no longer merges the follow-up command.
 
 ## Relation to the gates
 

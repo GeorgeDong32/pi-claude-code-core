@@ -26,10 +26,16 @@ describe("ST-06 assembly", () => {
 		expect(notesAt).toBeGreaterThan(0);
 		const compactionAt = source.indexOf("compactionController,");
 		const panelsAt = source.indexOf("function ccPanels");
-		const economyAt = source.indexOf("function economy");
+		const economyAt = source.indexOf("economyExtension,");
+		expect(economyAt).toBeGreaterThan(0);
 		expect(compactionAt).toBeGreaterThan(notesAt);
 		expect(compactionAt).toBeLessThan(panelsAt);
 		expect(compactionAt).toBeLessThan(economyAt);
+		// W-C6: the three builtin rule families share one slot and keep the host
+		// handler order they had as separate modules (right after notes-index).
+		const familiesAt = source.indexOf("registerBuiltinRuleFamilies,");
+		expect(familiesAt).toBeGreaterThan(notesAt);
+		expect(familiesAt).toBeLessThan(compactionAt);
 	});
 });
 

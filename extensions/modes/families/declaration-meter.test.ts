@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
-import { createDeclarationMeter } from "../../extensions/mcp-gov/declaration-meter.ts";
+import { createDeclarationMeter } from "./mcp/declaration-meter.ts";
 
 afterEach(() => {
 	delete process.env.PI_B4_TEST_HOME;
@@ -84,7 +84,7 @@ describe("B4-F2 /core exposure wiring (switchExposure behavior via module import
 				}),
 				{ flag: "w" },
 			);
-			const { switchExposure } = await import("../../extensions/mcp-gov/index.ts");
+			const { switchExposure } = await import("./mcp/index.ts");
 			process.env.PI_B4_TEST_HOME = home;
 			const result = switchExposure(["exposure", "exa", "codemode"], { cwd: join(dir, "proj") } as never);
 			expect(result).toContain("codemode");
@@ -100,7 +100,7 @@ describe("B4-F2 /core exposure wiring (switchExposure behavior via module import
 	});
 
 	it("F2-2: bad tier / unknown server / project-level override — error lines, file byte-identical; alias normalizes to codemode (real calls)", async () => {
-		const { switchExposure } = await import("../../extensions/mcp-gov/index.ts");
+		const { switchExposure } = await import("./mcp/index.ts");
 		const dir = mkdtempSync(join(tmpdir(), "b4-f2b-"));
 		try {
 			const home = join(dir, "home");
@@ -143,7 +143,7 @@ describe("B4-F2 /core exposure wiring (switchExposure behavior via module import
 	});
 
 	it("F2-3: missing/malformed mcp.json — error line, no crash, nothing written", async () => {
-		const { switchExposure } = await import("../../extensions/mcp-gov/index.ts");
+		const { switchExposure } = await import("./mcp/index.ts");
 		const dir = mkdtempSync(join(tmpdir(), "b4-f2c-"));
 		try {
 			const agentDir = join(dir, "home", ".pi", "agent");
@@ -162,9 +162,9 @@ describe("B4-F2 /core exposure wiring (switchExposure behavior via module import
 	});
 
 	it("F1-4: /core panel renders the declarations line in BOTH live and static states", async () => {
-		const { renderMcpPanel } = await import("../../extensions/mcp-gov/panel.ts");
+		const { renderMcpPanel } = await import("./mcp/panel.ts");
 		const line = "declarations: 25 tools ≈ 6.9K tok (test)";
-		const { probeMcpAdapterPort } = await import("../../extensions/mcp-gov/broker.ts");
+		const { probeMcpAdapterPort } = await import("./mcp/broker.ts");
 		const port = await probeMcpAdapterPort();
 		for (const present of [port.present, false]) {
 			const section = renderMcpPanel({

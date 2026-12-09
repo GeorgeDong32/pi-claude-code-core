@@ -3,14 +3,14 @@ import { mkdtempSync, mkdirSync, writeFileSync, existsSync, readFileSync } from 
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { FakeHost, clearCoreGlobals, snapshotCoreGlobals } from "../contracts/fake-host.ts";
-import { resetCoreBusForTests } from "../../extensions/bus.ts";
-import { targets } from "../contracts/targets.ts";
+import { FakeHost, clearCoreGlobals, snapshotCoreGlobals } from "../../../test/contracts/fake-host.ts";
+import { resetCoreBusForTests } from "../../../extensions/bus.ts";
+import { targets } from "../../../test/contracts/targets.ts";
 import {
 	canonicalizeMcpTool,
 	createMcpRuleFamily,
 	resolveMcpVerdict,
-} from "../../extensions/mcp-gov/family.ts";
+} from "./mcp/family.ts";
 import {
 	clearAdjudications,
 	clearRuleFamilies,
@@ -20,17 +20,17 @@ import {
 	getAdjudication,
 	noteAdjudicated,
 	type RuleFamily,
-} from "../../extensions/modes/rule-families.ts";
-import type { PermissionRule } from "../../extensions/modes/permissions.ts";
-import { evaluateToolPermission } from "../../extensions/modes/permissions.ts";
-import { createWebRuleFamily, extractHost, loadPreapprovedDomains, isPreapproved, BUILTIN_PREAPPROVED } from "../../extensions/web-gov/index.ts";
-import { createBrokerMirror, canonicalIdForEvent } from "../../extensions/mcp-gov/broker.ts";
-import { renderMcpPanel } from "../../extensions/mcp-gov/panel.ts";
-import { setConfigPath } from "../../extensions/modes/config.ts"
-import { writeProjectPermissionsFile } from "../../extensions/modes/permissions-loader.ts"
-import { setAgentDirForTests } from "../../extensions/modes/permission-forwarding.ts";
-import { registerRuleFamily } from "../../extensions/modes/rule-families.ts";
-import { setModelsPath } from "../../extensions/modes/profiles.ts";
+} from "../rule-families.ts";
+import type { PermissionRule } from "../permissions.ts";
+import { evaluateToolPermission } from "../permissions.ts";
+import { createWebRuleFamily, extractHost, loadPreapprovedDomains, isPreapproved, BUILTIN_PREAPPROVED } from "./web.ts";
+import { createBrokerMirror, canonicalIdForEvent } from "./mcp/broker.ts";
+import { renderMcpPanel } from "./mcp/panel.ts";
+import { setConfigPath } from "../config.ts"
+import { writeProjectPermissionsFile } from "../permissions-loader.ts"
+import { setAgentDirForTests } from "../permission-forwarding.ts";
+import { registerRuleFamily } from "../rule-families.ts";
+import { setModelsPath } from "../profiles.ts";
 
 let globalsSnapshot: Record<string, unknown>;
 
@@ -153,7 +153,7 @@ describe("P4-FAM-04 gate end-to-end (real modes gate)", () => {
 	it("ask mode: Allow always persists the suggested server-wide rule to disk", async () => {
 		const { host, ctx, project } = setupModesWithFamilies("ask");
 		await host.fire("session_start", {}, ctx);
-		const { setConfigPath } = await import("../../extensions/modes/config.ts");
+		const { setConfigPath } = await import("../config.ts");
 		const globalCfg = join(project, "permission-modes.json");
 		setConfigPath(globalCfg);
 		writeFileSync(globalCfg, JSON.stringify({}));
@@ -187,8 +187,8 @@ describe("P4-FAM-04 gate end-to-end (real modes gate)", () => {
 		const project = mkdtempSync(join(tmpdir(), "p4-askrule-"));
 		host.flags["permission-mode"] = "ask";
 		const ctx = host.makeCtx({ cwd: project, ui: true });
-		const { addPermissionRule } = await import("../../extensions/modes/permissions-loader.js");
-		const { setConfigPath } = await import("../../extensions/modes/config.ts");
+		const { addPermissionRule } = await import("../permissions-loader.js");
+		const { setConfigPath } = await import("../config.ts");
 		const cfg = join(project, "permission-modes.json");
 		setConfigPath(cfg);
 		writeFileSync(cfg, JSON.stringify({}));
@@ -204,11 +204,11 @@ describe("P4-FAM-04 gate end-to-end (real modes gate)", () => {
 		expect(result).toBeUndefined();
 		expect(selectCalls).toBe(1);
 
-		const { getAdjudication } = await import("../../extensions/modes/rule-families.ts");
+		const { getAdjudication } = await import("../rule-families.ts");
 		expect(getAdjudication("mcp_exa_search")?.outcome).toBe("allow-once");
 
-		const { createBrokerMirror } = await import("../../extensions/mcp-gov/broker.ts");
-		const { hasSessionGrant: hasGrant, getAdjudication: getAdj } = await import("../../extensions/modes/rule-families.ts");
+		const { createBrokerMirror } = await import("./mcp/broker.ts");
+		const { hasSessionGrant: hasGrant, getAdjudication: getAdj } = await import("../rule-families.ts");
 		const mirror = createBrokerMirror({ present: false }, {
 			getAdjudication: (id) => getAdj(id),
 			bypassActive: () => false,
@@ -629,7 +629,7 @@ describe("P3-1 S4: web-gov override via readJson + cache", () => {
 	});
 
 	it("mcp-gov panel mcp.json goes through the same discipline (unreadable → source note, cached thereafter)", async () => {
-		const { readStaticMcpInventory } = await import("../../extensions/mcp-gov/panel.ts");
+		const { readStaticMcpInventory } = await import("./mcp/panel.ts");
 		const home = mkdtempSync(join(tmpdir(), "mcp-s4-"));
 		mkdirSync(join(home, ".pi", "agent"), { recursive: true });
 		const file = join(home, ".pi", "agent", "mcp.json");

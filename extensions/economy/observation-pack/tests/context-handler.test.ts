@@ -6,7 +6,7 @@ import test from "node:test";
 
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 
-import { coreBus, resetCoreBusForTests } from "../../bus.ts";
+import { coreBus, resetCoreBusForTests } from "../../../bus.ts";
 import createObservationPackExtension from "../index.ts";
 
 const THRESHOLD_PLUS = "z".repeat(11 * 1024);
