@@ -127,6 +127,14 @@ per-module implementation status in `PROGRESS.md`.
 - **Cache backtest**: `node scripts/cache-backtest.mjs` scans the local
   session logs, attributes prefix misses to the custom entries that landed
   between two requests, and probes whether cache TTL alone explains misses.
+- **Tool usage audit**: `pnpm exec tsx scripts/tool-usage-audit.mjs [path…]
+  [--days N] [--json] [--no-dedup]` counts tool calls, session coverage, error
+  rates and optional-parameter hits in the local session logs (deduped like
+  the compaction backtest) and prices every core-registered tool's schema
+  (`estTokens`, and `idleTurnTokens` = schema tokens × assistant turns of
+  sessions that never called it) to decide what to delete, move to
+  `exposure: "codemode"` or slim. Output carries names, keys, dates and counts
+  only (INV-7).
 - **tsc gate** (`pnpm run check`): two projects, main + contracts.
 
 Run everything through the script entries (`pnpm run check|test|contracts`);

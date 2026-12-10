@@ -101,6 +101,7 @@ P4 mcp-gov/web-gov,另有 0.2.0 吸收 SoL-Pi economy 的 SPEC 2026-09-29)。
   第一个亮红灯。
 - **真实宿主 prompt 契约**:`goal-prompt-stability.host.test.ts`(GOAL-STAB-01)与 `core-prompt-stability.host.test.ts`(CORE-STAB-01)在真实 `AgentSession` 上走完整个生命周期,断言 system prompt 字节相同——硬不变量 11 的执行机制。
 - **缓存回测**:`node scripts/cache-backtest.mjs` 扫本机会话日志,把前缀失效归因到两次请求之间落入的 custom 条目,并探测单靠缓存 TTL 能否解释失效。
+- **工具使用率审计**:`pnpm exec tsx scripts/tool-usage-audit.mjs [path…] [--days N] [--json] [--no-dedup]` 统计本机会话日志里的工具调用次数、会话覆盖率、错误率与可选参数命中率(去重口径同 compaction 回测),并给 core 注册的每个工具的 schema 计价(`estTokens`,以及 `idleTurnTokens` = schema token × 从未调用该工具的会话的 assistant 轮数),用来决定删什么、什么迁到 `exposure: "codemode"`、什么值得压缩。输出只含工具名、参数键名、日期与计数(INV-7)。
 - **tsc 门**(`pnpm run check`):两个 project,主工程 + 契约工程。
 
 一律通过 script 入口运行(`pnpm run check|test|contracts`);不要直接调
