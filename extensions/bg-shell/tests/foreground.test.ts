@@ -589,11 +589,11 @@ describe("the bash description", () => {
 	it("says a slow foreground command moves to the background after 120 s", () => {
 		const tool = session().tool("bash");
 		assert.ok(tool.description.startsWith(createBashToolDefinition(root).description));
-		assert.match(tool.description, /still running after 120 s.*moves to the background/);
+		assert.match(tool.description, /Foreground commands running over 120s auto-promote to background/);
 		assert.doesNotMatch(tool.description, /with no `timeout`/, "BH-R4: an explicit timeout no longer disables auto-promotion");
 		assert.match(
 			(tool.parameters as { properties: { timeout: { description: string } } }).properties.timeout.description,
-			/^Seconds \(not ms\)\. Still running after 120 s → background; timeout becomes its deadline\.$/,
+			/^Seconds \(not ms\)\. Deadline for foreground or promoted background task\.$/,
 			"BH-R4: the timeout description states the deadline semantics",
 		);
 	});

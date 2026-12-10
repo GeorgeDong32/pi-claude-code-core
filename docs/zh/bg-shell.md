@@ -42,6 +42,8 @@ renderer——first-wins 下会永久遮蔽 TUI 的。独立 watcher 进程（�
 | `TaskStop` | 对进程组 SIGTERM → 宽限 → SIGKILL；随后不再发完成消息 |
 | `TaskList` | codemode-only（`tools.TaskList({})`）：每任务一行：id、状态、时长、命令；`TaskOutput` / `TaskStop` 的未知 id 报错指向它 |
 
+**Schema 预算（TOOL-BUDGET-01）。** 三个常驻工具由 `test/lib/tool-surface-slimming.test.ts` 每次运行计价：`bash` ≤ 288 estTok（相对 pi 内置净增 ≤ 140）、`TaskOutput` ≤ 120、`TaskStop` ≤ 50。描述只写契约（后台、自动转后台、读取/停止），参数语义只在 `parameters.*.description` 写一次，行为提示随产生它的结果一起到达——完成消息点名 `TaskOutput`，stall 提示点名 `TaskStop` 与管道输入的补救办法。
+
 模型通过 `TaskOutput` 读取已结束的任务时，读取本身即认领通知（对齐 CC
 的 `markTaskNotified`）：工具结果已携带输出与退出状态，不再补发冗余的
 完成消息——否则该消息会排在发起读取的那轮 turn 之后、迟到且重复。

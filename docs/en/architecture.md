@@ -80,8 +80,8 @@ The declared tool set is session-static, so what core adds to it is chosen by
 its cost per turn (the session audit behind `scripts/tool-usage-audit.mjs`).
 The core tools in every request are `bash` (bg-shell's override of the builtin),
 `edit` (action-fusion's override), `TaskOutput`, `TaskStop` and `obs_recall`
-(`write` is pi's builtin again); everything else core
-registers is `exposure: "codemode"` and reaches the model only through the
+(`write` is pi's builtin again); everything else core registers is
+`exposure: "codemode"` and reaches the model only through the
 `codemode` tool's catalog: `plan_ready`, `pi_review_report`, `TaskList` and all
 eight goal tools. `create_goal` no longer exists.
 
@@ -94,9 +94,12 @@ script only when it reaches nothing but `PLAN_MODE_CODEMODE_TOOLS`
 that reaches nothing but `get_goal`. A tool's `terminate` flag is not propagated
 through codemode (pi runs nested calls through the same pipeline, but only
 top-level results end a turn), so `plan_ready` and `propose_goal_draft` close
-their review through their result text. Pinned by
-`test/lib/tool-surface-slimming.test.ts` (TOOL-SURF-01, TOOL-BUDGET-01) and the
-two host stability contracts.
+their review through their result text. The five resident tools are held under
+a schema budget by the same yardstick the audit uses — at most 1,120 estTok
+together, 500 of them core's own over pi's builtins (measured 978 / 467:
+`bash` 266, `edit` 452, `TaskOutput` 112, `obs_recall` 100, `TaskStop` 48).
+Pinned by `test/lib/tool-surface-slimming.test.ts` (TOOL-SURF-01,
+TOOL-BUDGET-01) and the two host stability contracts.
 
 ## Cross-cutting invariants
 

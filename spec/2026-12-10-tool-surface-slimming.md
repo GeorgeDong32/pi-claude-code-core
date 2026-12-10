@@ -2,7 +2,7 @@
 
 - **日期**：2026-12-10
 - **依据**：`~/Coding/Pi-Extension/research/2026-12-10-tool-usage-audit.md`（本机统计数据，不进仓库历史；mini + Air 共 1,470 会话 / 49,256 轮 / 53,639 次工具调用）
-- **状态**：实施中——Batch 1（T1.1–T1.4）与 Batch 2（T2.1–T2.4）已落地；偏离与适配见 `DEVIATIONS.md` #144–#155
+- **状态**：**已实施（2026-12-10）**：Batch 1（T1.1–T1.4）、Batch 2（T2.1–T2.4）、Batch 3（五个常驻工具文案压缩 + TOOL-BUDGET-01 门禁）全部落地；常驻 core 工具 11 → 5，审计口径 estTok 2,711 → 978（core 净增 2,093 → 467），三道门禁全绿；偏离与适配见 `DEVIATIONS.md` #144–#159
 - **基线**：core 进模型工具表的常驻工具 11 个，共 **2,711 estTok/轮**（扣除 Pi 内置 `bash` 148 + `edit` 363 + `write` 107 = 618 tok 底座后，**core 净增 2,093 estTok/轮**；其中 `bg-shell` 一家净增 864 tok，占比 41.3%）
 
 ## 1. 目标与量化预期

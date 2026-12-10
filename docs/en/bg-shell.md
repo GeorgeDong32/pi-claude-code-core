@@ -46,6 +46,14 @@ A watcher process (outside the task's group) kills the group if pi dies.
 | `TaskStop` | SIGTERM to the process group → grace → SIGKILL; no completion message follows |
 | `TaskList` | codemode-only (`tools.TaskList({})`): one line per task: id, state, runtime, command; `TaskOutput` / `TaskStop` unknown-id errors point at it |
 
+**Schema budget (TOOL-BUDGET-01).** The three resident tools are priced on
+every run by `test/lib/tool-surface-slimming.test.ts`: `bash` ≤ 288 estTok
+(net ≤ 140 over pi's builtin), `TaskOutput` ≤ 120, `TaskStop` ≤ 50. Their
+descriptions state only the contract (background, auto-promote, read/stop);
+parameter semantics live once, in `parameters.*.description`, and behavior
+notes travel with the results that produce them — the completion message names
+`TaskOutput`, the stall nudge names `TaskStop` and the piped-input remedy.
+
 When the agent reads a finished task through `TaskOutput`, the read claims
 the notification (CC `markTaskNotified` parity): the tool result already
 carries the output and the exit state, so no redundant completion message

@@ -29,7 +29,7 @@ export function createThenRunSchema(description: string) {
 			{
 				command: Type.String({ description: "Bash command to run" }),
 				timeout: Type.Optional(
-					Type.Number({ description: "Timeout in seconds (optional; defaults to 600). Long-running or server-like commands do not belong here — use a background bash call." }),
+					Type.Number({ description: "Seconds (default 600)." }),
 				),
 			},
 			{ description },

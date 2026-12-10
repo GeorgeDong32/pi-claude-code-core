@@ -458,7 +458,7 @@ describe("then_run timeout hardening (BH-R5)", () => {
 				| undefined;
 			assert.ok(thenRun, "then_run stays in the schema");
 			assert.doesNotMatch(thenRun.description ?? "", /start\/restart/);
-			assert.match(thenRun.properties?.timeout?.description ?? "", /defaults to 600/, "BH-R5: the schema states the 600 s default");
+			assert.match(thenRun.properties?.timeout?.description ?? "", /default 600/, "BH-R5: the schema states the 600 s default");
 		}
 	});
 });

@@ -6,9 +6,8 @@ import { Type } from "typebox";
 import { tasksCommand } from "./bg.ts";
 import { debugError, rotateDebugLog } from "./debug.ts";
 import { foregroundRuns, PROMOTE_MS, runForeground } from "./foreground.ts";
-import { GRACE_MS } from "./kill.ts";
 import { cleanupOldLogs } from "./logs.ts";
-import { STALL_THRESHOLD_MS, stateText, taskLine } from "./notify.ts";
+import { stateText, taskLine } from "./notify.ts";
 import { readOutput } from "./output.ts";
 import { attach, awaitTaskEnd, claimCompletion, endSession, flushPending, getRegistry, killTask, seedNextIdFromBranch, setAgentBusy, setContext, startTask } from "./registry.ts";
 
@@ -16,15 +15,9 @@ const BLOCK_DEFAULT_SECONDS = 30;
 const BLOCK_MAX_SECONDS = 600;
 
 const BACKGROUND_DESCRIPTION =
-	"Set `background: true` for a command you expect to outlast a minute or two, such as a long build, a deploy or a server, " +
-	"when you have other work to do meanwhile or nothing to do until it ends. " +
-	"The call returns a task id at once; when the command exits, a message with its exit status arrives " +
-	"and starts a turn if you are idle, so do not sleep or poll `TaskOutput` to wait for it. " +
-	"Read a finished task's output with `TaskOutput` — the notification itself carries none. " +
-	"To wait for something outside this machine, such as CI, background one command that blocks until it is done, " +
-	"such as `gh run watch <run-id> --exit-status` or `gh pr checks <number> --watch`, instead of running `sleep N` and a check yourself. " +
-	`A foreground command still running after ${PROMOTE_MS / 1000} s (unless it starts with \`sleep\`) moves to the background on its own; an explicit \`timeout\` becomes the backgrounded task's deadline. ` +
-	`A background command whose output stalls on what looks like an interactive prompt is reported after ${STALL_THRESHOLD_MS / 1000} s; kill it with TaskStop and re-run with piped input (e.g. \`echo y | command\`).`;
+	"Set background: true for long-running commands; returns a task id immediately and notifies on exit (do not poll/sleep). " +
+	`Foreground commands running over ${PROMOTE_MS / 1000}s auto-promote to background; an explicit timeout becomes the task deadline. ` +
+	"Read output with TaskOutput; stop with TaskStop.";
 
 export default function (pi: ExtensionAPI): void {
 	attach(pi);
@@ -48,16 +41,15 @@ export default function (pi: ExtensionAPI): void {
 			...builtin.parameters.properties,
 			timeout: Type.Optional(
 				Type.Number({
-					description: `Seconds (not ms). Still running after ${PROMOTE_MS / 1000} s → background; timeout becomes its deadline.`,
+					description: "Seconds (not ms). Deadline for foreground or promoted background task.",
 				}),
 			),
 			background: Type.Optional(
-				Type.Boolean({ description: "Run the command as a detached background task and return its id" }),
+				Type.Boolean({ description: "Run detached in background and return task id." }),
 			),
 			description: Type.Optional(
 				Type.String({
-					description:
-						"A short human-readable label for this command (3-6 words), shown with the task id everywhere tasks are listed. Optional; ids alone are hard to tell apart.",
+					description: "Short 3-6 word task label.",
 				}),
 			),
 		}),
@@ -82,24 +74,17 @@ export default function (pi: ExtensionAPI): void {
 	pi.registerTool({
 		name: "TaskOutput",
 		label: "TaskOutput",
-		description:
-			"Read the output of a background bash task from where you last stopped, capped like `bash`. " +
-			"Each call returns only output you have not read yet and says how much remains. " +
-			"`latest: true` skips to the newest unread output. " +
-			"The result also says whether the task is running or has exited. " +
-			"With `block: true` the call waits for the task to end before returning, up to `timeout` seconds " +
-			"(default 30, maximum 600); a user message ends the wait early and returns the output so far.",
+		description: "Read unread output and status of a background bash task.",
 		parameters: Type.Object({
-			id: Type.String({ description: "The task id returned by a background bash call" }),
-			latest: Type.Optional(Type.Boolean({ description: "Skip to the end of the log and return the newest output" })),
+			id: Type.String({ description: "Task id from background bash." }),
+			latest: Type.Optional(Type.Boolean({ description: "Jump to newest unread output." })),
 			block: Type.Optional(
 				Type.Boolean({
-					description:
-						"Wait for the task to end before returning (default false: return the unread output at once)",
+					description: "Wait for task exit before returning (default false).",
 				}),
 			),
 			timeout: Type.Optional(
-				Type.Number({ description: "Seconds (not ms), above 0, to wait when `block: true`; default 30, maximum 600" }),
+				Type.Number({ description: "Max wait seconds when block: true (default 30, max 600)." }),
 			),
 		}),
 		async execute(_toolCallId, params, signal) {
@@ -158,11 +143,9 @@ export default function (pi: ExtensionAPI): void {
 	pi.registerTool({
 		name: "TaskStop",
 		label: "TaskStop",
-		description:
-			"Stop a background bash task and everything it started: SIGTERM to its process group, then SIGKILL " +
-			`after about ${GRACE_MS / 1000} s if anything is left. No completion message follows; the result reports the final state.`,
+		description: "Stop a background bash task and its process group; returns final state.",
 		parameters: Type.Object({
-			id: Type.String({ description: "The task id returned by a background bash call" }),
+			id: Type.String({ description: "Task id from background bash." }),
 		}),
 		async execute(_toolCallId, params) {
 			const task = getRegistry().tasks.get(params.id);

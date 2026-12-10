@@ -3,6 +3,7 @@
 ### Changed
 
 - **工具面瘦身与 Schema 压缩（spec `spec/2026-12-10-tool-surface-slimming.md`）Batch 1**：core 常驻工具表 11 → 6 个。`plan_ready`、`pi_review_report`、`get_goal`、`propose_goal_draft`、`TaskList` 改为 `exposure: "codemode"`（各自的 `promptSnippet` / `promptGuidelines` 删除），`create_goal` 工具删除。入口指引随迁：plan 模式事件自带 `tools.plan_ready({ summary })`，`/review` 指令 Step 2、`/goals` 起草提示与 bg-shell 的未知 id 报错都改写成 `tools.<name>({ ... })` 形式。plan 门禁放行只点名 `plan_ready` / `propose_goal_draft` / `get_goal` / `pi_review_report` / `TaskList` 的 codemode 脚本；goal 的 stop 锁放行只点名 `get_goal` 的脚本；`TaskList` 进入 `core-internal` 规则族。声明集在会话内仍全程恒定（CORE-STAB-01 / GOAL-STAB-01 在真实宿主上复验，后者经测试用 codemode 替身走提案全流程）。
+- **工具面瘦身与 Schema 压缩 Batch 3**：五个常驻工具的 description / 参数说明按「职责 + 关键约束，参数只写一次」压缩——`bash` 590 → 266 estTok（相对 pi 内置净增 118）、`TaskOutput` 280 → 112、`TaskStop` 85 → 48、`edit` 556 → 452（净增 89，`then_run` 说明与工具描述尾部去重）、`obs_recall` 227 → 100（去掉 `promptSnippet`）；常驻五件合计 978 estTok（原 2,711），core 净增 467（原 2,093）。新门禁 TOOL-BUDGET-01（`test/lib/tool-surface-slimming.test.ts`）钉住单工具上限、合计 ≤ 1,120 与净增 ≤ 500。
 
 - **工具面瘦身与 Schema 压缩 Batch 2**：删除低命中率的冗余参数——`bash.waitFor`（全量 0.1%）连同前台输出匹配 / 提前转后台分支，`TaskOutput.filter`（0.8%），`obs_recall` 的 `tail`（0%）与 `context`（2.5%，过滤上下文固定 2 行）；`write` 不再被 action-fusion 覆写，回归 pi 内置（`write.then_run` 近 60 天 1.5%），`edit.then_run` 完整保留。`obs_recall` 选择结果的 details 不再带 `tail` 字段（XPKG-04），旧会话条目仍可渲染。
 

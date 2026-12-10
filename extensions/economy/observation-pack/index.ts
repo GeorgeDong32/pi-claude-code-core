@@ -91,13 +91,11 @@ export function createObservationPackExtension(hostExports: {
 		pi.registerTool({
 			name: RECALL_TOOL_NAME,
 			label: "Recall Observation",
-			description:
-				"Read a stored large tool result by observation id. Page by byte `offset`, or select first: `filter` (regex; whole-object matching lines plus 2 lines of context around each). `offset` pages whichever selection is in effect. Selected lines carry their 1-based line number.",
-			promptSnippet: "Recall a paged excerpt — or a filtered selection — from a previously replaced large tool result",
+			description: "Read a stored large tool result by observation id. Page with byte offset, or filter lines by regex.",
 			parameters: Type.Object({
-				id: Type.String({ description: "Observation id from a placeholder, e.g. obs_<24 hex>" }),
-				offset: Type.Optional(Type.Number({ description: "Byte offset to resume from (0 first)" })),
-				filter: Type.Optional(Type.String({ description: "Regex; keep only the lines (of the whole result) that match" })),
+				id: Type.String({ description: "Observation id (obs_<hex>)." }),
+				offset: Type.Optional(Type.Number({ description: "Byte offset to resume from (default 0)." })),
+				filter: Type.Optional(Type.String({ description: "Regex to keep matching lines (with 1-based line numbers)." })),
 			}),
 			async execute(_toolCallId, params, _signal, _onUpdate, ctx) {
 				const id = String(params.id);

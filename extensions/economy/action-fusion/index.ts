@@ -25,7 +25,7 @@ import {
 import { Type } from "typebox";
 
 const EDIT_THEN_RUN_DESCRIPTION =
-	"Command to run next on this file after the edit succeeds — e.g. run, build, install, or check it; timeout in seconds (default 600). Short verification commands only — long-running or server-like commands belong in a background bash call. Skipped if the edit fails; a non-zero exit is reported but keeps the edit.";
+	"Optional short verification command to run after a successful edit (e.g. test/build; skipped on edit failure; non-zero exit keeps the edit).";
 
 export interface ActionFusionOptions {
 	readonly version?: string;

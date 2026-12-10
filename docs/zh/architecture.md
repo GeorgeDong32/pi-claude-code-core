@@ -70,7 +70,7 @@ UI 适配器。发布形状在 `types/`(JS + 手工维护的声明孪生,由
 
 声明集在会话内静态,所以 core 往里加什么取决于它每轮的成本(依据是 `scripts/tool-usage-audit.mjs` 背后的会话审计)。每个请求里都有的 core 工具是 `bash`(bg-shell 对内置的覆写)、`edit`(action-fusion 的覆写)、`TaskOutput`、`TaskStop` 与 `obs_recall`(`write` 回归 pi 内置);core 注册的其余工具都是 `exposure: "codemode"`,只经 `codemode` 工具的目录到达模型:`plan_ready`、`pi_review_report`、`TaskList` 与 goal 的全部八个工具。`create_goal` 已不存在。
 
-迁到 codemode 之后的工具保持入口可用:`[PERMISSION MODE plan …]` 事件自带 `tools.plan_ready({ summary })`;`/review` 指令、`/goals` 起草提示与 bg-shell 的未知 id 报错都写出 `tools.<name>({ ... })` 调用形式。plan 模式只放行除 `PLAN_MODE_CODEMODE_TOOLS` 之外什么都够不到的 codemode 脚本(`plan-gate.ts`);goal 在本轮早些时候被停掉后,仍放行只够得到 `get_goal` 的脚本。工具的 `terminate` 标志不会穿过 codemode 传出去(pi 让嵌套调用走同一条管线,但只有顶层结果能结束一轮),所以 `plan_ready` 与 `propose_goal_draft` 靠结果文本收尾。由 `test/lib/tool-surface-slimming.test.ts`(TOOL-SURF-01、TOOL-BUDGET-01)与两条宿主稳定性契约钉住。
+迁到 codemode 之后的工具保持入口可用:`[PERMISSION MODE plan …]` 事件自带 `tools.plan_ready({ summary })`;`/review` 指令、`/goals` 起草提示与 bg-shell 的未知 id 报错都写出 `tools.<name>({ ... })` 调用形式。plan 模式只放行除 `PLAN_MODE_CODEMODE_TOOLS` 之外什么都够不到的 codemode 脚本(`plan-gate.ts`);goal 在本轮早些时候被停掉后,仍放行只够得到 `get_goal` 的脚本。工具的 `terminate` 标志不会穿过 codemode 传出去(pi 让嵌套调用走同一条管线,但只有顶层结果能结束一轮),所以 `plan_ready` 与 `propose_goal_draft` 靠结果文本收尾。五个常驻工具按审计同一口径受 schema 预算约束——合计 ≤ 1,120 estTok，其中 core 自有部分（扣除 pi 内置）≤ 500（实测 978 / 467：`bash` 266、`edit` 452、`TaskOutput` 112、`obs_recall` 100、`TaskStop` 48）。由 `test/lib/tool-surface-slimming.test.ts`(TOOL-SURF-01、TOOL-BUDGET-01)与两条宿主稳定性契约钉住。
 
 ## 横切不变量
 

@@ -170,16 +170,13 @@ describe("refresh-timer self-termination (C8)", () => {
 });
 
 describe("the bash tool's schema", () => {
-	it("keeps the built-in schema and adds background, with the no-polling line in the description", () => {
+	it("keeps the built-in schema and adds background; the description is the three-sentence background contract", () => {
 		const tool = session().tool("bash");
 		const builtin = createBashToolDefinition(root);
 		assert.ok(tool.description.startsWith(builtin.description));
-		assert.match(tool.description, /Set `background: true` for a command you expect to outlast a minute or two/);
-		assert.match(tool.description, /so do not sleep or poll `TaskOutput` to wait for it/);
-		assert.match(
-			tool.description,
-			/`gh run watch <run-id> --exit-status`.*instead of running `sleep N` and a check yourself/,
-		);
+		assert.match(tool.description, /Set background: true for long-running commands; returns a task id immediately and notifies on exit \(do not poll\/sleep\)\./);
+		assert.match(tool.description, /Foreground commands running over 120s auto-promote to background; an explicit timeout becomes the task deadline\./);
+		assert.match(tool.description, /Read output with TaskOutput; stop with TaskStop\./);
 		assert.doesNotMatch(tool.description.slice(builtin.description.length), /until [^;]*; do sleep/);
 		const properties = Object.keys((tool.parameters as { properties: object }).properties);
 		assert.deepEqual(properties.sort(), ["background", "command", "description", "timeout"]);
