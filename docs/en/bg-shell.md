@@ -44,7 +44,7 @@ A watcher process (outside the task's group) kills the group if pi dies.
 | `bash` (overridden) | adds `background` / `waitFor` / `description` (a short human label, CC parity — shown with the id everywhere tasks are listed); without them it is pi's own bash over the same wrapper |
 | `TaskOutput` | incremental read from the task's read position; `latest`, `filter` regex; optional `block: true` waits for the task to end first — up to `timeout` seconds (above 0, default 30, maximum 600, out-of-range values throw), a user message ends the wait early with the output so far |
 | `TaskStop` | SIGTERM to the process group → grace → SIGKILL; no completion message follows |
-| `TaskList` | one line per task: id, state, runtime, command |
+| `TaskList` | codemode-only (`tools.TaskList({})`): one line per task: id, state, runtime, command; `TaskOutput` / `TaskStop` unknown-id errors point at it |
 
 When the agent reads a finished task through `TaskOutput`, the read claims
 the notification (CC `markTaskNotified` parity): the tool result already

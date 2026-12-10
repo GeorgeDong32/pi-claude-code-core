@@ -1,3 +1,4 @@
+import { PLAN_READY_TOOL_NAME } from "./plan.ts"
 
 export const MODE_PROMPT_BEGIN = "<!-- permission-modes:context -->"
 export const MODE_PROMPT_END = "<!-- /permission-modes:context -->"
@@ -53,5 +54,6 @@ export const MODES_MODE_SKELETON = [
 export function modeEventText(event: Omit<ModeEvent, "kind" | "timestamp">): string {
 	const lines = [`[PERMISSION MODE ${event.mode}${event.phase ? ` phase=${event.phase}` : ""}]`];
 	if (event.mode === "plan" && event.planFile) lines.push(`Plan file: ${event.planFile}`);
+	if (event.mode === "plan") lines.push(`When the plan in plan.md is ready for review, call tools.${PLAN_READY_TOOL_NAME}({ summary }) via codemode and wait for user approval.`);
 	return lines.join("\n");
 }

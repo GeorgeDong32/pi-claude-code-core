@@ -1,6 +1,6 @@
 // Vendored from gvanderclay/pi-bg-bash v0.2.1 (MIT), Copyright (c) 2026 Gage
 // Vander Clay.
-import { createBashToolDefinition, type ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import { createBashToolDefinition, defineTool, type ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 
 import { tasksCommand } from "./bg.ts";
@@ -113,7 +113,7 @@ export default function (pi: ExtensionAPI): void {
 		}),
 		async execute(_toolCallId, params, signal) {
 			const task = getRegistry().tasks.get(params.id);
-			if (task === undefined) throw new Error(`Unknown task id: ${params.id}. TaskList lists this session's tasks.`);
+			if (task === undefined) throw new Error(`Unknown task id: ${params.id}. Call tools.TaskList({}) from a codemode script to list this session's tasks.`);
 			if (params.timeout !== undefined && (!Number.isFinite(params.timeout) || params.timeout <= 0))
 				throw new Error("timeout is in seconds (not ms); must be a finite number above 0");
 			if (params.timeout !== undefined && params.timeout > BLOCK_MAX_SECONDS)
@@ -152,19 +152,18 @@ export default function (pi: ExtensionAPI): void {
 			return { content: [{ type: "text", text: out }], details: undefined };
 		},
 	});
-	pi.registerTool({
+	pi.registerTool(defineTool({
 		name: "TaskList",
 		label: "TaskList",
-		description:
-			"List every background bash task of this session with its id, label (or command when no label was given), " +
-			"state, runtime, and exit code or reason. States: running, exited, killed, exit unknown.",
+		exposure: "codemode" as const,
+		description: "List this session's background bash tasks with their id, label, state, runtime and exit code.",
 		parameters: Type.Object({}),
 		async execute() {
 			const tasks = [...getRegistry().tasks.values()];
 			const text = tasks.length === 0 ? "No background tasks." : tasks.map(taskLine).join("\n");
 			return { content: [{ type: "text", text }], details: undefined };
 		},
-	});
+	}));
 	pi.registerTool({
 		name: "TaskStop",
 		label: "TaskStop",
@@ -176,7 +175,7 @@ export default function (pi: ExtensionAPI): void {
 		}),
 		async execute(_toolCallId, params) {
 			const task = getRegistry().tasks.get(params.id);
-			if (task === undefined) throw new Error(`Unknown task id: ${params.id}. TaskList lists this session's tasks.`);
+			if (task === undefined) throw new Error(`Unknown task id: ${params.id}. Call tools.TaskList({}) from a codemode script to list this session's tasks.`);
 			const outcome = await killTask(task, "killed by agent", { notify: false });
 			const text =
 				outcome === "finished"

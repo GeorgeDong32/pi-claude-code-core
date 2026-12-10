@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { fauxAssistantMessage, fauxToolCall } from "@earendil-works/pi-ai";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { createCompactionHost, type CompactionHost } from "./support/compaction-host.ts";
+import { codemodeShim } from "./support/codemode-shim.ts";
 import { clearCoreGlobals, restoreCoreGlobals, snapshotCoreGlobals } from "./fake-host.ts";
 import { resetCoreBusForTests } from "../../extensions/bus.ts";
 import coreExtension from "../../extensions/index.ts";
@@ -41,6 +42,7 @@ describe("goal flow on a real host: /goals → Confirm → go → pause → resu
 			host = await createCompactionHost({
 				extraFactories: [coreExtension],
 				postFactories: [
+					codemodeShim(),
 					(pi: ExtensionAPI) => {
 						pi.on("before_agent_start", (event) => {
 							runs++;
@@ -93,11 +95,12 @@ describe("goal flow on a real host: /goals → Confirm → go → pause → resu
 			host.faux.setResponses([fauxAssistantMessage("What counts as done?"), fauxAssistantMessage("proposing…")]);
 			await host.session.prompt("/goals write three short notes");
 			await new Promise((r) => setTimeout(r, 200));
-			// Phase B: the agent proposes; the headless host auto-confirms, the goal is
-			// active and the loop runs: checkpoint (full) → checkpoint (sparse) → stop.
+			// Phase B: the agent proposes through codemode (propose_goal_draft is codemode-only);
+			// the headless host auto-confirms, the goal is active and
+			// the loop runs: checkpoint (full) → checkpoint (sparse) → stop.
 			host.faux.setResponses([
 				fauxAssistantMessage(
-					fauxToolCall("propose_goal_draft", { objective: DRAFT_OBJECTIVE }),
+					fauxToolCall("codemode", { code: `return await tools.propose_goal_draft({ objective: ${JSON.stringify(DRAFT_OBJECTIVE)} })` }),
 					{ stopReason: "toolUse" },
 				),
 				fauxAssistantMessage("Goal confirmed. Say go when ready."),
@@ -141,12 +144,12 @@ describe("goal flow on a real host: /goals → Confirm → go → pause → resu
 			for (const line of [
 				"Do NOT start substantive work yet",
 				"tools.goal_question or tools.goal_questionnaire from a codemode script",
-				"propose_goal_draft (a direct tool call) opens the user's Confirm / Continue Chatting dialog",
-				"NOT inside a codemode script",
-				"create_goal is not a shortcut",
+				"propose it from a codemode script: `await tools.propose_goal_draft({ objective, autoContinue })`",
+				"tools.propose_goal_draft opens the user's Confirm / Continue Chatting dialog",
 			]) {
 				expect(drafting!.text).toContain(line);
 			}
+			expect(drafting!.text).not.toContain("create_goal");
 
 			// The system prompt is the same bytes in every request of every phase, with
 			// no exception: goal contributes only its constant skeleton, modes only its
@@ -193,14 +196,17 @@ describe("goal flow on a real host: /goals → Confirm → go → pause → resu
 				expect(checkpoint).not.toMatch(/(?<![\w.])(update_goal|pause_goal|abort_goal|apply_goal_tweak)\(/);
 			}
 
-			// Declared tools are the same set before, during and after the goal.
+			// Declared tools are the same set before, during and after the goal, and no goal tool is
+			// in them (all eight goal tools are codemode-only).
 			expect(new Set(captures.map((c) => c.tools.join(","))).size).toBe(1);
 			const tools = captures[0]!.tools;
-			expect(tools).toEqual(expect.arrayContaining(["get_goal", "propose_goal_draft"]));
-			for (const hidden of ["update_goal", "pause_goal", "abort_goal", "apply_goal_tweak", "goal_question", "goal_questionnaire", "create_goal"]) {
+			expect(tools).toContain("codemode");
+			for (const hidden of ["get_goal", "propose_goal_draft", "update_goal", "pause_goal", "abort_goal", "apply_goal_tweak", "goal_question", "goal_questionnaire", "create_goal"]) {
 				expect(tools).not.toContain(hidden);
 			}
-			expect(prompt).toContain("goal actions run from codemode (tools.update_goal / tools.pause_goal / tools.abort_goal)");
+			// The bare `get_goal` prompt guideline is gone; the codemode call form rides the skeleton only.
+			expect(prompt).not.toContain("Call get_goal");
+			expect(prompt).not.toContain("Read the active pi goal state");
 		} finally {
 			host?.cleanup();
 			restoreCoreGlobals(globals);

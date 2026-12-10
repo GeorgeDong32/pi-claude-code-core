@@ -39,8 +39,9 @@ export interface ReviewDirectiveInput {
 }
 
 // The main agent only launches the prepared workflow file and hands the return
-// value to pi_review_report; the script, the manifest and the diff never travel
-// through the model (pi-subagents reads `workflow` paths itself).
+// value to pi_review_report through a codemode script; the script, the manifest
+// and the diff never travel through the model (pi-subagents reads `workflow`
+// paths itself).
 export function buildReviewDirective(input: ReviewDirectiveInput): string {
 	const { target, reviewers, gateModel, gateThinking, threshold, lite, workspacePath, manifestPath, diffPath, workflowPath } = input;
 	const policy = input.verdictPolicy ?? "strict";
@@ -100,7 +101,7 @@ export function buildReviewDirective(input: ReviewDirectiveInput): string {
 		"",
 		fan,
 		"",
-		`2. Call \`pi_review_report\` **exactly once** with \`{ runId: "${input.runId}", workflowReturn }\`, passing the workflow's return value through unchanged. Never re-parse findings, never read \`.pi-subagents/\`, never re-write findings yourself. The tool enforces the verdict and posts the report to the user; your final message is a one-line confirmation, and follow-up answers come from that report.`,
+		`2. Call \`tools.pi_review_report({ runId: "${input.runId}", workflowReturn })\` **exactly once** from a codemode script, with \`workflowReturn\` set to the workflow's return value passed through unchanged (paste it as the object literal). Never re-parse findings, never read \`.pi-subagents/\`, never re-write findings yourself. The tool enforces the verdict and posts the report to the user; your final message is a one-line confirmation, and follow-up answers come from that report.`,
 		"",
 		"If the `subagent` call fails before any reviewer starts, stop and tell the user — do not retry the workflow. Do not retry a completed review either; a re-run needs a new `/review`.",
 	].join("\n");

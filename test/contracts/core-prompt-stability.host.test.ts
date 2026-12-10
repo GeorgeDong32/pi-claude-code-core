@@ -4,6 +4,7 @@ import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { createCompactionHost, type CompactionHost } from "./support/compaction-host.ts";
 import { clearCoreGlobals, restoreCoreGlobals, snapshotCoreGlobals } from "./fake-host.ts";
 import { resetCoreBusForTests } from "../../extensions/bus.ts";
+import { CORE_DECLARED_TOOL_NAMES } from "../../lib/core-internal-tools.ts";
 import coreExtension from "../../extensions/index.ts";
 import { MODE_PROMPT_BEGIN, MODES_MODE_SKELETON } from "../../extensions/modes/mode-prompt.ts";
 
@@ -87,9 +88,15 @@ describe("core on a real host: mode switches, a blocked call, an injection signa
 			for (const gone of ["[Ask]", "[Bypass]", "[Plan Mode]", "[Plan/executing]", "[PERMISSION MODE ask]", "[PERMISSION MODE bypass]"]) {
 				expect(prompt).not.toContain(gone);
 			}
-			// Declared tools are the same set in ask, plan, auto and bypass.
+			// Declared tools are the same set in ask, plan, auto and bypass, and the core
+			// tools in it are only the resident surface: bg-shell's
+			// bash override, action-fusion's edit override, TaskOutput, TaskStop and
+			// obs_recall. Everything else core registers is codemode-only.
 			expect(new Set(eventCaptures.map((c) => c.tools.join(","))).size).toBe(1);
-			expect(eventCaptures[0]!.tools).toContain("plan_ready");
+			const tools = eventCaptures[0]!.tools;
+			expect(tools.filter((name) => CORE_DECLARED_TOOL_NAMES.has(name)).sort()).toEqual(["TaskOutput", "TaskStop", "obs_recall"]);
+			expect(tools).toEqual(expect.arrayContaining(["bash", "edit", "write"]));
+			expect(tools).not.toContain("plan_ready");
 
 			// Mode state is append-only and ordered; nothing is ever rewritten.
 			const seen = eventCaptures.map((c) => c.events.join(","));

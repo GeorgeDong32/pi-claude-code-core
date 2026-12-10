@@ -108,7 +108,7 @@ test("GH-04: child session tool set carries no active-goal lifecycle gating", as
 			diskGoal(f.cwd, "=== Goal ===\nObjective: ship the decoder");
 			await f.host.fire("session_start", { reason: "new" }, f.ctx);
 			const last = f.host.activeToolsCalls.at(-1) ?? [];
-			for (const gated of ["update_goal", "pause_goal", "abort_goal", "create_goal"]) {
+			for (const gated of ["update_goal", "pause_goal", "abort_goal", "get_goal", "propose_goal_draft"]) {
 				assert.ok(!last.includes(gated), `child tool set must not gate in ${gated}`);
 			}
 		} finally {

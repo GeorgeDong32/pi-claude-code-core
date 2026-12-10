@@ -104,9 +104,11 @@ describe("buildReviewDirective — user-facing copy", () => {
 		assert.doesNotMatch(d, /\$\{MANIFEST_PATH\}/);
 	});
 
-	test("Step 2 names the pi_review_report tool with the explicit runId + workflowReturn", () => {
+	test("Step 2 names tools.pi_review_report with the explicit runId + workflowReturn, called from a codemode script", () => {
 		const d = buildReviewDirective(baseInput({ workflowPath: WORKFLOW }));
-		assert.match(d, /pi_review_report` \*\*exactly once\*\* with `\{ runId: "r1", workflowReturn \}`/);
+		assert.match(d, /tools\.pi_review_report\(\{ runId: "r1", workflowReturn \}\)` \*\*exactly once\*\* from a codemode script/);
+		assert.match(d, /return value passed through unchanged/);
+		assert.doesNotMatch(d, /`pi_review_report` with|direct tool call/, "the tool is codemode-only (spec 2026-12-10 T1.2)");
 		assert.match(d, /Never re-parse findings/);
 		assert.match(d, /one-line confirmation/);
 		assert.doesNotMatch(d, /verbatim|output its markdown/, "the report is posted by the tool, not echoed by the model");

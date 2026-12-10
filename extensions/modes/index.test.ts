@@ -658,6 +658,15 @@ describe("permission-modes extension: tool_call gate", () => {
 			expect(String((result as { reason?: string }).reason)).toContain("codemode is not available")
 		})
 
+		// plan_ready is codemode-only: a script that can only
+		// reach it (or the other tools that moved with it) passes; anything else stays denied.
+		it("plan: a codemode script that only calls plan_ready passes the gate; one that reaches more is denied", async () => {
+			await switchMode("plan")
+			expect(await callToolCall("codemode", { code: 'return await tools.plan_ready({ summary: "Ship it" })' })).toBeUndefined()
+			const other = await callToolCall("codemode", { code: 'await tools.get_goal({}); await tools.bash({ command: "ls" })' })
+			expect(other).toMatchObject({ block: true })
+		})
+
 		it("plan without any MCP family: declared MCP tools are denied (fail-closed)", async () => {
 			await switchMode("plan")
 			const result = await callToolCall("mcp__exa__search", { query: "x" })
@@ -831,9 +840,10 @@ describe("permission-modes extension: tool_call gate", () => {
 			expect(pi.activeTools).toEqual(before)
 		})
 
-		it("plan_ready is declared in every mode; calling it outside plan mode is refused at execute time", async () => {
+		it("plan_ready is registered in every mode behind codemode; calling it outside plan mode is refused at execute time", async () => {
 			permissionModesExtension(makeFakePiForExtension(createFakePi()))
 			expect(pi.tools.has("plan_ready")).toBe(true)
+			expect((pi.tools.get("plan_ready") as unknown as { exposure?: string }).exposure).toBe("codemode")
 			const tool = pi.tools.get("plan_ready")!
 			const outcome = await tool.execute("p1", {}, undefined, undefined, makeCtx(pi, { cwd: realProjectRoot, ui: {} }) as never)
 			expect(JSON.stringify(outcome)).toContain("only available in plan mode")

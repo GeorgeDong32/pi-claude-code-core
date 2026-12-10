@@ -98,6 +98,12 @@ describe("core-internal rule family in the tool_call gate", () => {
 			expect(String(result?.reason)).toContain("Plan mode");
 		});
 
+		it("plan mode lets a codemode script that only calls plan_ready through (spec 2026-12-10 T1.1)", async () => {
+			await switchMode("plan");
+			expect(await call("codemode", { code: 'return await tools.plan_ready({ summary: "Ship it" })' })).toBeUndefined();
+			expect(await call("codemode", { code: 'await tools.plan_ready({}); await tools.update_goal({ status: "complete" })' })).toMatchObject({ block: true });
+		});
+
 		it("ask mode allows the lifecycle tools without a prompt and still prompts for risky bash", async () => {
 			await switchMode("ask");
 			expect(await call("update_goal", { status: "complete" })).toBeUndefined();

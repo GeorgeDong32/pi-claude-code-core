@@ -40,7 +40,7 @@ renderer——first-wins 下会永久遮蔽 TUI 的。独立 watcher 进程（�
 | `bash`（覆盖） | 增加 `background` / `waitFor` / `description`（短人话标签，对齐 CC——随 id 显示在所有任务列表处）；不带时即 pi 原生 bash 走同一 wrapper |
 | `TaskOutput` | 从任务读位置增量读取；`latest` 跳到最新、`filter` 正则过滤；可选 `block: true` 先等任务结束——至多 `timeout` 秒（须大于 0、默认 30、上限 600，越界直接报错），用户插话则提前结束等待、返回已有输出 |
 | `TaskStop` | 对进程组 SIGTERM → 宽限 → SIGKILL；随后不再发完成消息 |
-| `TaskList` | 每任务一行：id、状态、时长、命令 |
+| `TaskList` | codemode-only（`tools.TaskList({})`）：每任务一行：id、状态、时长、命令；`TaskOutput` / `TaskStop` 的未知 id 报错指向它 |
 
 模型通过 `TaskOutput` 读取已结束的任务时，读取本身即认领通知（对齐 CC
 的 `markTaskNotified`）：工具结果已携带输出与退出状态，不再补发冗余的

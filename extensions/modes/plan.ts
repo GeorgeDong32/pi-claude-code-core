@@ -9,6 +9,8 @@ export interface TodoItem {
 	completed: boolean;
 }
 
+export const PLAN_READY_TOOL_NAME = "plan_ready"
+
 export function cleanStepText(text: string): string {
 	let cleaned = text
 		.replace(/\*{1,2}([^*]+)\*{1,2}/g, "$1")

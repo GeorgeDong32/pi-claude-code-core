@@ -148,7 +148,7 @@ describe("buildReviewDirective — pi-subagents API contract", () => {
 		assert.doesNotMatch(d, /workflowScript/, "the model must not carry the script");
 		assert.match(d, /subagent\(\{\n  label: "Code review",\n  workflow: "/);
 		assert.doesNotMatch(d, /- \[ \]|test -f|test -s|Copy the SUBAGENT CALL/, "no checklist or bash verification ritual");
-		assert.match(d, /pi_review_report` \*\*exactly once\*\* with `\{ runId: "r1", workflowReturn \}`/);
+		assert.match(d, /tools\.pi_review_report\(\{ runId: "r1", workflowReturn \}\)` \*\*exactly once\*\* from a codemode script/);
 		assert.match(d, /one-line confirmation/);
 	});
 

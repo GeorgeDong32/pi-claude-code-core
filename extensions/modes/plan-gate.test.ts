@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { planHardBlock, type PlanGateFacts } from "./plan-gate.ts";
+import { CORE_DECLARED_TOOL_NAMES } from "../../lib/core-internal-tools.ts";
+import { PLAN_MODE_CODEMODE_TOOLS, planHardBlock, type PlanGateFacts } from "./plan-gate.ts";
 
 const facts = (over: Partial<PlanGateFacts> = {}): PlanGateFacts => ({
 	planFilePath: "/home/u/proj/.pi/projects/x/plan.md",
@@ -15,6 +16,35 @@ describe("planHardBlock (T12)", () => {
 		const r = planHardBlock("codemode", { script: "return 1" }, facts());
 		expect(r).toMatchObject({ block: true });
 		expect(r!.reason).toContain("codemode is not available");
+	});
+
+	it("codemode passes when the script can only reach the tools that moved behind it (spec 2026-12-10 T1.1)", () => {
+		expect(planHardBlock("codemode", { code: 'return await tools.plan_ready({ summary: "Ship it" })' }, facts())).toBeUndefined();
+		for (const name of PLAN_MODE_CODEMODE_TOOLS) {
+			expect(planHardBlock("codemode", { code: `return await tools.${name}({})` }, facts()), name).toBeUndefined();
+		}
+		expect(planHardBlock("codemode", { code: 'await tools.get_goal({});\nreturn await tools.plan_ready({});' }, facts())).toBeUndefined();
+	});
+
+	it("codemode is still blocked when the script reaches anything else or escapes the allowlist", () => {
+		const blocked = [
+			'await tools.get_goal({}); await tools.bash({ command: "ls" })',
+			'await tools.edit({ path: "plan.md" })',
+			'await tools.update_goal({ status: "complete" })',
+			'await tools.goal_question({ question: "q?" })',
+			'await tools.TaskOutput({ id: "bg-1" })',
+			"const t = tools; await t.plan_ready({})",
+			'await searchTools("plan_ready")',
+		];
+		for (const code of blocked) {
+			const r = planHardBlock("codemode", { code }, facts());
+			expect(r, code).toMatchObject({ block: true });
+			expect(r!.reason).toContain("codemode is not available");
+		}
+	});
+
+	it("the plan-mode codemode allowlist names only tools core registers", () => {
+		for (const name of PLAN_MODE_CODEMODE_TOOLS) expect(CORE_DECLARED_TOOL_NAMES.has(name), name).toBe(true);
 	});
 
 	it("edit outside the plan file is blocked with the plan-file reason", () => {

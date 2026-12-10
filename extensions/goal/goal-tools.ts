@@ -12,7 +12,6 @@ import type { runGoalCompletionAuditor } from "./goal-auditor.ts";
 import { proposalDialogFailureMessage, shouldAutoConfirmProposal, showProposalDialog } from "./goal-questionnaire.ts";
 import {
 	ABORT_GOAL_TOOL_NAME,
-	CREATE_GOAL_TOOL_NAME,
 	PROPOSE_DRAFT_TOOL_NAME,
 	TWEAK_APPLY_TOOL_NAME,
 } from "./goal-tool-names.ts";
@@ -70,12 +69,8 @@ export function registerGoalTools(pi: ExtensionAPI, deps: GoalToolsDeps): void {
 pi.registerTool(defineTool({
 	name: "get_goal",
 	label: "Get Goal",
+	exposure: "codemode" as const,
 	description: "Get the current pi goal for this session: objective, status, auto-continue, usage, and local file paths.",
-	promptSnippet: "Read the active pi goal state for the current session.",
-	promptGuidelines: [
-		"Call get_goal for the current goal; goal actions run from codemode (tools.update_goal / tools.pause_goal / tools.abort_goal).",
-		"Before marking complete, compare every requirement with concrete evidence.",
-	],
 	parameters: Type.Object({}),
 	async execute(_toolCallId, _params, _signal, _onUpdate, ctx) {
 		reconcileFocusedGoalFromDisk(ctx);
@@ -113,42 +108,10 @@ pi.registerTool(defineTool({
 }));
 
 pi.registerTool(defineTool({
-	name: "create_goal",
-	label: "Create Goal",
-	description: "Create a new active pi goal and focus it. Hidden outside drafting flows; propose_goal_draft is the normal commit path.",
-	promptSnippet: "Create a persistent pi goal when the user explicitly asks for one or when a goal-drafting interview has converged.",
-	promptGuidelines: [
-		"Use create_goal only when the user explicitly asks to start a long-running goal, OR when a /goals intent discussion has produced a concrete objective.",
-		"Creating a new goal focuses it and leaves other open goals untouched. Do not archive or replace existing goals unless the user explicitly asks through a user command.",
-	],
-	parameters: Type.Object({
-		objective: Type.String({ description: "Concrete objective to pursue." }),
-		autoContinue: Type.Optional(Type.Boolean({ description: "Whether pi should keep sending continuation prompts until complete. Defaults to true." })),
-	}),
-	executionMode: "sequential",
-	async execute(_toolCallId, params, _signal, _onUpdate, ctx) {
-		return {
-			content: [{ type: "text", text: "create_goal REJECTED: direct agent creation is disabled. Use /goals with propose_goal_draft for confirmation, or have the user invoke /goals-set for immediate creation." }],
-			details: goalDetails(lifecycle.focused()),
-		};
-	},
-	renderCall(args, theme) {
-		return new Text(theme.fg("toolTitle", "create_goal ") + theme.fg("muted", args?.objective ?? ""), 0, 0);
-	},
-	renderResult(result, _options, theme) {
-		return renderGoalResult(result, theme);
-	},
-}));
-
-pi.registerTool(defineTool({
 	name: PROPOSE_DRAFT_TOOL_NAME,
 	label: "Propose Goal Draft",
+	exposure: "codemode" as const,
 	description: "Propose the goal draft in a /goals discussion (Confirm creates it; Continue Chatting refines).",
-	promptSnippet: "Propose the drafted goal for Confirm / Continue Chatting.",
-	promptGuidelines: [
-		"On 'continue chatting', ask what to change before proposing again.",
-		"create_goal is rejected on purpose: this is the only confirmation path.",
-	],
 	parameters: Type.Object({
 		objective: Type.String({ description: "Full goal text (the === Goal === block: objective, success criteria, boundaries, constraints, if blocked)." }),
 		autoContinue: Type.Optional(Type.Boolean({ description: "Keep sending continuation prompts until complete (default true)." })),

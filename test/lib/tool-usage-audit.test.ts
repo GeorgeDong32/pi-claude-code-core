@@ -160,11 +160,12 @@ describe("tool usage audit (spec: historical tool usage & schema overhead)", () 
 			for (const name of ["bash", "edit", "write"]) {
 				expect(byName[name], name).toMatchObject({ source: "core-override", exposure: "override", activeAtFactory: true });
 			}
-			expect(byName.plan_ready).toMatchObject({ source: "core-declared", exposure: "declared", activeAtFactory: true });
+			expect(byName.plan_ready).toMatchObject({ source: "core-codemode", exposure: "codemode", activeAtFactory: false });
 			expect(byName.update_goal).toMatchObject({ source: "core-codemode", exposure: "codemode", activeAtFactory: false });
-			expect(byName.pi_review_report).toMatchObject({ source: "core-declared", exposure: "declared" });
+			expect(byName.pi_review_report).toMatchObject({ source: "core-codemode", exposure: "codemode", activeAtFactory: false });
 			expect(byName.session_recall).toMatchObject({ source: "core-codemode", exposure: "codemode" });
-			expect(byName.create_goal).toMatchObject({ source: "core-declared", activeAtFactory: false });
+			expect(byName.TaskList).toMatchObject({ source: "core-codemode", exposure: "codemode", activeAtFactory: false });
+			expect(byName.create_goal).toBeUndefined();
 			expect(PI_BUILTIN_TOOLS.has("powershell")).toBe(true);
 			for (const d of defs) expect(d.estTokens).toBeGreaterThanOrEqual(0);
 		} finally {

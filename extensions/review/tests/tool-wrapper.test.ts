@@ -1,8 +1,9 @@
 import { strict as assert } from "node:assert";
 import { describe, test } from "node:test";
 
-import { buildReportReply } from "../src/tool-wrapper.js";
+import { buildReportReply, registerReviewReportTool } from "../src/tool-wrapper.js";
 import type { ReportToolSuccess } from "../src/report-tool.js";
+import { FakeHost } from "../../../test/contracts/fake-host.ts";
 
 function fakeSuccess(markdown: string): ReportToolSuccess {
 	return {
@@ -46,3 +47,13 @@ describe("buildReportReply when the chat post fails (W-PR2.5)", () => {
 	});
 });
 
+describe("pi_review_report registration (spec 2026-12-10 T1.2)", () => {
+	test("is codemode-exposed with a one-sentence description", () => {
+		const host = new FakeHost();
+		registerReviewReportTool(host.asPi() as never);
+		const tool = host.tools.get("pi_review_report") as { exposure?: string; description: string } | undefined;
+		assert.ok(tool, "registered");
+		assert.equal(tool.exposure, "codemode");
+		assert.ok(tool.description.endsWith(".") && !tool.description.includes(". "), tool.description);
+	});
+});

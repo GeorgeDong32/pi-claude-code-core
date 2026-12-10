@@ -9,11 +9,11 @@ import {
 } from "../../lib/core-internal-tools.ts";
 
 describe("core-internal tool names", () => {
-	it("covers the goal lifecycle, recall and review tools; excludes the hidden and plan ones", () => {
-		for (const name of ["get_goal", "propose_goal_draft", "update_goal", "pause_goal", "abort_goal", "apply_goal_tweak", "goal_question", "goal_questionnaire", "session_recall", "obs_recall", "pi_review_report"]) {
+	it("covers the goal lifecycle, recall, review and task-listing tools; excludes the plan and override ones", () => {
+		for (const name of ["get_goal", "propose_goal_draft", "update_goal", "pause_goal", "abort_goal", "apply_goal_tweak", "goal_question", "goal_questionnaire", "session_recall", "obs_recall", "pi_review_report", "TaskList"]) {
 			expect(CORE_INTERNAL_TOOL_NAMES.has(name), name).toBe(true);
 		}
-		for (const name of ["create_goal", "plan_ready", "bash", "write", "codemode"]) {
+		for (const name of ["plan_ready", "bash", "write", "codemode"]) {
 			expect(CORE_INTERNAL_TOOL_NAMES.has(name), name).toBe(false);
 		}
 		expect(canonicalCoreToolId("update_goal")).toBe("Core(update_goal)");
@@ -22,11 +22,12 @@ describe("core-internal tool names", () => {
 });
 
 describe("core declared tool names", () => {
-	it("is every tool core registers: the internal set plus the draft-time, plan and bg tools", () => {
+	it("is every tool core registers: the internal set plus the plan and resident bg tools", () => {
 		for (const name of CORE_INTERNAL_TOOL_NAMES) expect(CORE_DECLARED_TOOL_NAMES.has(name)).toBe(true);
-		for (const name of ["create_goal", "plan_ready", "TaskOutput", "TaskList", "TaskStop"]) {
+		for (const name of ["plan_ready", "TaskOutput", "TaskStop"]) {
 			expect(CORE_DECLARED_TOOL_NAMES.has(name)).toBe(true);
 		}
+		expect(CORE_DECLARED_TOOL_NAMES.has("create_goal")).toBe(false);
 		expect(CORE_DECLARED_TOOL_NAMES.has("bash")).toBe(false);
 		expect(CORE_DECLARED_TOOL_NAMES.has("contact_supervisor")).toBe(false);
 	});

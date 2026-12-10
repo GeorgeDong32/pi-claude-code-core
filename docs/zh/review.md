@@ -17,7 +17,7 @@
    pi-subagents 自己读取,不再经模型抄写(已安装的 pi-subagents 会拒绝模型传入的
    `workflowScript`)。脚本经 `runs.all([...])` 扇出评审子代理,把报告喂给
    `runs.run("gate")`;每个子代理都传 `cwd` 与 `outputSchema`。
-3. 主 agent 携 workflow 返回值调用 **`pi_review_report`** 工具。工具重新
+3. 主 agent 从 codemode 脚本里调用 **`tools.pi_review_report({ runId, workflowReturn })`**(该工具是 `exposure: "codemode"`),把 workflow 返回值按对象字面量原样贴入。工具重新
    校验输出、在代码中强制裁定、持久化 session entry,并自己把 markdown 贴到聊天
    (`display: true`,不触发新 turn);模型只需一行确认。
 
@@ -27,7 +27,7 @@
 ## 关键表面
 
 - **命令**:`/review`、`/review-config`、`/review-agents`、`/review-show`。
-- **工具**:`pi_review_report`(`src/tool-wrapper.ts` 注册)。
+- **工具**:`pi_review_report`(`src/tool-wrapper.ts` 注册,codemode-only)。
 - **评审角色**(`agents/*.md`):`bugbot`、`code-comments`、`conventions`、
   `gate`、`history-context`、`lite-review`、`rulesheriff`、
   `security-review` —— 经 `pi.subagents` manifest 字段注册为 subagent 定义。

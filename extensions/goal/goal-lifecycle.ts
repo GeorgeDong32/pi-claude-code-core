@@ -1,6 +1,7 @@
 import { asRecord, cloneGoal, createGoal, type DraftingFocus, type GoalCreationConfig, type GoalFocusEntry, type GoalRecord, type GoalFocusReason, type StopReason } from "./goal-record.ts";
 import { buildAbortedByAgentGoal, buildPausedByAgentGoal } from "./goal-policy.ts";
 import { mergeFocusedGoalWithDisk, resolveSessionFocus } from "./goal-pool.ts";
+import { isCoreOnlyCodemodeScript } from "../../lib/core-internal-tools.ts";
 import { GOAL_PROGRESS_TOOL_NAMES, POST_STOP_ALLOWED_TOOLS } from "./goal-tool-names.ts";
 
 export interface LifecycleCtx {
@@ -103,6 +104,11 @@ export interface GoalLifecycle {
 
 const GOAL_PROGRESS_TOOL_SET = new Set<string>(GOAL_PROGRESS_TOOL_NAMES);
 const POST_STOP_ALLOWED_TOOL_SET = new Set<string>(POST_STOP_ALLOWED_TOOLS);
+
+function allowedAfterStop(toolName: string, input: unknown): boolean {
+	if (POST_STOP_ALLOWED_TOOL_SET.has(toolName)) return true;
+	return toolName === "codemode" && isCoreOnlyCodemodeScript(asRecord(input)?.code, POST_STOP_ALLOWED_TOOL_SET);
+}
 
 function isMeaningfulProgressToolCall(toolName: string, args: unknown): boolean {
 	if (!GOAL_PROGRESS_TOOL_SET.has(toolName)) return false;
@@ -246,7 +252,7 @@ export function createGoalLifecycle(ports: GoalLifecyclePorts): GoalLifecycle {
 				turnStoppedFor = event.goalId;
 				return;
 			case "tool-call": {
-				if (turnStoppedFor !== null && !POST_STOP_ALLOWED_TOOL_SET.has(event.toolName)) {
+				if (turnStoppedFor !== null && !allowedAfterStop(event.toolName, event.input)) {
 					return {
 						blocked: true,
 						reason: `The goal was already stopped earlier in this turn (goalId=${turnStoppedFor}). ` +

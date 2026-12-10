@@ -19,6 +19,7 @@ import {
 	hashPlan,
 	isAssistantMessage,
 	markCompletedSteps,
+	PLAN_READY_TOOL_NAME,
 	readPlanFile,
 	shouldSyncAssistantPlanToFile,
 	writePlanFile,
@@ -283,21 +284,12 @@ export function createPlanSession(deps: PlanSessionDeps): PlanSession {
 				},
 			});
 
-			const PLAN_READY_TOOL_NAME = "plan_ready";
-
 			pi.registerTool(defineTool({
 				name: PLAN_READY_TOOL_NAME,
 				label: "Plan Ready",
+				exposure: "codemode" as const,
 				description:
 					"Submit the completed plan to the user for approval. Only available in plan mode. The user will see the plan and choose to execute, refine, or stay in plan mode.",
-				promptSnippet:
-					"Call plan_ready when your plan in plan.md is complete and ready for user review.",
-				promptGuidelines: [
-					"Only call plan_ready when you have finished exploring and the plan file contains a concrete, numbered implementation plan.",
-					"Do NOT call plan_ready if the plan still has open questions or incomplete sections.",
-					"After calling plan_ready, stop and wait for the user's decision. Do not begin implementation.",
-					"If the user asks to refine, update plan.md and call plan_ready again when ready.",
-				],
 				parameters: Type.Object({
 					summary: Type.Optional(
 						Type.String({ description: "Brief one-line summary of the plan for the approval dialog." }),

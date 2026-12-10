@@ -1,6 +1,20 @@
+import { isCoreOnlyCodemodeScript } from "../../lib/core-internal-tools.ts";
 import { classifyBashTiers, isSafeCommand } from "./bash-analysis.ts";
 import { extractEmbeddedCommandInputs } from "./fusion-tools.ts";
+import { PLAN_READY_TOOL_NAME } from "./plan.ts";
 import { shortenPath } from "./ui/footer.ts";
+
+/** Codemode scripts plan mode lets through: ones that can only reach tools which
+ * plan mode already took as direct calls before they moved behind codemode. Each
+ * is bounded to core's own state or gated by a user dialog, so none needs the
+ * plan gate's read-only check. */
+export const PLAN_MODE_CODEMODE_TOOLS: ReadonlySet<string> = new Set([
+	PLAN_READY_TOOL_NAME,
+	"propose_goal_draft",
+	"get_goal",
+	"pi_review_report",
+	"TaskList",
+]);
 
 export interface PlanGateFacts {
 	planFilePath: string;
@@ -21,9 +35,11 @@ export function planHardBlock(
 	facts: PlanGateFacts,
 ): PlanGateBlock | undefined {
 	if (tool === "codemode") {
+		if (isCoreOnlyCodemodeScript(input?.code, PLAN_MODE_CODEMODE_TOOLS)) return undefined;
 		return {
 			block: true,
-			reason: "Plan mode: codemode is not available (it can execute other tools).",
+			reason: "Plan mode: codemode is not available (it can execute other tools); only scripts that call nothing but " +
+				`${[...PLAN_MODE_CODEMODE_TOOLS].join(", ")} pass.`,
 		};
 	}
 	if (tool === "edit" || tool === "write") {

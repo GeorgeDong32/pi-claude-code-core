@@ -1,5 +1,9 @@
 # PROGRESS
 
+## 2026-12-10 工具面瘦身批（spec `2026-12-10-tool-surface-slimming.md`，依据本机会话审计）
+
+- **Batch 1 已做（T1.1–T1.4）**：`plan_ready` / `pi_review_report` / `get_goal` / `propose_goal_draft` / `TaskList` 迁 `exposure: "codemode"` 并去掉 prompt 元数据，`create_goal` 删除；plan 事件、`/review` 指令、`/goals` 起草提示、bg-shell 报错都带 `tools.<name>(…)` 调用形式；plan 门禁新增 `PLAN_MODE_CODEMODE_TOOLS` 放行名单，goal stop 锁放行只点名 `get_goal` 的脚本，`TaskList` 进 `core-internal` 族。新门禁测试 `test/lib/tool-surface-slimming.test.ts`（TOOL-SURF-01；TOOL-BUDGET-01 以 todo 占位，Batch 3 转正）。契约：README 新增 TOOL-SURF-01 / TOOL-BUDGET-01 两行，XPKG-06 / GOAL-STAB-01 / CORE-FAM-01 / CORE-STAB-01 行同步；SM-03 夹具重标（DEVIATIONS #152）。门禁：check 0；vitest 88 文件 1058 通过（+1 todo）；node:test 7 套 1146 通过；contracts 109 通过 + 4 todo。偏离见 `DEVIATIONS.md` #144–#152。
+
 ## 2026-12-06 评审修复批（用户：一份外部 review，逐条核实后修真问题）
 
 - **核实口径**：review 的行号多数对不上当前文件，按描述定位后逐条读码 + 探针复现（`/tmp` 下的 tsx 探针 + 临时 vitest 用例），7 个新用例先红后绿；compaction `?? 128_000 - tn` 优先级问题属实但零运行时影响（`buildPreparation` 不读 `reserveTokens`，pi 的 `compact()` 里是 `_reserveTokens`），只加括号；`autoAllowMatched` 分支确实被下一行包含，但行为被 `adjudicate.test.ts` 钉死，不动。

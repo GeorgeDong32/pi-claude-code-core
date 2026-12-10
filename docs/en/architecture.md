@@ -62,17 +62,41 @@ Details: [bus.md](bus.md).
 | `core-tools` | new (2026-11-28) | the `core-internal` rule family: core's own bounded-effect tools and core-only codemode scripts never wait for the classifier |
 | `effort` | @georgedong32/pi-effort 0.1.2 | thinking-level ownership chain, /effort /fast, alt+t |
 | `goal` | capyup/pi-goal 0.6.0 fork | goal lifecycle tools/commands, continuation prompts, completion auditor |
-| `review` | @georgedong32/pi-review 0.8.6 | /review fan-out pipeline, pi_review_report tool |
+| `review` | @georgedong32/pi-review 0.8.6 | /review fan-out pipeline, `pi_review_report` tool (codemode) |
 | `rules` | new (P3) | repo rule files → system prompt injection, /rules |
 | `notes` | new (2026-11-28, replaces `memory`; notes-index and session-recall merged 2026-11-29) | index injection of this machine's project directory in the agent-notes vault (`<vault>/<LocalHostName>-<project>`) at session start plus the `session_recall` tool; nothing else |
 | `web-gov` | new (P4) | webfetch(domain:host) family + preapproved domains |
 | `mcp-gov` | new (P4) | MCP rule family, broker mirror, /core panel |
 | `action-fusion` | NVlabs/SoL-Pi port | write/edit + `then_run` in one turn |
 | `observation-pack` | NVlabs/SoL-Pi port | large tool results → placeholder + obs_recall paging |
-| `bg-shell` | gvanderclay/pi-bg-bash v0.2.1 (vendored) | background shell tasks: `bg-<n>` logs, /tasks, TaskOutput/TaskStop/TaskList |
+| `bg-shell` | gvanderclay/pi-bg-bash v0.2.1 (vendored) | background shell tasks: `bg-<n>` logs, /tasks, TaskOutput/TaskStop (+ TaskList behind codemode) |
 | `compaction` | new (SC, 2026-11-11) | smart-compaction controller: policy/state/telemetry, draft summarizer, seam |
 | `bus` | new (P1) | capability snapshot |
 | `ui` | new (DC5) | presentation adapters: cctui primary, core fallback |
+
+## Tool surface
+
+The declared tool set is session-static, so what core adds to it is chosen by
+its cost per turn (the session audit behind `scripts/tool-usage-audit.mjs`).
+The core tools in every request are `bash` (bg-shell's override of the builtin),
+`edit` (action-fusion's override), `write` (same, until its override is
+dropped), `TaskOutput`, `TaskStop` and `obs_recall`; everything else core
+registers is `exposure: "codemode"` and reaches the model only through the
+`codemode` tool's catalog: `plan_ready`, `pi_review_report`, `TaskList` and all
+eight goal tools. `create_goal` no longer exists.
+
+Tools that moved behind codemode keep their entry points working: the
+`[PERMISSION MODE plan …]` event carries `tools.plan_ready({ summary })`; the
+`/review` directive, the `/goals` drafting prompt and bg-shell's unknown-id
+errors name the `tools.<name>({ ... })` call form. Plan mode admits a codemode
+script only when it reaches nothing but `PLAN_MODE_CODEMODE_TOOLS`
+(`plan-gate.ts`), and a goal stopped earlier in the turn still admits a script
+that reaches nothing but `get_goal`. A tool's `terminate` flag is not propagated
+through codemode (pi runs nested calls through the same pipeline, but only
+top-level results end a turn), so `plan_ready` and `propose_goal_draft` close
+their review through their result text. Pinned by
+`test/lib/tool-surface-slimming.test.ts` (TOOL-SURF-01, TOOL-BUDGET-01) and the
+two host stability contracts.
 
 ## Cross-cutting invariants
 

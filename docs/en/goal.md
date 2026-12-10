@@ -29,18 +29,17 @@ lines that carry it still parse, and `pi-goal-event` details with a legacy
   `/goal-list`, `/goal-focus`, `/goal-settings`, `/goals-set`,
   `/goal-tweak`, `/goal-clear`, `/goal-abort`,
   `/goal-pause`, `/goal-resume`.
-- **Tools**: `propose_goal_draft`, `create_goal`, `goal_question`,
-  `goal_questionnaire`, `get_goal`, `update_goal`, `pause_goal`,
-  `abort_goal`, `apply_goal_tweak` (names in
-  `goal-tool-names.ts`). Declared to the model: only `get_goal` and
-  `propose_goal_draft` (plus the work tools). The six lifecycle tools
-  carry `exposure: "codemode"` — nothing in the tool list, callable from
-  codemode scripts as `tools.update_goal(...)` etc.; `create_goal` stays
-  hidden. The declared set is the same in every
-  goal state (goal tools diet v2). The lifecycle tools and core-only codemode
-  scripts are allowed by the `core-internal` rule family, so they never wait for
-  the classifier; the drafting prompt asks for `propose_goal_draft` as a direct
-  tool call, not inside codemode.
+- **Tools**: `propose_goal_draft`, `goal_question`, `goal_questionnaire`,
+  `get_goal`, `update_goal`, `pause_goal`, `abort_goal`, `apply_goal_tweak`
+  (names in `goal-tool-names.ts`). All eight carry `exposure: "codemode"` —
+  nothing in the tool list, callable from codemode scripts as
+  `tools.update_goal(...)` etc.; `create_goal` no longer exists (tool-surface
+  slimming). The declared set is the same in every goal state and holds no goal
+  tool at all. The lifecycle tools and core-only codemode scripts are allowed by
+  the `core-internal` rule family, so they never wait for the classifier; the
+  drafting prompt asks for `tools.propose_goal_draft({ objective, autoContinue })`
+  from a codemode script. After a goal was stopped earlier in a turn, a codemode
+  script that reaches nothing but `get_goal` still passes the turn lock.
 - **Messages**: `pi-goal-event` custom messages (`goal-record.ts#GoalEventDetails`,
   details `{ kind, goalId, status, objective, timestamp }`, kind ∈ checkpoint /
   drafting / active / paused / complete / aborted / resync / stale-legacy);
@@ -108,7 +107,8 @@ lines that carry it still parse, and `pi-goal-event` details with a legacy
   (CORE-STAB-01 covers the modes side).
 - **Tool prompting (slimmed 2026-12-06)**: the six lifecycle tools are
   codemode-exposed; `GOAL_CODEMODE_ACTIONS_LINE` rides the constant skeleton
-  once (plus `get_goal`'s guidelines and status-aware hint). Injected texts
+  once (plus `get_goal`'s status-aware hint in its result — the tool carries no
+  prompt metadata). Injected texts
   never restate the primer: `active` carries header + objective + user note +
   a one-line nudge, sparse
   checkpoints are three lines without the objective (a compaction re-sends it
@@ -126,9 +126,8 @@ lines that carry it still parse, and `pi-goal-event` details with a legacy
   its report approves; do not bypass it on `update_goal`.
 - Pause is the structured way out of blockers; abort only for
   user-requested/obsolete/impossible goals.
-- **Stable declared set**: `syncGoalTools` never adds or removes a goal
-  lifecycle tool by goal status or phase (it only guarantees the work tools,
-  `get_goal` and `propose_goal_draft`, and keeps the hidden pair out); it
+- **Stable declared set**: `syncGoalTools` never adds or removes a tool by
+  goal status or phase (it only guarantees the work tools are declared); it
   re-runs every turn and is idempotent because nothing ever removes those
   tools from the declared set (plan gates at call time). The drafting-phase rules that visibility used to enforce
   are execute-time gates: `validateNoDraftingPhase` (complete / pause / abort

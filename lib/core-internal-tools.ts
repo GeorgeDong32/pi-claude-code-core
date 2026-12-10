@@ -12,6 +12,7 @@ export const CORE_INTERNAL_TOOL_NAMES: ReadonlySet<string> = new Set([
 	"session_recall",
 	"obs_recall",
 	"pi_review_report",
+	"TaskList",
 ]);
 
 /** Every named tool core registers, in any module (bg-shell's `bash` override
@@ -20,7 +21,6 @@ export const CORE_INTERNAL_TOOL_NAMES: ReadonlySet<string> = new Set([
  * (the mcp-gov declaration meter) share this list. */
 export const CORE_DECLARED_TOOL_NAMES: ReadonlySet<string> = new Set([
 	...CORE_INTERNAL_TOOL_NAMES,
-	"create_goal",
 	"plan_ready",
 	"TaskOutput",
 	"TaskList",

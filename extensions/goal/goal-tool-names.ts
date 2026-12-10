@@ -1,6 +1,5 @@
 export const TWEAK_APPLY_TOOL_NAME = "apply_goal_tweak";
 export const PROPOSE_DRAFT_TOOL_NAME = "propose_goal_draft";
-export const CREATE_GOAL_TOOL_NAME = "create_goal";
 export const QUESTION_TOOL_NAME = "goal_question";
 export const QUESTIONNAIRE_TOOL_NAME = "goal_questionnaire";
 export const ABORT_GOAL_TOOL_NAME = "abort_goal";
@@ -10,7 +9,6 @@ export const GOAL_WORK_TOOL_NAMES = [
 	"pause_goal",
 	ABORT_GOAL_TOOL_NAME,
 	TWEAK_APPLY_TOOL_NAME,
-	CREATE_GOAL_TOOL_NAME,
 	PROPOSE_DRAFT_TOOL_NAME,
 	QUESTION_TOOL_NAME,
 	QUESTIONNAIRE_TOOL_NAME,

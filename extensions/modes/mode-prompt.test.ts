@@ -52,13 +52,18 @@ describe("MODES_MODE_SKELETON", () => {
 describe("mode events", () => {
 	it("mode messages carry the marker and the plan file only — the discipline lives in the skeleton", () => {
 		expect(modeEventText({ mode: "ask" })).toBe("[PERMISSION MODE ask]");
+		const ready = "When the plan in plan.md is ready for review, call tools.plan_ready({ summary }) via codemode and wait for user approval.";
 		const plan = modeEventText({ mode: "plan", phase: "exploring", planFile: ".pi/plans/x.md" });
-		expect(plan).toBe("[PERMISSION MODE plan phase=exploring]\nPlan file: .pi/plans/x.md");
-		expect(modeEventText({ mode: "plan", phase: "refining" })).toBe("[PERMISSION MODE plan phase=refining]");
+		expect(plan).toBe(`[PERMISSION MODE plan phase=exploring]\nPlan file: .pi/plans/x.md\n${ready}`);
+		expect(modeEventText({ mode: "plan", phase: "refining" })).toBe(`[PERMISSION MODE plan phase=refining]\n${ready}`);
 		const executing = modeEventText({ mode: "auto", phase: "executing" });
 		expect(executing).toBe("[PERMISSION MODE auto phase=executing]");
 		for (const event of ["plan", "auto", "bypass"] as const) {
 			expect(modeEventText({ mode: event })).not.toMatch(/read-only|\[DONE:n\]/);
+		}
+		// The plan_ready call form rides the plan-mode event only, never the skeleton.
+		for (const event of ["ask", "auto", "bypass"] as const) {
+			expect(modeEventText({ mode: event })).not.toContain("plan_ready");
 		}
 	});
 });

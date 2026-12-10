@@ -11,9 +11,9 @@ import { createGoal } from "../goal-record.ts";
 import { resetCoreBusForTests } from "../../bus.ts";
 import { buildPausedByAgentGoal, validateDraftingInterview, validateNoDraftingPhase } from "../goal-policy.ts";
 import { goalPrompt, continuationPrompt, sparseContinuationPrompt, goalTweakDraftingPrompt, pausedGoalPrompt, GOAL_MODE_SKELETON } from "../prompts/goal-prompts.ts";
-import { CREATE_GOAL_TOOL_NAME, PROPOSE_DRAFT_TOOL_NAME, QUESTION_TOOL_NAME } from "../goal-tool-names.ts";
+import { PROPOSE_DRAFT_TOOL_NAME, QUESTION_TOOL_NAME } from "../goal-tool-names.ts";
 
-const CODEMODE_TOOLS = ["update_goal", "pause_goal", "abort_goal", "apply_goal_tweak", "goal_question", "goal_questionnaire"];
+const CODEMODE_TOOLS = ["get_goal", PROPOSE_DRAFT_TOOL_NAME, "update_goal", "pause_goal", "abort_goal", "apply_goal_tweak", "goal_question", "goal_questionnaire"];
 
 type ToolDef = { name: string; description?: string; parameters?: unknown; promptSnippet?: string; promptGuidelines?: string[]; exposure?: string };
 const cost = (t: ToolDef) =>
@@ -36,7 +36,7 @@ async function command(f: ReturnType<typeof setup>, name: string, args: string):
 	await f.host.commands.get(name)!(args, f.ctx as never);
 }
 
-test("exposure: the six lifecycle tools are codemode-exposed with one-line descriptions and no prompt metadata", () => {
+test("exposure: all eight goal tools are codemode-exposed with one-line descriptions and no prompt metadata (spec 2026-12-10 T1.3)", () => {
 	const f = setup();
 	try {
 		for (const name of CODEMODE_TOOLS) {
@@ -47,14 +47,13 @@ test("exposure: the six lifecycle tools are codemode-exposed with one-line descr
 			assert.equal(tool.promptSnippet, undefined, `${name} carries no promptSnippet`);
 			assert.equal(tool.promptGuidelines, undefined, `${name} carries no promptGuidelines`);
 		}
-		assert.notEqual((f.host.tools.get(PROPOSE_DRAFT_TOOL_NAME) as ToolDef).exposure, "codemode", "propose_goal_draft stays direct (plan mode rejects codemode)");
-		assert.notEqual((f.host.tools.get("get_goal") as ToolDef).exposure, "codemode", "get_goal stays direct");
+		assert.equal(f.host.tools.get("create_goal"), undefined, "create_goal is gone");
 	} finally {
 		f.cleanup();
 	}
 });
 
-test("cost caps: the always-on goal pair stays under budget (description + schema + guidelines + snippet)", () => {
+test("cost caps: the drafting pair stays slim (its description and schema ride the codemode catalog)", () => {
 	const f = setup();
 	try {
 		const propose = cost(f.host.tools.get(PROPOSE_DRAFT_TOOL_NAME) as ToolDef);
@@ -71,9 +70,8 @@ test("declared set: identical with no goal, after a draft start, with an active 
 	const f = setup();
 	try {
 		const factory = declared(f.host);
-		assert.ok(factory.includes("get_goal") && factory.includes(PROPOSE_DRAFT_TOOL_NAME));
-		assert.ok(!factory.includes(CREATE_GOAL_TOOL_NAME), "hidden create_goal stays undeclared");
 		for (const name of CODEMODE_TOOLS) assert.ok(!factory.includes(name), `${name} never declared`);
+		assert.ok(factory.includes("read") && factory.includes("bash") && factory.includes("edit") && factory.includes("write"), "the work tools stay declared");
 
 		await f.host.fire("session_start", { reason: "new" }, f.ctx);
 		assert.equal(declared(f.host), factory, "session_start");

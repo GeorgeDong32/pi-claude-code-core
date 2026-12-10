@@ -19,8 +19,9 @@ A three-step fan-out code review pipeline (slimmed 2026-12-06):
    `workflowScript`). The script fans out reviewer subagents via `runs.all([...])`
    and feeds their reports into `runs.run("gate")`; every child passes `cwd`
    and `outputSchema`.
-3. The main agent calls the **`pi_review_report`** tool with the workflow
-   return value. The tool re-validates outputs, enforces the verdict in code,
+3. The main agent calls **`tools.pi_review_report({ runId, workflowReturn })`**
+   from a codemode script (the tool is `exposure: "codemode"`), pasting the
+   workflow return value as the object literal. The tool re-validates outputs, enforces the verdict in code,
    persists a session entry and posts the markdown to the chat itself
    (`display: true`, no turn); the model only confirms delivery in one line.
 
@@ -31,7 +32,7 @@ few read-only git commands.
 ## Key surfaces
 
 - **Commands**: `/review`, `/review-config`, `/review-agents`, `/review-show`.
-- **Tool**: `pi_review_report` (registered by `src/tool-wrapper.ts`).
+- **Tool**: `pi_review_report` (registered by `src/tool-wrapper.ts`, codemode-only).
 - **Reviewer personas** (`agents/*.md`): `bugbot`, `code-comments`,
   `conventions`, `gate`, `history-context`, `lite-review`, `rulesheriff`,
   `security-review` — registered as subagent definitions via the `pi.subagents`

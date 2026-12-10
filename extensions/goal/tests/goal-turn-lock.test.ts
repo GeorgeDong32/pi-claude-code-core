@@ -73,7 +73,7 @@ test("L6 (CORE-05): a throwing sendMessage resets confirmationIntent and restore
 		);
 		const last = f.host.activeToolsCalls[f.host.activeToolsCalls.length - 1]!;
 		assert.ok(!last.includes(QUESTION_TOOL_NAME), `goal_question must not stay active after a failed draft start (got: ${last.join(",")})`);
-		assert.ok(last.includes(PROPOSE_DRAFT_TOOL_NAME));
+		assert.ok(!last.includes(PROPOSE_DRAFT_TOOL_NAME), "propose_goal_draft is codemode-only: never in the declared set");
 	} finally {
 		f.cleanup();
 	}
@@ -129,6 +129,18 @@ test("L3a: pause_goal SUCCESS locks the turn (edit blocked, get_goal still allow
 		await f.host.tools.get("pause_goal")!.execute("t-pause", { reason: "missing credentials" }, undefined, undefined, f.ctx as never);
 		assert.equal(isBlocked(await toolCall(f, "edit", { path: "a.ts", oldString: "x", newString: "y" })), true, "edit after pause_goal must be blocked");
 		assert.equal(await toolCall(f, "get_goal"), undefined, "get_goal stays available after the stop");
+	} finally {
+		f.cleanup();
+	}
+});
+
+test("L3a-codemode: after the stop only a codemode script that reaches nothing but get_goal passes", async () => {
+	const f = await setupActiveGoal();
+	try {
+		await f.host.tools.get("pause_goal")!.execute("t-pause", { reason: "missing credentials" }, undefined, undefined, f.ctx as never);
+		assert.equal(isBlocked(await toolCall(f, "codemode", { code: "return await tools.get_goal({})" })), false, "a get_goal-only script stays available after the stop");
+		assert.equal(isBlocked(await toolCall(f, "codemode", { code: "await tools.get_goal({}); await tools.edit({ path: 'a.ts' })" })), true, "a script that also reaches a work tool is blocked");
+		assert.equal(isBlocked(await toolCall(f, "codemode", { code: "return await tools.update_goal({ status: 'complete' })" })), true, "the lifecycle verbs stay blocked");
 	} finally {
 		f.cleanup();
 	}

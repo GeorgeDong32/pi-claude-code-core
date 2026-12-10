@@ -71,6 +71,17 @@ describe("TaskList", () => {
 	});
 });
 
+describe("TaskList (spec 2026-12-10 T1.4)", () => {
+	it("is codemode-exposed with a one-sentence description; unknown-id errors point at tools.TaskList({})", async () => {
+		const tool = session().tool("TaskList") as { exposure?: string; description: string };
+		assert.equal(tool.exposure, "codemode");
+		assert.equal(tool.description, "List this session's background bash tasks with their id, label, state, runtime and exit code.");
+		const s = session();
+		await assert.rejects(s.toolCall("TaskStop", { id: "bg-9" }), /Call tools\.TaskList\(\{\}\) from a codemode script/);
+		await assert.rejects(s.toolCall("TaskOutput", { id: "bg-9" }), /Call tools\.TaskList\(\{\}\) from a codemode script/);
+	});
+});
+
 describe("TaskStop", () => {
 	it("refuses an unknown id", async () => {
 		const s = session();

@@ -20,7 +20,9 @@ vi.mock("../../extensions/compaction/summarizer.ts", async (original) => ({
 	},
 }));
 
-const FIRST_PROMPT_CHARS: Record<GoalState, number> = { active: 27_400, autoContinueOff: 27_400, complete: 28_500, none: 30_000 };
+// Request-size calibrated: the controller's thresholds are ratios of the first request, so
+// any change to goal's skeleton or declared tools moves which request triggers compaction.
+const FIRST_PROMPT_CHARS: Record<GoalState, number> = { active: 28_600, autoContinueOff: 28_600, complete: 28_500, none: 30_000 };
 const SETTINGS = {
 	mode: "on", targetPostRatio: 0.25, precomputeRatio: 0.45, applyRatio: 0.6,
 	summaryTokenEstimate: 200, keepSlackTokens: 1500,

@@ -20,14 +20,14 @@ sisyphus 变体已于 2026-12-09 移除（去冗余 spec W-C4）：`/sisyphus`�
   `/goal-list`、`/goal-focus`、`/goal-settings`、`/goals-set`、
   `/goal-tweak`、`/goal-clear`、`/goal-abort`、
   `/goal-pause`、`/goal-resume`。
-- **工具**:`propose_goal_draft`、`create_goal`、`goal_question`、
-  `goal_questionnaire`、`get_goal`、`update_goal`、`pause_goal`、
-  `abort_goal`、`apply_goal_tweak`(名字在
-  `goal-tool-names.ts`)。声明给模型的只有 `get_goal` 与 `propose_goal_draft`
-  (外加工作工具)。六个生命周期工具是 `exposure: "codemode"`——不进工具清单,
-  codemode 脚本里 `tools.update_goal(...)` 调用;`create_goal` 保持 hidden。任何 goal 状态下声明集都相同(goal 工具瘦身 v2)。
+- **工具**:`propose_goal_draft`、`goal_question`、`goal_questionnaire`、
+  `get_goal`、`update_goal`、`pause_goal`、`abort_goal`、`apply_goal_tweak`
+  (名字在 `goal-tool-names.ts`)。八个工具全部是 `exposure: "codemode"`——不进工具清单,
+  codemode 脚本里 `tools.update_goal(...)` 调用;`create_goal` 已不存在(工具面瘦身)。
+  任何 goal 状态下声明集都相同,且不含任何 goal 工具。
   lifecycle 工具与纯 core 的 codemode 脚本由 `core-internal` 规则族放行,不等分类器;
-  起草提示要求 `propose_goal_draft` 直接作为工具调用,不要包进 codemode。
+  起草提示要求从 codemode 脚本里调 `tools.propose_goal_draft({ objective, autoContinue })`。
+  goal 在本轮早些时候被停掉后,只点名 `get_goal` 的 codemode 脚本仍能通过 turn 锁。
 - **消息**:`pi-goal-event` custom 消息(`goal-record.ts#GoalEventDetails`,
   details `{ kind, goalId, status, objective, timestamp }`,kind ∈ checkpoint /
   drafting / active / paused / complete / aborted / resync / stale-旧);
@@ -67,13 +67,13 @@ sisyphus 变体已于 2026-12-09 移除（去冗余 spec W-C4）：`/sisyphus`�
 ## 不变量与坑
 
 - **全生命周期前缀稳定**:goal 模块只往 system prompt 写一段常量——`GOAL_MODE_SKELETON`,每个 run 都追加在 `## Rules` 之前的固定「Goal mode」小节——除此之外什么都不写:目标、状态、审计结论、计数器一律不进 system。所有 goal 状态以只追加的 `pi-goal-event` custom 消息(`display:false`)到达模型:`active`(Confirm/聚焦/恢复、会话启动或切换分支时有聚焦的活跃 goal;带目标、用户 note 与一行提示——生命周期规则只在 `GOAL_MODE_SKELETON` 里写一次)、`paused`(pause_goal、/goal-pause、provider 连错自动暂停;带原因)、`complete`(审计通过;带审计摘要)、`aborted`、`resync`(压缩后第一轮;用 `deliverAs: "nextTurn"` 投递,run 中压缩也能赶上)以及 `checkpoint` 续跑提示。checkpoint 节奏:任一条 `active` 之后的第一条是完整的 `continuationPrompt`(审计清单),之后 `CHECKPOINTS_BETWEEN_FULL - 1` 条 sparse,再回到完整;审计驳回只附在恰好一条 checkpoint 上(重启后从 ledger 重新推导;若先暂停则由 paused 消息带上)。`context` handler 只过滤 `viewOnly` 的审计条目,绝不改写早先的 goal 消息(旧的 stale checkpoint 改写已删——过期的 checkpoint 只在 `before_agent_start` 被 abort)。由 `test/contracts/goal-prompt-stability.host.test.ts`(GOAL-STAB-01)在真实 `AgentSession` 上钉住:`/goals` → Confirm → checkpoint → `/goal-pause` → `/goal-resume` → `/goal-abort`,每个请求的 system prompt 字节相同(goal 与 modes 各只贡献常量骨架),每个请求看到的事件序列都是下一个请求的前缀,声明集始终不变。因此一个会话里前缀从不移动(modes 一侧由 CORE-STAB-01 钉住)。
-- **工具提示(2026-12-06 瘦身)**:六个 lifecycle 工具是 codemode 暴露的;`GOAL_CODEMODE_ACTIONS_LINE` 只在常量骨架里出现一次(外加 `get_goal` 的 guidelines 与按状态给出的 hint)。注入文本不再复述:`active` = 头 + 目标 + 用户 note + 一行提示,sparse checkpoint 三行且不带目标(压缩后由 resync 重发),完整 checkpoint 保留目标 + note + 四行审计要点,tweak 提示是正向协议、不再提已下线工具。点名 lifecycle 工具的文本一律 `tools.` 形式。字节预算钉在 `extensions/goal/tests/goal-prompts.test.ts`(骨架 ≤ 900、`goalPrompt` ≤ 700、sparse ≤ 450、tweak ≤ 1 000 字符)。审计员的 system prompt(`GOAL_AUDITOR_SYSTEM_PROMPT`)承载角色、只读/cwd 约束与裁决格式;user prompt 只带目标、声明与 goal 元数据。
+- **工具提示(2026-12-06 瘦身)**:六个 lifecycle 工具是 codemode 暴露的;`GOAL_CODEMODE_ACTIONS_LINE` 只在常量骨架里出现一次(外加 `get_goal` 结果里按状态给出的 hint——该工具已不带 prompt 元数据)。注入文本不再复述:`active` = 头 + 目标 + 用户 note + 一行提示,sparse checkpoint 三行且不带目标(压缩后由 resync 重发),完整 checkpoint 保留目标 + note + 四行审计要点,tweak 提示是正向协议、不再提已下线工具。点名 lifecycle 工具的文本一律 `tools.` 形式。字节预算钉在 `extensions/goal/tests/goal-prompts.test.ts`(骨架 ≤ 900、`goalPrompt` ≤ 700、sparse ≤ 450、tweak ≤ 1 000 字符)。审计员的 system prompt(`GOAL_AUDITOR_SYSTEM_PROMPT`)承载角色、只读/cwd 约束与裁决格式;user prompt 只带目标、声明与 goal 元数据。
 - 子代理会话(`PI_SUBAGENT_CHILD`)不收养磁盘 goal、不武装续跑(goal-hijack 修复,GH-02/03)。
 - provider 错误不让续跑空转(BH-R1):连续两次 `stopReason:"error"` 终止即经 lifecycle pause 动词暂停 goal,并提示用户检查 provider/额度后执行 `/goal resume`。
 - 完成度审计是权威的:只有其报告批准才归档完成;不得在 `update_goal` 上
   绕过它。
 - 阻塞时走结构化的 pause;abort 只用于用户要求放弃/目标过时/不可能完成。
-- **声明集恒定**:`syncGoalTools` 不再按 goal 状态或阶段增删生命周期工具(只保证工作工具、`get_goal`、`propose_goal_draft` 在集合里、hidden 两个不在);每轮重跑且幂等——没有任何路径把这些工具移出声明集(plan 只在调用期门禁)。过去靠可见性执行的起草期规则改为执行层门禁:`validateNoDraftingPhase`(确认或 /goal-tweak 起草期间拒绝 complete / pause / abort)与 `validateDraftingInterview`(提问工具只在起草类访谈内应答)。所有注入提示都写 codemode 调用形式;裸名 `update_goal(...)` 不是声明工具。这里不能用 `"deferred"`:pi 的 `tool_search` 默认注册为 inactive(见 `docs/zh/notes.md`)。
+- **声明集恒定**:`syncGoalTools` 不按 goal 状态或阶段增删任何工具(只保证工作工具在声明集里);每轮重跑且幂等——没有任何路径把这些工具移出声明集(plan 只在调用期门禁)。过去靠可见性执行的起草期规则改为执行层门禁:`validateNoDraftingPhase`(确认或 /goal-tweak 起草期间拒绝 complete / pause / abort)与 `validateDraftingInterview`(提问工具只在起草类访谈内应答)。所有注入提示都写 codemode 调用形式;裸名 `update_goal(...)` 不是声明工具。这里不能用 `"deferred"`:pi 的 `tool_search` 默认注册为 inactive(见 `docs/zh/notes.md`)。
 - fork 来的上游文件必须保留出处注释——重写 fork 逻辑前先看 `FORK.md`。
 
 ## 测试

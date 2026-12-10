@@ -126,7 +126,7 @@ test("a result without kind falls back to the legacy prefix match", () => {
 test("unclassified text without kind renders the one-line goal summary", () => {
 	const goal = { id: "g1", status: "active", autoContinue: true, objective: "ship it", usage: { activeSeconds: 0, tokensUsed: 0 } } as unknown as GoalRecord;
 	const out = renderGoalResult(
-		{ details: { version: 3, goal }, content: [{ type: "text", text: "create_goal REJECTED: direct agent creation is disabled." }] },
+		{ details: { version: 3, goal }, content: [{ type: "text", text: "update_goal REJECTED: a /goal-tweak drafting interview is in progress." }] },
 		theme,
 	);
 	assert.match(textOf(out), /^Goal /);

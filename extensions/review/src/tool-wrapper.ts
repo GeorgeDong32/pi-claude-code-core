@@ -1,5 +1,5 @@
 import { Type } from "typebox";
-import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import { defineTool, type ExtensionAPI } from "@earendil-works/pi-coding-agent";
 
 import { coreBus } from "../../bus.js";
 import { runReportTool, type ReportToolSuccess } from "./report-tool.js";
@@ -22,11 +22,12 @@ export function buildReportReply(result: ReportToolSuccess, delivered = true): s
 }
 
 export function registerReviewReportTool(pi: ExtensionAPI): void {
-	pi.registerTool({
+	pi.registerTool(defineTool({
 		name: "pi_review_report",
 		label: "pi-review Report",
+		exposure: "codemode" as const,
 		description:
-			"Finalize a pi-review run. Inputs: runId + the workflow return value from the `subagent({ workflow })` call. Loads the manifest, enforces the verdict in code, posts the report to the user and persists a session entry; the reply only confirms delivery.",
+			"Finalize a pi-review run with its runId and the subagent workflow's return value: enforces the verdict, posts the report to the user and persists the session entry.",
 		parameters: Type.Object({
 			runId: Type.String({ description: "Run id from the prepared manifest (e.g. 'xyz123-abc')." }),
 			workflowReturn: Type.Any({
@@ -77,5 +78,5 @@ export function registerReviewReportTool(pi: ExtensionAPI): void {
 				details: { runId: result.runId, verdict: result.verdict, report: result.report },
 			};
 		},
-	});
+	}));
 }

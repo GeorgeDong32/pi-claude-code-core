@@ -28,7 +28,6 @@ const COMMANDS = [
 
 const GOAL_TOOLS = [
 	"get_goal",
-	"create_goal",
 	"propose_goal_draft",
 	"update_goal",
 	"pause_goal",
@@ -54,7 +53,7 @@ const PI_EVENTS = [
 	"session_shutdown",
 ];
 
-const FACTORY_ACTIVE_TOOLS = ["read", "edit", "write", "bash", "grep", "find", "get_goal", "propose_goal_draft"];
+const FACTORY_ACTIVE_TOOLS = ["read", "edit", "write", "bash", "grep", "find"];
 
 interface Recording {
 	log: string[];
@@ -102,14 +101,14 @@ test("E13a pin: all commands register in original order", () => {
 	assert.deepEqual(rec.commands, COMMANDS);
 });
 
-test("E13a pin: the eight goal tools register in original order", () => {
+test("E13a pin: the six goal tools register in original order", () => {
 	const { rec, pi } = record();
 	goalExtension(pi as never);
 	const goalToolLog = rec.log.filter((entry) => entry.startsWith("tool:") && GOAL_TOOLS.includes(entry.slice(5)));
 	assert.deepEqual(goalToolLog, GOAL_TOOLS.map((name) => `tool:${name}`));
 });
 
-test("E13a pin: goal tools are the LAST seven tool registrations (questionnaire tools first)", () => {
+test("E13a pin: goal tools are the LAST six tool registrations (questionnaire tools first)", () => {
 	const { rec, pi } = record();
 	goalExtension(pi as never);
 	const toolEntries = rec.log.filter((entry) => entry.startsWith("tool:"));
@@ -134,7 +133,7 @@ test("E13a pin: full registration sequence — renderers, commands, questionnair
 	assert.ok(toolTail.length > 0 && toolTail.every((entry) => entry.startsWith("tool:")), "only tool registrations between commands and setActiveTools");
 });
 
-test("E13a pin: factory-time setActiveTools call content is unchanged", () => {
+test("E13a pin: factory-time setActiveTools only re-asserts the work tools (no goal tool is declared, spec 2026-12-10)", () => {
 	const { host, pi, rec } = record();
 	goalExtension(pi as never);
 	assert.equal(host.activeToolsCalls.length, 1);

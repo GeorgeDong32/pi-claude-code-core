@@ -56,7 +56,7 @@ UI 适配器。发布形状在 `types/`(JS + 手工维护的声明孪生,由
 | `core-tools` | 新写(2026-11-28) | `core-internal` 规则族:core 自有效果有界的工具与纯 core 的 codemode 脚本不再等分类器 |
 | `effort` | @georgedong32/pi-effort 0.1.2 | 思考档位所有权链、/effort /fast、alt+t |
 | `goal` | capyup/pi-goal 0.6.0 fork | goal 生命周期工具/命令、续跑提示、完成度审计 |
-| `review` | @georgedong32/pi-review 0.8.6 | /review 扇出流水线、pi_review_report 工具 |
+| `review` | @georgedong32/pi-review 0.8.6 | /review 扇出流水线、`pi_review_report` 工具（codemode） |
 | `rules` | 新写(P3) | 仓库规则文件 → system prompt 注入,/rules |
 | `notes` | 新写(2026-11-28,替代 `memory`;2026-11-29 并入 session-recall) | 会话开始把 agent-notes vault 里本机本项目目录(`<vault>/<LocalHostName>-<项目>`)的索引注入 system prompt + `session_recall` 工具;只做这两件事 |
 | `web-gov` | 新写(P4) | webfetch(domain:host) 规则族 + 预批准域名 |
@@ -65,6 +65,12 @@ UI 适配器。发布形状在 `types/`(JS + 手工维护的声明孪生,由
 | `observation-pack` | NVlabs/SoL-Pi 移植 | 大工具结果 → 占位符 + obs_recall 翻页 |
 | `bus` | 新写(P1) | 能力快照 |
 | `ui` | 新写(DC5) | 呈现适配器:cctui 优先、core 兜底 |
+
+## 工具面
+
+声明集在会话内静态,所以 core 往里加什么取决于它每轮的成本(依据是 `scripts/tool-usage-audit.mjs` 背后的会话审计)。每个请求里都有的 core 工具是 `bash`(bg-shell 对内置的覆写)、`edit`(action-fusion 的覆写)、`write`(同上,直到其覆写被取消)、`TaskOutput`、`TaskStop` 与 `obs_recall`;core 注册的其余工具都是 `exposure: "codemode"`,只经 `codemode` 工具的目录到达模型:`plan_ready`、`pi_review_report`、`TaskList` 与 goal 的全部八个工具。`create_goal` 已不存在。
+
+迁到 codemode 之后的工具保持入口可用:`[PERMISSION MODE plan …]` 事件自带 `tools.plan_ready({ summary })`;`/review` 指令、`/goals` 起草提示与 bg-shell 的未知 id 报错都写出 `tools.<name>({ ... })` 调用形式。plan 模式只放行除 `PLAN_MODE_CODEMODE_TOOLS` 之外什么都够不到的 codemode 脚本(`plan-gate.ts`);goal 在本轮早些时候被停掉后,仍放行只够得到 `get_goal` 的脚本。工具的 `terminate` 标志不会穿过 codemode 传出去(pi 让嵌套调用走同一条管线,但只有顶层结果能结束一轮),所以 `plan_ready` 与 `propose_goal_draft` 靠结果文本收尾。由 `test/lib/tool-surface-slimming.test.ts`(TOOL-SURF-01、TOOL-BUDGET-01)与两条宿主稳定性契约钉住。
 
 ## 横切不变量
 
