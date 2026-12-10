@@ -1,6 +1,5 @@
 // Vendored from gvanderclay/pi-bg-bash v0.2.1 (MIT). Copyright (c) 2026 Gage Vander Clay.
 import { rmSync } from "node:fs";
-import { StringDecoder } from "node:string_decoder";
 
 import {
 	type BashOperations,
@@ -29,7 +28,7 @@ const MAX_TIMEOUT_MS = 2_147_483_647;
 export type ForegroundRun = {
 	command: string;
 	startedAt: number;
-	promote(by?: "timer" | "shortcut" | "waitFor"): void;
+	promote(by?: "timer" | "shortcut"): void;
 };
 
 export function foregroundRuns(): ReadonlySet<ForegroundRun> {
@@ -60,7 +59,7 @@ function heldBack(data: Buffer, nonce: string, last: boolean): number {
 	return needle.startsWith(tail) || tail.startsWith(needle) ? data.length - from : 0;
 }
 
-type Run = { task: Task | undefined; elapsedMs: number; waitFor?: string; matched: boolean };
+type Run = { task: Task | undefined; elapsedMs: number };
 
 function operations(ctx: ExtensionContext, run: Run) {
 	return {
@@ -84,15 +83,6 @@ function operations(ctx: ExtensionContext, run: Run) {
 			const startedAt = Date.now();
 			const task = makeTask(reservation, { command, cwd, pid, startedAt });
 			let position = 0;
-			const decoder = new StringDecoder("utf8");
-			let tail = "";
-			const scan = (chunk: Buffer) => {
-				const { waitFor } = run;
-				if (waitFor === undefined || run.matched) return;
-				const text = tail + sanitize(decoder.write(chunk));
-				if (text.includes(waitFor)) run.matched = true;
-				else tail = text.slice(Math.max(0, text.length - (waitFor.length - 1)));
-			};
 			const pump = (last = false): { code: number } | undefined => {
 				let view: View;
 				try {
@@ -107,7 +97,6 @@ function operations(ctx: ExtensionContext, run: Run) {
 						const keep = view.marker === undefined ? heldBack(data, nonce, last) : 0;
 						if (data.length > keep) {
 							onData(data.subarray(0, data.length - keep));
-							scan(data.subarray(0, data.length - keep));
 						}
 						position += data.length - keep;
 					}
@@ -125,7 +114,6 @@ function operations(ctx: ExtensionContext, run: Run) {
 				let hintTimer: ReturnType<typeof setTimeout> | undefined;
 				let hintShown = false;
 				let exitCode: number | null = null;
-				let promoting = false;
 				const poll: ReturnType<typeof setInterval> = setInterval(check, LOG_POLL_MS);
 				const clearHint = () => {
 					clearTimeout(hintTimer);
@@ -173,9 +161,6 @@ function operations(ctx: ExtensionContext, run: Run) {
 						} else if (!alive) {
 							const last = pump(true);
 							ended(() => resolve({ exitCode: last?.code ?? null }));
-						} else if (run.matched && !promoting) {
-							promoting = true;
-							promote("waitFor");
 						}
 					} catch (error) {
 						ended(() => reject(error));
@@ -206,7 +191,7 @@ function operations(ctx: ExtensionContext, run: Run) {
 				function onAbort() {
 					stop(new Error("aborted"));
 				}
-				function promote(by: "timer" | "shortcut" | "waitFor" = "shortcut") {
+				function promote(by: "timer" | "shortcut" = "shortcut") {
 					if (done) return;
 					check();
 					if (done || exitCode !== null) return;
@@ -247,34 +232,27 @@ function retarget(text: string, piFile: string, task: Task): string {
 	);
 }
 
-function promotedText(task: Task, run: Run, output: string): string {
-	const seconds = Math.round(run.elapsedMs / 100) / 10;
-	const head = run.matched
-		? `"${run.waitFor}" appeared after ${seconds} s; the command keeps running as background task ${task.id}. `
-		: `Command still running after ${seconds} s; moved to the background as task ${task.id}. `;
-	return (
-		head +
-		"Its completion is reported automatically." +
-		(run.waitFor !== undefined && !run.matched ? ` "${run.waitFor}" never appeared in the output.` : "") +
-		"\n\n" +
-		`Output so far:\n${output === "(no output)" ? "" : output}`
-	);
-}
+	function promotedText(task: Task, run: Run, output: string): string {
+		const seconds = Math.round(run.elapsedMs / 100) / 10;
+		return (
+			`Command still running after ${seconds} s; moved to the background as task ${task.id}. Its completion is reported automatically.` +
+			"\n\n" +
+			`Output so far:\n${output === "(no output)" ? "" : output}`
+		);
+	}
 
 export async function runForeground(
 	toolCallId: string,
-	params: { command: string; timeout?: number; waitFor?: string },
+	params: { command: string; timeout?: number },
 	signal: AbortSignal | undefined,
 	onUpdate: Parameters<ReturnType<typeof createBashToolDefinition>["execute"]>[3],
 	ctx: ExtensionToolContext,
 ) {
-	const { waitFor, ...piParams } = params;
-	if (waitFor === "") throw new Error("waitFor must not be empty.");
-	const run: Run = { task: undefined, elapsedMs: 0, waitFor, matched: false };
+	const run: Run = { task: undefined, elapsedMs: 0 };
 	const delegate = createBashToolDefinition(ctx.cwd, { operations: operations(ctx, run) });
 	let result: Awaited<ReturnType<typeof delegate.execute>>;
 	try {
-		result = await delegate.execute(toolCallId, piParams, signal, onUpdate, ctx);
+		result = await delegate.execute(toolCallId, params, signal, onUpdate, ctx);
 	} catch (error) {
 		// Pi's bash throws its output with the status (aborted, timed out, no exit code).
 		if (error instanceof Error) error.message = sanitize(error.message);

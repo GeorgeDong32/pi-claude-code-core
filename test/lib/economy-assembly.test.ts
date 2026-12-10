@@ -29,7 +29,7 @@ function mount(switches: Switches): { tools: string[]; events: string[] } {
 	}
 }
 
-const FUSION_TOOLS = ["edit", "write"];
+const FUSION_TOOLS = ["edit"];
 const PACK_TOOLS = ["obs_recall"];
 const FUSION_EVENTS: string[] = [];
 const PACK_EVENTS = ["session_start", "session_shutdown", "session_compact", "context"];

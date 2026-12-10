@@ -92,14 +92,12 @@ export function createObservationPackExtension(hostExports: {
 			name: RECALL_TOOL_NAME,
 			label: "Recall Observation",
 			description:
-				"Read a stored large tool result by observation id. Page by byte `offset`, or select first: `filter` (regex; whole-object matching lines plus `context` lines around each) or `tail` (last N lines). `offset` pages whichever selection is in effect. Selected lines carry their 1-based line number.",
-			promptSnippet: "Recall a paged excerpt — or a filtered/tail selection — from a previously replaced large tool result",
+				"Read a stored large tool result by observation id. Page by byte `offset`, or select first: `filter` (regex; whole-object matching lines plus 2 lines of context around each). `offset` pages whichever selection is in effect. Selected lines carry their 1-based line number.",
+			promptSnippet: "Recall a paged excerpt — or a filtered selection — from a previously replaced large tool result",
 			parameters: Type.Object({
 				id: Type.String({ description: "Observation id from a placeholder, e.g. obs_<24 hex>" }),
 				offset: Type.Optional(Type.Number({ description: "Byte offset to resume from (0 first)" })),
 				filter: Type.Optional(Type.String({ description: "Regex; keep only the lines (of the whole result) that match" })),
-				context: Type.Optional(Type.Number({ description: "Lines of context before/after each filter match (default 2)" })),
-				tail: Type.Optional(Type.Number({ description: "Return the last N lines of the whole result" })),
 			}),
 			async execute(_toolCallId, params, _signal, _onUpdate, ctx) {
 				const id = String(params.id);
@@ -108,10 +106,10 @@ export function createObservationPackExtension(hostExports: {
 				}
 				const offset = Math.max(0, Number(params.offset ?? 0));
 				const { root } = observationRootsFor(ctx);
-				const wantsSelection = params.filter !== undefined || params.tail !== undefined;
+				const wantsSelection = params.filter !== undefined;
 				try {
 					const chunk = wantsSelection
-						? await readRecallSelected(observationPath(root, id), { offset, filter: params.filter, context: params.context, tail: params.tail }, RECALL_LIMITS)
+						? await readRecallSelected(observationPath(root, id), { offset, filter: params.filter }, RECALL_LIMITS)
 						: await readRecallChunk(observationPath(root, id), offset, RECALL_LIMITS);
 					const selected = wantsSelection ? (chunk as SelectedRecall) : null;
 					const header = [
@@ -125,12 +123,12 @@ export function createObservationPackExtension(hostExports: {
 					}
 					const base = { id, offset, bytes: chunk.bytes, lines: chunk.lines, nextOffset: chunk.nextOffset, eof: chunk.eof };
 					const details = selected
-						? { ...base, filter: params.filter, tail: params.tail, matchedLines: selected.matchedLines, totalLines: selected.totalLines }
+						? { ...base, filter: params.filter, matchedLines: selected.matchedLines, totalLines: selected.totalLines }
 						: base;
 					return { content: [{ type: "text", text }], details };
 				} catch (error) {
 					if (error instanceof RecallSelectionError) {
-						return { content: [{ type: "text", text: `obs_recall: ${error.message}` }], details: { id, offset, filter: params.filter, tail: params.tail } };
+						return { content: [{ type: "text", text: `obs_recall: ${error.message}` }], details: { id, offset, filter: params.filter } };
 					}
 					const reason = error instanceof Error ? error.message : String(error);
 					return { content: [{ type: "text", text: `Unknown observation id: ${id} (${reason})` }], details: { id } };

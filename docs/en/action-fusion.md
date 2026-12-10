@@ -8,8 +8,9 @@ NVlabs/SoL-Pi (MIT), SPEC FUS-01..11 (absorbed in 0.2.0)
 ## What it does
 
 Fuses a file mutation and its follow-up command into one model turn: the
-built-in `write`/`edit` tools are re-registered with an optional
-`then_run` object parameter (`{ command }`). Execution delegates to the
+built-in `edit` tool is re-registered with an optional `then_run` object
+parameter (`{ command }`). `write` is no longer overridden (the session audit
+showed `write.then_run` at 1.5–2% hit rate); its builtin stays as is. Execution delegates to the
 built-in implementation, then runs the command through the built-in bash tool
 (so the full permission pipeline is inherited) and merges the outputs.
 
@@ -25,7 +26,8 @@ built-in implementation, then runs the command through the built-in bash tool
   error text hints that long-running or server-like commands belong in a
   `background: true` bash call; the tool descriptions no longer suggest
   start/restart usage.
-- Guidance is dual-channel: the `then_run` schema + a tool-description tail.
+- Guidance lives in the `then_run` schema only (the tool-description tail was
+  removed with the tool-surface slimming).
 - Renderers pass through the built-in renderers — zero new rendering surface (CMP-03). TR badges ADD only: a wrapped row `↳ then_run: <command>` under fused calls and a colored status row (`✓ ok` / `✗ failed` / `⊘ skipped`). **AR1005-FU (2026-10-05)**: the status row is decided by `outcome.ts` — the single interpretation authority. The structured `details.thenRun` outcome is FIRST: the production `[then_run:succeeded]` token now actually shows the success badge (the old scan looked for a `[then_run:ok]` token production never writes), and a log body containing the opposite marker can no longer flip a known success. Text compatibility (legacy replays without metadata, thrown failed/skipped error results) is line-anchored — a protocol line or a production text-block start, never a mid-line substring; the legacy `ok` alias stays recognized for history. Renderers consume the host render facts (`ToolRenderContext.args` / `isPartial`, `ToolRenderResultOptions.isPartial`, contract AR1005-FU-HOST): a call whose args carry no then_run is never wrapped even when the body contains a marker, and partial streams show no terminal state; hosts without these fields fall back to the legacy scan. UI label text unchanged (`✓ ok`); the protocol token is NOT renamed.
 
 ## The queue rule (important)
@@ -48,7 +50,7 @@ this back.
 
 | File | Notes |
 |---|---|
-| `index.ts` | Assembly: re-register write/edit, guidance, execution merge |
+| `index.ts` | Assembly: re-register edit, execution merge |
 | `then-run.ts` | `createThenRunSchema`, `executeMutationThenRun`, exit-shape logic |
 | `tool-path.ts` | `resolveToolPath` + `normalizeToolPath` (path knowledge, arch B6) |
 | `file-queue.ts` | `withFusedFileQueue` (the outer queue) |

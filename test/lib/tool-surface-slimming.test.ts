@@ -33,10 +33,11 @@ async function definitions() {
 
 describe("tool surface slimming (spec 2026-12-10-tool-surface-slimming)", () => {
 	describe("Feature 1: 工具表瘦身与 Prefix Cache 恒定", () => {
-		it("Scenario 1.1 — the resident core tools are bash, edit, write, TaskOutput, obs_recall and TaskStop; every other core tool is codemode-only", async () => {
+		it("Scenario 1.1 — the resident core tools are exactly bash, edit, TaskOutput, obs_recall and TaskStop; write is not overridden; every other core tool is codemode-only", async () => {
 			const defs = await definitions();
 			const resident = defs.filter((d) => d.activeAtFactory && d.exposure !== "codemode").map((d) => d.name).sort();
-			expect(resident).toEqual([...RESIDENT, "write"].sort());
+			expect(resident).toEqual(RESIDENT);
+			expect(defs.some((d) => d.name === "write")).toBe(false);
 			const codemode = defs.filter((d) => d.exposure === "codemode").map((d) => d.name).sort();
 			expect(codemode).toEqual([...CODEMODE_ONLY].sort());
 			const registered = defs.map((d) => d.name).filter((name) => !OVERRIDES.includes(name)).sort();

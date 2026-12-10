@@ -443,7 +443,7 @@ describe("then_run timeout hardening (BH-R5)", () => {
 			registerCommand: () => {},
 		} as unknown as ExtensionAPI;
 		createActionFusionExtension({})(pi);
-		for (const name of ["write", "edit"] as const) {
+		for (const name of ["edit"] as const) {
 			const tool = definitions.find((definition) => definition.name === name) as
 				| { description: string; parameters: { properties: Record<string, { description?: string } & Record<string, unknown>> } }
 				| undefined;

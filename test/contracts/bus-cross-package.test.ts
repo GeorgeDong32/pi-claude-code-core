@@ -128,16 +128,17 @@ describe("XPKG-04 obs_recall result protocol (shape pin)", () => {
 		const plain = await tool!.execute("tc", { id }, undefined, undefined, ctx as never);
 		expect(Object.keys(plain.details).sort()).toEqual(base);
 		expect(plain.content[0]!.text).toMatch(/^\[obs_recall id=obs_[a-f0-9]{24} offset=0 next_offset=/);
-		const selected = await tool!.execute("tc", { id, filter: "FAIL", context: 0 }, undefined, undefined, ctx as never);
-		expect(Object.keys(selected.details).sort()).toEqual([...base, "filter", "matchedLines", "tail", "totalLines"].sort());
+		const selected = await tool!.execute("tc", { id, filter: "FAIL" }, undefined, undefined, ctx as never);
+		expect(Object.keys(selected.details).sort()).toEqual([...base, "filter", "matchedLines", "totalLines"].sort());
 		expect(selected.details.matchedLines).toBe(1);
 	});
 });
 
 describe("XPKG-05 then_run param shape (B4 of P0-1, pinned as contract)", () => {
-	it("edit/write may carry then_run as a string OR a { command } object", () => {
+	it("edit may carry then_run as a string OR a { command } object; write no longer carries it", () => {
 		expect(extractEmbeddedCommandInputs("edit", { path: "a", then_run: "npm test" })).toEqual([{ field: "then_run", command: "npm test" }]);
 		expect(extractEmbeddedCommandInputs("edit", { path: "a", then_run: { command: "npm test" } })).toEqual([{ field: "then_run", command: "npm test" }]);
+		expect(extractEmbeddedCommandInputs("write", { path: "a", content: "x" })).toEqual([]);
 	});
 });
 

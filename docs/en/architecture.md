@@ -67,7 +67,7 @@ Details: [bus.md](bus.md).
 | `notes` | new (2026-11-28, replaces `memory`; notes-index and session-recall merged 2026-11-29) | index injection of this machine's project directory in the agent-notes vault (`<vault>/<LocalHostName>-<project>`) at session start plus the `session_recall` tool; nothing else |
 | `web-gov` | new (P4) | webfetch(domain:host) family + preapproved domains |
 | `mcp-gov` | new (P4) | MCP rule family, broker mirror, /core panel |
-| `action-fusion` | NVlabs/SoL-Pi port | write/edit + `then_run` in one turn |
+| `action-fusion` | NVlabs/SoL-Pi port | edit + `then_run` in one turn |
 | `observation-pack` | NVlabs/SoL-Pi port | large tool results → placeholder + obs_recall paging |
 | `bg-shell` | gvanderclay/pi-bg-bash v0.2.1 (vendored) | background shell tasks: `bg-<n>` logs, /tasks, TaskOutput/TaskStop (+ TaskList behind codemode) |
 | `compaction` | new (SC, 2026-11-11) | smart-compaction controller: policy/state/telemetry, draft summarizer, seam |
@@ -79,8 +79,8 @@ Details: [bus.md](bus.md).
 The declared tool set is session-static, so what core adds to it is chosen by
 its cost per turn (the session audit behind `scripts/tool-usage-audit.mjs`).
 The core tools in every request are `bash` (bg-shell's override of the builtin),
-`edit` (action-fusion's override), `write` (same, until its override is
-dropped), `TaskOutput`, `TaskStop` and `obs_recall`; everything else core
+`edit` (action-fusion's override), `TaskOutput`, `TaskStop` and `obs_recall`
+(`write` is pi's builtin again); everything else core
 registers is `exposure: "codemode"` and reaches the model only through the
 `codemode` tool's catalog: `plan_ready`, `pi_review_report`, `TaskList` and all
 eight goal tools. `create_goal` no longer exists.

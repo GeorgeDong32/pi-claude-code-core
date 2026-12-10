@@ -49,13 +49,14 @@ describe("readRecallSelected", () => {
 		assert.equal(chunk.eof, true);
 	});
 
-	it("filter: context 0 keeps only the matches; overlapping windows are merged and ordered", async () => {
+	it("filter: the built-in context is fixed at 2; overlapping windows are merged and ordered", async () => {
 		const { root, id } = await storedObject(LOG);
-		const none = await readRecallSelected(observationPath(root, id), { offset: 0, filter: "passed", context: 0 }, LIMITS);
-		assert.equal(none.text, "9: Test Files  1 failed | 2 passed\n10: Tests  1 failed | 25 passed\n");
-		const merged = await readRecallSelected(observationPath(root, id), { offset: 0, filter: "FAIL|AssertionError", context: 1 }, LIMITS);
+		const merged = await readRecallSelected(observationPath(root, id), { offset: 0, filter: "FAIL|AssertionError" }, LIMITS);
 		assert.equal(merged.matchedLines, 2);
-		assert.equal(merged.text, "4  \n5:  FAIL  test/lib/b.test.ts > keeps the budget\n6: AssertionError: expected 5 to be 3\n7    at test/lib/b.test.ts:42:9\n");
+		assert.equal(merged.selection, '[selection: filter="FAIL|AssertionError" context=2 matched=2 of 10 lines]');
+		assert.equal(merged.text, "3  ✓ test/lib/a.test.ts\n4  \n5:  FAIL  test/lib/b.test.ts > keeps the budget\n6: AssertionError: expected 5 to be 3\n7    at test/lib/b.test.ts:42:9\n8   ✓ keeps the title\n");
+		const adjacent = await readRecallSelected(observationPath(root, id), { offset: 0, filter: "passed" }, LIMITS);
+		assert.equal(adjacent.text, "7    at test/lib/b.test.ts:42:9\n8   ✓ keeps the title\n9: Test Files  1 failed | 2 passed\n10: Tests  1 failed | 25 passed\n");
 	});
 
 	it("filter: zero matches reports coverage with an empty body; CJK lines are whole", async () => {
@@ -64,8 +65,8 @@ describe("readRecallSelected", () => {
 		assert.equal(miss.text, "");
 		assert.equal(miss.matchedLines, 0);
 		assert.equal(miss.selection, '[selection: filter="nomatch" context=2 matched=0 of 3 lines]');
-		const cjk = await readRecallSelected(observationPath(root, id), { offset: 0, filter: "失败", context: 0 }, LIMITS);
-		assert.equal(cjk.text, "3: 失败：断言错误\n");
+		const cjk = await readRecallSelected(observationPath(root, id), { offset: 0, filter: "失败" }, LIMITS);
+		assert.equal(cjk.text, "1  中文日志一行\n2  nothing here\n3: 失败：断言错误\n");
 	});
 
 	it("filter: an invalid regex is a RecallSelectionError naming the pattern problem", async () => {
@@ -77,10 +78,10 @@ describe("readRecallSelected", () => {
 	it("filter: the selection is paged by byte offset with the same limits, UTF-8 safe", async () => {
 		const lines = Array.from({ length: 300 }, (_, i) => `行${i} 失败 ${"x".repeat(30)}`);
 		const { root, id } = await storedObject(lines);
-		const first = await readRecallSelected(observationPath(root, id), { offset: 0, filter: "失败", context: 0 }, { maxBytes: 2048, maxLines: 400 });
+		const first = await readRecallSelected(observationPath(root, id), { offset: 0, filter: "失败" }, { maxBytes: 2048, maxLines: 400 });
 		assert.equal(first.eof, false);
 		assert.ok(first.bytes <= 2048);
-		const second = await readRecallSelected(observationPath(root, id), { offset: first.nextOffset, filter: "失败", context: 0 }, { maxBytes: 1 << 20, maxLines: 1000 });
+		const second = await readRecallSelected(observationPath(root, id), { offset: first.nextOffset, filter: "失败" }, { maxBytes: 1 << 20, maxLines: 1000 });
 		assert.equal(second.eof, true);
 		const joined = first.text + second.text;
 		assert.equal(joined.split("\n").filter((l) => l.length > 0).length, 300, "every matching line survives the two pages");
@@ -88,24 +89,12 @@ describe("readRecallSelected", () => {
 		await assert.rejects(readRecallSelected(observationPath(root, id), { offset: 10_000_000, filter: "失败" }, LIMITS), /exceeds selection size/);
 	});
 
-	it("tail: the last N lines with their numbers; N beyond the length yields the whole object; non-positive N is refused", async () => {
-		const { root, id } = await storedObject(LOG);
-		const last = await readRecallSelected(observationPath(root, id), { offset: 0, tail: 2 }, LIMITS);
-		assert.equal(last.text, "9: Test Files  1 failed | 2 passed\n10: Tests  1 failed | 25 passed\n");
-		assert.equal(last.selection, "[selection: tail=2 of 10 lines]");
-		assert.equal(last.matchedLines, undefined);
-		const all = await readRecallSelected(observationPath(root, id), { offset: 0, tail: 500 }, LIMITS);
-		assert.equal(all.text.split("\n").filter((l) => l.length > 0).length, 10);
-		await assert.rejects(readRecallSelected(observationPath(root, id), { offset: 0, tail: 0 }, LIMITS), /positive integer/);
-		await assert.rejects(readRecallSelected(observationPath(root, id), { offset: 0, tail: -3 }, LIMITS), /positive integer/);
-	});
-
 	it("objects above SELECTION_MAX_BYTES refuse selection and point at offset paging", async () => {
 		const big = await mkdtemp(join(tmpdir(), "obs-big-"));
 		const bigId = `obs_${"b".repeat(24)}`;
 		await mkdir(join(big, "objects"), { recursive: true });
 		await writeFile(observationPath(big, bigId), Buffer.alloc(SELECTION_MAX_BYTES + 1, 0x79));
-		await assert.rejects(readRecallSelected(observationPath(big, bigId), { offset: 0, tail: 5 }, LIMITS), /page with offset instead/);
+		await assert.rejects(readRecallSelected(observationPath(big, bigId), { offset: 0, filter: "y" }, LIMITS), /page with offset instead/);
 	});
 });
 
@@ -126,9 +115,9 @@ function captureTool(): RegisteredTool {
 }
 
 describe("obs_recall through the extension factory", () => {
-	it("exposes filter/context/tail and returns the three-line protocol header plus selection details", async () => {
+	it("exposes id/offset/filter and returns the three-line protocol header plus selection details", async () => {
 		const tool = captureTool();
-		assert.deepEqual(Object.keys(tool.parameters.properties).sort(), ["context", "filter", "id", "offset", "tail"]);
+		assert.deepEqual(Object.keys(tool.parameters.properties).sort(), ["filter", "id", "offset"]);
 		const { id } = await storedObject(LOG);
 		const root = await mkdtemp(join(tmpdir(), "obs-sel-factory-"));
 		await mkdir(join(root, "observation-pack", "sess-p02", "objects"), { recursive: true });
@@ -143,9 +132,6 @@ describe("obs_recall through the extension factory", () => {
 		assert.equal(result.details.matchedLines, 2);
 		assert.equal(result.details.totalLines, 10);
 		assert.equal(result.details.filter, "FAIL|Tests");
-		const tail = await tool.execute("tc", { id, tail: 1 }, undefined, undefined, ctx as never);
-		assert.equal(tail.content[0]!.text.split("\n")[2], "[selection: tail=1 of 10 lines]");
-		assert.equal(tail.details.tail, 1);
 	});
 
 	it("plain offset paging keeps the two-line header and the old details shape (XPKG-04)", async () => {
@@ -163,7 +149,7 @@ describe("obs_recall through the extension factory", () => {
 		assert.deepEqual(Object.keys(result.details).sort(), ["bytes", "eof", "id", "lines", "nextOffset", "offset"]);
 	});
 
-	it("a bad regex and a bad tail come back as text, not as 'unknown observation id'", async () => {
+	it("a bad regex comes back as text, not as 'unknown observation id'", async () => {
 		const tool = captureTool();
 		const { id } = await storedObject(LOG);
 		const root = await mkdtemp(join(tmpdir(), "obs-sel-factory-"));
@@ -172,13 +158,11 @@ describe("obs_recall through the extension factory", () => {
 		const ctx = { sessionManager: { getSessionDir: () => root, getSessionId: () => "sess-p02" } };
 		const bad = await tool.execute("tc", { id, filter: "([" }, undefined, undefined, ctx as never);
 		assert.match(bad.content[0]!.text, /^obs_recall: invalid regex/);
-		const tail = await tool.execute("tc", { id, tail: 0 }, undefined, undefined, ctx as never);
-		assert.equal(tail.content[0]!.text, "obs_recall: tail must be a positive integer");
 	});
 });
 
 describe("renderers", () => {
-	it("call text names the selection; result header shows coverage; the third protocol line is stripped", () => {
+	it("call text names the selection; result header shows coverage; the third protocol line is stripped; entries recorded with a tail selection still render", () => {
 		assert.equal(recallCallText({ id: "obs_abcdefghijklmnopqrstuvwx", filter: "FAIL" }), 'Recall Observation obs_abcdefghijkl · filter "FAIL"');
 		assert.equal(recallCallText({ id: "obs_abcdefghijklmnopqrstuvwx", filter: "FAIL", offset: 2048 }), 'Recall Observation obs_abcdefghijkl · filter "FAIL" · +2.0KB');
 		assert.equal(recallCallText({ id: "obs_abcdefghijklmnopqrstuvwx", tail: 40 }), "Recall Observation obs_abcdefghijkl · tail 40");

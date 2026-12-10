@@ -3,13 +3,11 @@ import {
 	withFileMutationQueue,
 	type BashToolOptions,
 	createEditToolDefinition,
-	createWriteToolDefinition,
 	type EditToolDetails,
 	type EditToolOptions,
 	type ExtensionAPI,
 	type ExtensionContext,
 	type ExtensionFactory,
-	type WriteToolOptions,
 } from "@earendil-works/pi-coding-agent";
 import type { AgentToolResult } from "@earendil-works/pi-agent-core";
 import { assessEconomyModule, probePiCompat } from "../../../lib/pi-compat.ts";
@@ -28,17 +26,11 @@ import { Type } from "typebox";
 
 const EDIT_THEN_RUN_DESCRIPTION =
 	"Command to run next on this file after the edit succeeds — e.g. run, build, install, or check it; timeout in seconds (default 600). Short verification commands only — long-running or server-like commands belong in a background bash call. Skipped if the edit fails; a non-zero exit is reported but keeps the edit.";
-const WRITE_THEN_RUN_DESCRIPTION =
-	"Command to run next on this file after the write succeeds — e.g. run, build, install, or check it; timeout in seconds (default 600). Short verification commands only — long-running or server-like commands belong in a background bash call. Skipped if the write fails; a non-zero exit is reported but keeps the write.";
-
-const TOOL_DESCRIPTION_GUIDANCE =
-	" After a successful write/edit, pass `then_run.command` to run a verification command in the same step instead of a separate bash call.";
 
 export interface ActionFusionOptions {
 	readonly version?: string;
 	readonly bashOptions?: BashToolOptions;
 	readonly editOptions?: EditToolOptions;
-	readonly writeOptions?: WriteToolOptions;
 }
 
 function memoizeByCwd<T>(create: (cwd: string) => T): (cwd: string) => T {
@@ -57,7 +49,6 @@ export function createActionFusionExtension(options: ActionFusionOptions = {}): 
 		const compat = probePiCompat({
 			version: options.version ?? VERSION,
 			toolFactories: {
-				write: createWriteToolDefinition,
 				edit: createEditToolDefinition,
 			},
 			mutationQueue: withFileMutationQueue,
@@ -70,7 +61,7 @@ export function createActionFusionExtension(options: ActionFusionOptions = {}): 
 			});
 			return;
 		}
-		// pi's builtin write/edit already wrap their own bodies in the official
+		// pi's builtin edit already wraps its own body in the official
 		// withFileMutationQueue for the same path — using it as the outer layer
 		// too deadlocks on re-entry, so the outer serialization is the ported
 		// fused queue.
@@ -78,28 +69,22 @@ export function createActionFusionExtension(options: ActionFusionOptions = {}): 
 		const queue: FileQueueFn = withFusedFileQueue;
 
 		const baseEdit = memoizeByCwd((cwd: string) => createEditToolDefinition(cwd, options.editOptions));
-		const baseWrite = memoizeByCwd((cwd: string) => createWriteToolDefinition(cwd, options.writeOptions));
 		let fusedCount = 0;
 
 		const editTemplate = baseEdit(process.cwd());
-		const writeTemplate = baseWrite(process.cwd());
 
 		const editParameters = Type.Object({
 			...editTemplate.parameters.properties,
 			then_run: createThenRunSchema(EDIT_THEN_RUN_DESCRIPTION),
 		});
-		const writeParameters = Type.Object({
-			...writeTemplate.parameters.properties,
-			then_run: createThenRunSchema(WRITE_THEN_RUN_DESCRIPTION),
-		});
 
 		const selfCheck = () => {
 			try {
-				const write = pi
+				const edit = pi
 					.getAllTools()
-					.find((tool) => tool.name === "write") as { parameters?: { properties?: Record<string, unknown> } } | undefined;
-				if (write && !("then_run" in (write.parameters?.properties ?? {}))) {
-					console.warn("[action-fusion] write schema is missing then_run after registration — host override semantics may have changed");
+					.find((tool) => tool.name === "edit") as { parameters?: { properties?: Record<string, unknown> } } | undefined;
+				if (edit && !("then_run" in (edit.parameters?.properties ?? {}))) {
+					console.warn("[action-fusion] edit schema is missing then_run after registration — host override semantics may have changed");
 				}
 			} catch {
 			}
@@ -109,9 +94,6 @@ export function createActionFusionExtension(options: ActionFusionOptions = {}): 
 			fusedCount += 1;
 			coreBus().publish({ fusion: { fusedCount } });
 		};
-
-		const fusedGuidance = (description: string | undefined): string =>
-			description ? `${description}${TOOL_DESCRIPTION_GUIDANCE}` : TOOL_DESCRIPTION_GUIDANCE.trim();
 
 		const runFused = async <D>(args: {
 			toolCallId: string;
@@ -140,7 +122,6 @@ export function createActionFusionExtension(options: ActionFusionOptions = {}): 
 		pi.registerTool<typeof editParameters, EditToolDetails | undefined>({
 			...editTemplate,
 			parameters: editParameters,
-			description: fusedGuidance(editTemplate.description),
 			async execute(toolCallId, input, signal, onUpdate, ctx) {
 				const { then_run, ...editInput } = input as typeof input & { then_run?: ThenRunInput };
 				return runFused({
@@ -154,25 +135,6 @@ export function createActionFusionExtension(options: ActionFusionOptions = {}): 
 			},
 			renderCall: (args, theme, context) => withThenRunBadge(baseEdit(context.cwd).renderCall!(args, theme, context), args as ThenRunArgs, theme),
 			renderResult: (result, resultOptions, theme, context) => withThenRunStatus(baseEdit(context.cwd).renderResult!(result, resultOptions, theme, context), result, theme, { args: context.args as ThenRunArgs | undefined, isPartial: resultOptions.isPartial || context.isPartial }),
-		});
-
-		pi.registerTool<typeof writeParameters, undefined>({
-			...writeTemplate,
-			parameters: writeParameters,
-			description: fusedGuidance(writeTemplate.description),
-			async execute(toolCallId, input, signal, onUpdate, ctx) {
-				const { then_run, ...writeInput } = input as typeof input & { then_run?: ThenRunInput };
-				return runFused({
-					toolCallId,
-					absolutePath: resolveToolPath(ctx.cwd, input.path),
-					thenRun: then_run,
-					signal,
-					ctx,
-					mutate: () => baseWrite(ctx.cwd).execute(toolCallId, writeInput, signal, onUpdate, ctx),
-				});
-			},
-			renderCall: (args, theme, context) => withThenRunBadge(baseWrite(context.cwd).renderCall!(args, theme, context), args as ThenRunArgs, theme),
-			renderResult: (result, resultOptions, theme, context) => withThenRunStatus(baseWrite(context.cwd).renderResult!(result, resultOptions, theme, context), result, theme, { args: context.args as ThenRunArgs | undefined, isPartial: resultOptions.isPartial || context.isPartial }),
 		});
 
 		selfCheck();

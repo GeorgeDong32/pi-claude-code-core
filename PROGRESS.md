@@ -3,6 +3,7 @@
 ## 2026-12-10 工具面瘦身批（spec `2026-12-10-tool-surface-slimming.md`，依据本机会话审计）
 
 - **Batch 1 已做（T1.1–T1.4）**：`plan_ready` / `pi_review_report` / `get_goal` / `propose_goal_draft` / `TaskList` 迁 `exposure: "codemode"` 并去掉 prompt 元数据，`create_goal` 删除；plan 事件、`/review` 指令、`/goals` 起草提示、bg-shell 报错都带 `tools.<name>(…)` 调用形式；plan 门禁新增 `PLAN_MODE_CODEMODE_TOOLS` 放行名单，goal stop 锁放行只点名 `get_goal` 的脚本，`TaskList` 进 `core-internal` 族。新门禁测试 `test/lib/tool-surface-slimming.test.ts`（TOOL-SURF-01；TOOL-BUDGET-01 以 todo 占位，Batch 3 转正）。契约：README 新增 TOOL-SURF-01 / TOOL-BUDGET-01 两行，XPKG-06 / GOAL-STAB-01 / CORE-FAM-01 / CORE-STAB-01 行同步；SM-03 夹具重标（DEVIATIONS #152）。门禁：check 0；vitest 88 文件 1058 通过（+1 todo）；node:test 7 套 1146 通过；contracts 109 通过 + 4 todo。偏离见 `DEVIATIONS.md` #144–#152。
+- **Batch 2 已做（T2.1–T2.4）**：`bash.waitFor`（含 `foreground.ts` 的输出匹配 / `waitFor` promote 分支与互斥校验）、`TaskOutput.filter`（含 `output.ts` 正则分支）、`obs_recall.tail` / `context`（过滤上下文固定 2 行）、`write` 覆写（`WRITE_THEN_RUN_DESCRIPTION` / `baseWrite` / `writeTemplate` / `TOOL_DESCRIPTION_GUIDANCE` / `writeOptions`，`selfCheck` 改查 `edit`）全部移除；契约 README XPKG-04 / XPKG-05 行先改、断言后改。真实宿主 CORE-STAB-01 增补「`edit` 带 `then_run`、`write` 是内置」。门禁：check 0；vitest 88 文件 1058 通过（+1 todo）；node:test 7 套 1133 通过（−13 = waitFor 10 + filter 2 + tail 1 条随参数删除）；contracts 109 通过 + 4 todo。偏离见 `DEVIATIONS.md` #153–#155。
 
 ## 2026-12-06 评审修复批（用户：一份外部 review，逐条核实后修真问题）
 

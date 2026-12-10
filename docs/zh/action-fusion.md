@@ -7,8 +7,8 @@ NVlabs/SoL-Pi(MIT),SPEC FUS-01..11(0.2.0 吸收)
 
 ## 做什么
 
-把一次文件变更与其后续命令融合进同一个模型 turn:内置 `write`/`edit` 工具
-被重新注册,新增可选 `then_run` 对象参数(`{ command }`)。执行委托给内置
+把一次文件变更与其后续命令融合进同一个模型 turn:内置 `edit` 工具
+被重新注册,新增可选 `then_run` 对象参数(`{ command }`)。`write` 不再被覆写(会话审计里 `write.then_run` 命中率只有 1.5–2%),保持内置原样。执行委托给内置
 实现,随后命令经内置 bash 工具运行(完整继承权限管线),并合并输出。
 
 ## 语义
@@ -20,7 +20,7 @@ NVlabs/SoL-Pi(MIT),SPEC FUS-01..11(0.2.0 吸收)
   环境变量或设置键)。此前挂住的命令会同时卡住整个 turn 与该文件的融合
   队列。超时错误文本会提示:长时间运行或服务类命令应改用
   `background: true` 的 bash 调用;工具描述不再建议 start/restart 用法。
-- 指引双通道:`then_run` schema + 工具描述尾部。
+- 指引只在 `then_run` schema 里(工具描述尾部已随工具面瘦身移除)。
 - 渲染直通内置渲染器——零新增渲染表面(CMP-03)。TR 徽标只做加法:融合调用下方包一行 `↳ then_run: <command>`,结果出着色状态行(`✓ ok` / `✗ failed` / `⊘ skipped`)。**AR1005-FU(2026-10-05)**:状态行判定权收敛到 `outcome.ts` 单一解释模块——结构化 `details.thenRun` 为第一权威:生产 `[then_run:succeeded]` token 现在真的显示成功徽标(旧扫描找的是生产从不写的 `[then_run:ok]`),日志正文含相反 marker 不再翻转已知成功;文本兼容(无 metadata 的历史回放、抛出的 failed/skipped 错误结果)改为行锚定——协议行或生产 text block 开头,不再任意行中子串;历史 `ok` alias 继续识别。渲染消费宿主 render facts(`ToolRenderContext.args` / `isPartial`、`ToolRenderResultOptions.isPartial`,契约 AR1005-FU-HOST):args 无 then_run 的调用永不包装(即使正文含 marker)、partial 流不显示终态;缺这些字段的旧宿主回退旧扫描。UI 文案不变(`✓ ok`);协议 token 不改名。普通 write/edit 渲染仍逐字节不变(零包装规则)。
 
 ## 队列规则(重要)
@@ -41,7 +41,7 @@ NVlabs/SoL-Pi(MIT),SPEC FUS-01..11(0.2.0 吸收)
 
 | 文件 | 说明 |
 |---|---|
-| `index.ts` | 装配:重注册 write/edit、指引、执行合并 |
+| `index.ts` | 装配:重注册 edit、执行合并 |
 | `then-run.ts` | `createThenRunSchema`、`executeMutationThenRun`、退出形状逻辑 |
 | `tool-path.ts` | `resolveToolPath`、`normalizeToolPath`(路径知识,arch B6) |
 | `file-queue.ts` | `withFusedFileQueue`(外层队列) |

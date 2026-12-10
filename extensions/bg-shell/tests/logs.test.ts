@@ -142,11 +142,10 @@ describe("gzip after the completion message", () => {
 		assert.match(text(await out(s, { id, latest: true })), /\(no new output\)/);
 	});
 
-	it("latest and filter work on a gzipped log", async () => {
+	it("latest works on a gzipped log", async () => {
 		const s = session();
 		const id = await finished(s, seq(1, 30));
-		const filtered = text(await out(s, { id, filter: "^2" }));
-		assert.deepEqual(lines(filtered), ["2", "20", "21", "22", "23", "24", "25", "26", "27", "28", "29"]);
+		assert.deepEqual(lines(text(await out(s, { id, latest: true }))).slice(-3), ["28", "29", "30"]);
 		assert.match(text(await out(s, { id, latest: true })), /\(no new output\)/);
 	});
 

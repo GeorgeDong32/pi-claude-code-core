@@ -8,7 +8,7 @@ import { sanitize } from "./sanitize.ts";
 
 const NEWLINE = 0x0a;
 
-export type OutputOptions = { latest?: boolean; filter?: string };
+export type OutputOptions = { latest?: boolean };
 
 function wholeCharacters(buffer: Buffer): Buffer {
 	let end = buffer.length;
@@ -21,20 +21,7 @@ function wholeCharacters(buffer: Buffer): Buffer {
 	return buffer.subarray(0, end);
 }
 
-function applyFilter(text: string, filter: RegExp | undefined): { text: string; note?: string } {
-	if (filter === undefined || text === "") return { text };
-	const all = text.split("\n");
-	const kept = all.filter((line) => filter.test(line));
-	return { text: kept.join("\n"), note: `[filter: ${kept.length} of ${all.length} lines matched]` };
-}
-
 export function readOutput(task: Task, options: OutputOptions): string {
-	let filter: RegExp | undefined;
-	try {
-		filter = options.filter === undefined ? undefined : new RegExp(options.filter);
-	} catch {
-		throw new Error(`filter is not a valid regular expression: ${options.filter}`);
-	}
 	const view = openView(task);
 	let body = "";
 	let note: string | undefined;
@@ -51,10 +38,9 @@ export function readOutput(task: Task, options: OutputOptions): string {
 	} finally {
 		view.close();
 	}
-	const filtered = applyFilter(body, filter);
 	const parts = [`Task ${task.id}: ${stateText(task, code)}.`];
-	parts.push(filtered.text === "" ? (filtered.note ? "(no lines matched)" : "(no new output)") : filtered.text);
-	for (const extra of [filtered.note, note]) if (extra) parts.push(extra);
+	parts.push(body === "" ? "(no new output)" : body);
+	if (note) parts.push(note);
 	return parts.join("\n");
 }
 

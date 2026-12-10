@@ -7,7 +7,7 @@
 
 ## What it does
 
-Gives the model's `bash` tool a `background: true` flag (plus `waitFor`).
+Gives the model's `bash` tool a `background: true` flag.
 A background call spawns the command detached in its own process group,
 appends stdout+stderr to a session log, and returns a task id at once:
 
@@ -41,8 +41,8 @@ A watcher process (outside the task's group) kills the group if pi dies.
 
 | Tool | Purpose |
 |---|---|
-| `bash` (overridden) | adds `background` / `waitFor` / `description` (a short human label, CC parity — shown with the id everywhere tasks are listed); without them it is pi's own bash over the same wrapper |
-| `TaskOutput` | incremental read from the task's read position; `latest`, `filter` regex; optional `block: true` waits for the task to end first — up to `timeout` seconds (above 0, default 30, maximum 600, out-of-range values throw), a user message ends the wait early with the output so far |
+| `bash` (overridden) | adds `background` / `description` (a short human label, CC parity — shown with the id everywhere tasks are listed); without them it is pi's own bash over the same wrapper. The `waitFor` parameter is gone (0.1% hit rate): use `background: true` and `TaskOutput` with `block: true` |
+| `TaskOutput` | incremental read from the task's read position; `latest`; optional `block: true` waits for the task to end first — up to `timeout` seconds (above 0, default 30, maximum 600, out-of-range values throw), a user message ends the wait early with the output so far |
 | `TaskStop` | SIGTERM to the process group → grace → SIGKILL; no completion message follows |
 | `TaskList` | codemode-only (`tools.TaskList({})`): one line per task: id, state, runtime, command; `TaskOutput` / `TaskStop` unknown-id errors point at it |
 
@@ -82,8 +82,8 @@ the threshold still hard-caps the foreground run.
   entries recorded (CH E6) — pruned logs no longer reset numbering to `bg-1`
 - CH E2: the `"…" never appeared` note is a promotion-path-only message;
   the normal-exit and error paths no longer append it (models passing
-  placeholder `waitFor` values drowned the agent in it), and the `waitFor`
-  schema description tells the model to omit the parameter when not waiting
+  placeholder `waitFor` values drowned the agent in it); the `waitFor`
+  parameter itself has since been removed
 
 ## Pending follow-ups: held while busy, flushed in batches (cc-core addition, 2026-11-24)
 

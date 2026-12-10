@@ -184,7 +184,7 @@ export function placeholderFor(observation: Observation): string {
 		`original_bytes: ${observation.bytes}`,
 		`original_lines: ${observation.lines}`,
 		`estimated_tokens: ${observation.tokens}`,
-		`retrieve: call obs_recall with {"id":"${observation.id}","offset":0} to page from the start (continue with the returned next_offset), {"id":"${observation.id}","filter":"<regex>"} for matching lines, or {"id":"${observation.id}","tail":N} for the last N lines; the file above can also be grepped directly`,
+		`retrieve: call obs_recall with {"id":"${observation.id}","offset":0} to page from the start (continue with the returned next_offset), {"id":"${observation.id}","filter":"<regex>"} for matching lines; the file above can also be grepped directly`,
 		`[first complete lines, up to ${headBudget} bytes]`,
 		head,
 		`[middle omitted; last complete lines, up to ${tailBudget} bytes]`,
@@ -213,8 +213,6 @@ export const RECALL_DEFAULT_CONTEXT = 2;
 export interface RecallSelection {
 	readonly offset: number;
 	readonly filter?: string;
-	readonly context?: number;
-	readonly tail?: number;
 }
 
 export interface SelectedRecall extends RecallChunk {
@@ -264,40 +262,27 @@ export async function readRecallSelected(
 	const lines = text.split("\n");
 	if (lines.at(-1) === "") lines.pop();
 
-	let selected: string[];
-	let selectionHeader: string;
-	let matchedLines: number | undefined;
-	if (selection.tail !== undefined) {
-		const tail = Math.floor(selection.tail);
-		if (!Number.isFinite(tail) || tail < 1) throw new RecallSelectionError("tail must be a positive integer");
-		const from = Math.max(0, lines.length - tail);
-		selected = lines.slice(from).map((line, index) => `${from + index + 1}: ${line}`);
-		selectionHeader = `[selection: tail=${tail} of ${lines.length} lines]`;
-	} else {
-		let regex: RegExp;
-		try {
-			regex = new RegExp(selection.filter ?? "");
-		} catch (error) {
-			throw new RecallSelectionError(`invalid regex: ${error instanceof Error ? error.message : String(error)}`);
-		}
-		const context = Math.max(0, Math.floor(selection.context ?? RECALL_DEFAULT_CONTEXT));
-		const matched = new Set<number>();
-		lines.forEach((line, index) => {
-			if (regex.test(line)) matched.add(index);
-		});
-		const keep = new Set<number>();
-		for (const index of matched) {
-			for (let j = index - context; j <= index + context; j += 1) if (j >= 0 && j < lines.length) keep.add(j);
-		}
-		selected = [...keep]
-			.sort((a, b) => a - b)
-			.map((index) => `${index + 1}${matched.has(index) ? ": " : "  "}${lines[index]}`);
-		matchedLines = matched.size;
-		selectionHeader = `[selection: filter=${JSON.stringify(selection.filter ?? "")} context=${context} matched=${matched.size} of ${lines.length} lines]`;
+	let regex: RegExp;
+	try {
+		regex = new RegExp(selection.filter ?? "");
+	} catch (error) {
+		throw new RecallSelectionError(`invalid regex: ${error instanceof Error ? error.message : String(error)}`);
 	}
+	const matched = new Set<number>();
+	lines.forEach((line, index) => {
+		if (regex.test(line)) matched.add(index);
+	});
+	const keep = new Set<number>();
+	for (const index of matched) {
+		for (let j = index - RECALL_DEFAULT_CONTEXT; j <= index + RECALL_DEFAULT_CONTEXT; j += 1) if (j >= 0 && j < lines.length) keep.add(j);
+	}
+	const selected = [...keep]
+		.sort((a, b) => a - b)
+		.map((index) => `${index + 1}${matched.has(index) ? ": " : "  "}${lines[index]}`);
+	const selectionHeader = `[selection: filter=${JSON.stringify(selection.filter ?? "")} context=${RECALL_DEFAULT_CONTEXT} matched=${matched.size} of ${lines.length} lines]`;
 	const body = selected.length === 0 ? "" : `${selected.join("\n")}\n`;
 	const chunk = pageText(body, selection.offset, limits);
-	return { ...chunk, selection: selectionHeader, matchedLines, totalLines: lines.length };
+	return { ...chunk, selection: selectionHeader, matchedLines: matched.size, totalLines: lines.length };
 }
 
 export async function readRecallChunk(

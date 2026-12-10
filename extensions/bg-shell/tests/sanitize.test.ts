@@ -107,13 +107,10 @@ describe("agent-facing output is stripped", () => {
 		await assert.rejects(clock.settle(aborted), { message: `${CLEAN}\n\n\nCommand aborted` });
 	});
 
-	it("a filter matches the stripped lines, so escape codes do not break an anchored pattern", async () => {
+	it("TaskOutput hands the model the stripped lines", async () => {
 		const s = session();
 		const id = await start(s, "job");
 		procs.of(id).write(RAW);
-		assert.equal(
-			text(await s.toolCall("TaskOutput", { id, filter: "^(red\tcol|clearedbell)$" })),
-			`Task ${id}: running.\nred\tcol\nclearedbell\n[filter: 2 of 5 lines matched]`,
-		);
+		assert.equal(text(await s.toolCall("TaskOutput", { id })), `Task ${id}: running.\n${CLEAN}`);
 	});
 });

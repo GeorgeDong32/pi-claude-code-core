@@ -7,7 +7,7 @@
 升级 pi 宿主后，两个经济型机制可能**静默失效**——不报错，会话只是悄悄变差：
 
 - **ObservationPack**：超大 tool result 可能不再被占位符替换——上下文膨胀、token 成本悄然回升，没有任何报错。
-- **Action Fusion**：`then_run` 可能不再被识别为写+验证融合步骤——模型退回单独的 bash 轮次。
+- **Action Fusion**：`then_run` 可能不再被识别为 edit+验证融合步骤——模型退回单独的 bash 轮次。
 
 失效根源是宿主 API 语义漂移（工具注册、消息形状），只断言自身代码的常规单测看不见它。
 
@@ -24,7 +24,7 @@ npx vitest run test/lib/upgrade-canary.test.ts --config vitest.config.ts
 只查两个机制：
 
 1. `ObservationPack projection degraded` → 投影管线（`extensions/economy/observation-pack/projection.ts#projectContext` → `observation.ts#createObservation`/`placeholderFor`）不再替换大结果。
-2. `Action Fusion then_run recognition degraded` → 重注册的 write/edit schema 或 `extensions/economy/action-fusion/then-run.ts#executeMutationThenRun` 不再合并后续命令。
+2. `Action Fusion then_run recognition degraded` → 重注册的 edit schema 或 `extensions/economy/action-fusion/then-run.ts#executeMutationThenRun` 不再合并后续命令。
 
 ## 与三门禁的关系
 

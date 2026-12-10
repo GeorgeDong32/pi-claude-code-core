@@ -172,14 +172,6 @@ describe("TaskOutput", () => {
 		assert.deepEqual(lines(text(await out(s, { id }))), []);
 	});
 
-	it("a filter keeps only matching lines of the unread range, and the position still moves past all of it", async () => {
-		const s = session();
-		const id = await finished(s, seq(1, 30));
-		const filtered = text(await out(s, { id, filter: "^2" }));
-		assert.deepEqual(lines(filtered), ["2", "20", "21", "22", "23", "24", "25", "26", "27", "28", "29"]);
-		assert.deepEqual(lines(text(await out(s, { id }))), []);
-	});
-
 	it("the completion message carries no output at all — the agent reads it via TaskOutput (CC parity)", async () => {
 		const s = session();
 		const id = await finished(s, seq(1, 30));
@@ -208,11 +200,6 @@ describe("TaskOutput", () => {
 		await assert.rejects(out(s, { id: "bg-99" }), /unknown task.*bg-99/i);
 	});
 
-	it("refuses an invalid filter regex", async () => {
-		const s = session();
-		const id = await start(s, "echo x");
-		await assert.rejects(out(s, { id, filter: "(" }), /filter/i);
-	});
 });
 
 describe("binary output", () => {

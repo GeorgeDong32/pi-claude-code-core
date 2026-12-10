@@ -21,7 +21,7 @@ function fakeCtx(cwd: string): never {
 	return { cwd, hasUI: false, sessionManager } as never;
 }
 
-test("a fused write with a succeeding then_run publishes fusedCount on the bus", async () => {
+test("a fused edit with a succeeding then_run publishes fusedCount on the bus", async () => {
 	resetCoreBusForTests();
 	const dir = await mkdtemp(join(tmpdir(), "fus-count-"));
 	const file = join(dir, "counter.txt");
@@ -38,15 +38,16 @@ test("a fused write with a succeeding then_run publishes fusedCount on the bus",
 	} as unknown as ExtensionAPI;
 
 	createActionFusion({ bashOptions: {} as never })(pi);
-	const write = definitions.find((d) => d.name === "write") as unknown as {
+	assert.deepEqual(definitions.map((d) => d.name), ["edit"], "action-fusion overrides edit only; write stays the pi builtin");
+	const edit = definitions.find((d) => d.name === "edit") as unknown as {
+		parameters: { properties: Record<string, unknown> };
 		execute: (id: string, input: Record<string, unknown>, signal: undefined, onUpdate: undefined, ctx: never) => Promise<{ content: Array<{ type: string; text?: string }>; details?: unknown }>;
 	};
-	assert.ok(write, "fused write tool registered");
-	assert.ok("then_run" in ((write as unknown as { parameters: { properties: Record<string, unknown> } }).parameters.properties), "schema carries then_run");
+	assert.ok("then_run" in edit.parameters.properties, "schema carries then_run");
 
-	const result = await write.execute(
+	const result = await edit.execute(
 		"tc-count",
-		{ path: file, content: "new content\n", then_run: { command: `cat ${file}` } },
+		{ path: file, edits: [{ oldText: "old", newText: "new content" }], then_run: { command: `cat ${file}` } },
 		undefined,
 		undefined,
 		fakeCtx(dir),
@@ -57,10 +58,11 @@ test("a fused write with a succeeding then_run publishes fusedCount on the bus",
 	resetCoreBusForTests();
 });
 
-test("a plain write without then_run does not count", async () => {
+test("a plain edit without then_run does not count", async () => {
 	resetCoreBusForTests();
 	const dir = await mkdtemp(join(tmpdir(), "fus-plain-"));
 	const file = join(dir, "plain.txt");
+	await writeFile(file, "plain\n", "utf8");
 
 	const definitions: Array<Record<string, unknown>> = [];
 	const pi = {
@@ -73,11 +75,11 @@ test("a plain write without then_run does not count", async () => {
 	} as unknown as ExtensionAPI;
 
 	createActionFusion({ bashOptions: {} as never })(pi);
-	const write = definitions.find((d) => d.name === "write") as unknown as {
+	const edit = definitions.find((d) => d.name === "edit") as unknown as {
 		execute: (id: string, input: Record<string, unknown>, signal: undefined, onUpdate: undefined, ctx: never) => Promise<{ content: Array<{ type: string; text?: string }> }>;
 	};
-	assert.ok(write, "fused write tool registered");
-	await write.execute("tc-plain", { path: file, content: "plain\n" }, undefined, undefined, fakeCtx(dir));
+	assert.ok(edit, "fused edit tool registered");
+	await edit.execute("tc-plain", { path: file, edits: [{ oldText: "plain", newText: "plain, edited" }] }, undefined, undefined, fakeCtx(dir));
 	assert.equal(coreBus()?.snapshot().fusion, undefined, "no fusion patch published");
 	resetCoreBusForTests();
 });

@@ -96,6 +96,9 @@ describe("core on a real host: mode switches, a blocked call, an injection signa
 			const tools = eventCaptures[0]!.tools;
 			expect(tools.filter((name) => CORE_DECLARED_TOOL_NAMES.has(name)).sort()).toEqual(["TaskOutput", "TaskStop", "obs_recall"]);
 			expect(tools).toEqual(expect.arrayContaining(["bash", "edit", "write"]));
+			const properties = (name: string) => Object.keys((host!.session.getToolDefinition(name)?.parameters as { properties?: Record<string, unknown> }).properties ?? {});
+			expect(properties("edit")).toContain("then_run");
+			expect(properties("write")).not.toContain("then_run");
 			expect(tools).not.toContain("plan_ready");
 
 			// Mode state is append-only and ordered; nothing is ever rewritten.

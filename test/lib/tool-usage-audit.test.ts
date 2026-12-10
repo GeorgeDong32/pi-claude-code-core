@@ -157,9 +157,10 @@ describe("tool usage audit (spec: historical tool usage & schema overhead)", () 
 			clearCoreGlobals();
 			const defs = await loadCoreToolDefinitions();
 			const byName = Object.fromEntries(defs.map((d) => [d.name, d]));
-			for (const name of ["bash", "edit", "write"]) {
+			for (const name of ["bash", "edit"]) {
 				expect(byName[name], name).toMatchObject({ source: "core-override", exposure: "override", activeAtFactory: true });
 			}
+			expect(byName.write).toBeUndefined();
 			expect(byName.plan_ready).toMatchObject({ source: "core-codemode", exposure: "codemode", activeAtFactory: false });
 			expect(byName.update_goal).toMatchObject({ source: "core-codemode", exposure: "codemode", activeAtFactory: false });
 			expect(byName.pi_review_report).toMatchObject({ source: "core-codemode", exposure: "codemode", activeAtFactory: false });

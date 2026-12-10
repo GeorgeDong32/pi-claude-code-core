@@ -7,7 +7,7 @@
 
 ## 做什么
 
-给模型的 `bash` 工具加 `background: true` 标志（以及 `waitFor`）。
+给模型的 `bash` 工具加 `background: true` 标志。
 后台调用把命令以独立进程组 detached 启动，stdout+stderr 追加到会话 log，
 立刻返回任务 id：
 
@@ -37,8 +37,8 @@ renderer——first-wins 下会永久遮蔽 TUI 的。独立 watcher 进程（�
 
 | 工具 | 用途 |
 |---|---|
-| `bash`（覆盖） | 增加 `background` / `waitFor` / `description`（短人话标签，对齐 CC——随 id 显示在所有任务列表处）；不带时即 pi 原生 bash 走同一 wrapper |
-| `TaskOutput` | 从任务读位置增量读取；`latest` 跳到最新、`filter` 正则过滤；可选 `block: true` 先等任务结束——至多 `timeout` 秒（须大于 0、默认 30、上限 600，越界直接报错），用户插话则提前结束等待、返回已有输出 |
+| `bash`（覆盖） | 增加 `background` / `description`（短人话标签，对齐 CC——随 id 显示在所有任务列表处）；不带时即 pi 原生 bash 走同一 wrapper。`waitFor` 参数已删除（命中率 0.1%）：改用 `background: true` + `TaskOutput` 的 `block: true` |
+| `TaskOutput` | 从任务读位置增量读取；`latest` 跳到最新；可选 `block: true` 先等任务结束——至多 `timeout` 秒（须大于 0、默认 30、上限 600，越界直接报错），用户插话则提前结束等待、返回已有输出 |
 | `TaskStop` | 对进程组 SIGTERM → 宽限 → SIGKILL；随后不再发完成消息 |
 | `TaskList` | codemode-only（`tools.TaskList({})`）：每任务一行：id、状态、时长、命令；`TaskOutput` / `TaskStop` 的未知 id 报错指向它 |
 
@@ -71,7 +71,7 @@ RPC 降级 `ui.select`；无 UI 打印列表）。`ctrl+shift+b` 把前台运行
   编号不再重置回 `bg-1`
 - CH E2：`"…" never appeared` 提示只保留在转后台那条路径；正常退出与
   报错两条路径不再追加（模型传占位 waitFor 值时该提示泛滥），且
-  `waitFor` 参数说明明确告知不等待时应省略该参数
+  `waitFor` 参数此后已整体删除
 
 ## 待发 followUp：忙时暂缓、按批冲刷（cc-core 新增，2026-11-24）
 

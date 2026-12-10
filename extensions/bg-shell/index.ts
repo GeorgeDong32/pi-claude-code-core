@@ -51,12 +51,6 @@ export default function (pi: ExtensionAPI): void {
 					description: `Seconds (not ms). Still running after ${PROMOTE_MS / 1000} s → background; timeout becomes its deadline.`,
 				}),
 			),
-			waitFor: Type.Optional(
-				Type.String({
-					description:
-						'Text to wait for in the output, such as "listening on" for a server. When it appears the call returns the output so far and the command keeps running as a background task. A `timeout` then limits the task, not the call. Omit it when you are not waiting for anything — never a placeholder value.',
-				}),
-			),
 			background: Type.Optional(
 				Type.Boolean({ description: "Run the command as a detached background task and return its id" }),
 			),
@@ -69,8 +63,6 @@ export default function (pi: ExtensionAPI): void {
 		}),
 		async execute(toolCallId, params, signal, onUpdate, ctx) {
 			setContext(ctx);
-			if (params.waitFor !== undefined && params.background)
-				throw new Error("waitFor applies to foreground calls: drop `background: true`, or drop `waitFor`.");
 			if (!params.background) return runForeground(toolCallId, params, signal, onUpdate, ctx);
 			const task = await startTask(params.command, ctx, {
 				timeout: params.timeout,
@@ -93,14 +85,13 @@ export default function (pi: ExtensionAPI): void {
 		description:
 			"Read the output of a background bash task from where you last stopped, capped like `bash`. " +
 			"Each call returns only output you have not read yet and says how much remains. " +
-			"`latest: true` skips to the newest unread output. `filter` is a regex that keeps only matching lines. " +
+			"`latest: true` skips to the newest unread output. " +
 			"The result also says whether the task is running or has exited. " +
 			"With `block: true` the call waits for the task to end before returning, up to `timeout` seconds " +
 			"(default 30, maximum 600); a user message ends the wait early and returns the output so far.",
 		parameters: Type.Object({
 			id: Type.String({ description: "The task id returned by a background bash call" }),
 			latest: Type.Optional(Type.Boolean({ description: "Skip to the end of the log and return the newest output" })),
-			filter: Type.Optional(Type.String({ description: "Regex; return only the matching lines of the output read" })),
 			block: Type.Optional(
 				Type.Boolean({
 					description:

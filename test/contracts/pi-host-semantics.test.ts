@@ -153,7 +153,7 @@ describe("assembly order (CON-04)", () => {
 		const names = (host.piObject() as { getAllTools: () => Array<{ name: string }> })
 			.getAllTools()
 			.map((t) => t.name);
-		expect(names).toContain("write");
+		expect(names).toContain("edit");
 		expect(names).toContain("obs_recall");
 	});
 });

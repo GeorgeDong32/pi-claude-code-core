@@ -61,7 +61,7 @@ describe("upgrade canary (G1-C7)", () => {
 		expect(text.includes("[middle omitted"), "ObservationPack projection degraded: placeholder excerpt structure lost").toBe(true);
 	});
 
-	it("Action Fusion: the registered write tool carries then_run in its schema and a then_run call is recognized as fused", async () => {
+	it("Action Fusion: the registered edit tool carries then_run in its schema and a then_run call is recognized as fused", async () => {
 		const dir = await mkdtemp(join(tmpdir(), "fus-canary-"));
 		const file = join(dir, "canary.txt");
 		await writeFile(file, "before\n", "utf8");
@@ -77,7 +77,7 @@ describe("upgrade canary (G1-C7)", () => {
 		} as unknown as ExtensionAPI;
 		createActionFusion({ bashOptions: {} as never })(pi);
 
-		const write = definitions.find((definition) => definition.name === "write") as unknown as {
+		const edit = definitions.find((definition) => definition.name === "edit") as unknown as {
 			parameters: { properties: Record<string, unknown> };
 			execute: (
 				toolCallId: string,
@@ -87,15 +87,15 @@ describe("upgrade canary (G1-C7)", () => {
 				ctx: never,
 			) => Promise<{ content: Array<{ type: string; text?: string }>; details?: unknown }>;
 		};
-		expect(write, "Action Fusion then_run recognition degraded: fused write tool not registered").toBeTruthy();
+		expect(edit, "Action Fusion then_run recognition degraded: fused edit tool not registered").toBeTruthy();
 		expect(
-			"then_run" in (write.parameters?.properties ?? {}),
-			"Action Fusion then_run recognition degraded: write schema lost the then_run field",
+			"then_run" in (edit.parameters?.properties ?? {}),
+			"Action Fusion then_run recognition degraded: edit schema lost the then_run field",
 		).toBe(true);
 
-		const result = await write.execute(
+		const result = await edit.execute(
 			"tc-canary-2",
-			{ path: file, content: "after\n", then_run: { command: `cat ${file}` } },
+			{ path: file, edits: [{ oldText: "before", newText: "after" }], then_run: { command: `cat ${file}` } },
 			undefined,
 			undefined,
 			fakeCtx(dir),
