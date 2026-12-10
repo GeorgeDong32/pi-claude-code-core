@@ -6,7 +6,7 @@
 | 契约 | spec ID | 消费方 | 移除条件 |
 |---|---|---|---|
 | `globalThis.__piPermissionModes` = `{version,active,mode,workingStats}` | P0-CT-01 | CCTUI(<1.5.0)、pi-agent-panel | CCTUI ≥1.5.0 且装机率到位(切读 `__piClaudeCodeCore`)后撤 |
-| CCTUI 在场(`__piCcTui.active`/`__ccTuiActive`)→ pm 抑制自身 working 行 + 写 `__pmWorkingStats` | P0-CT-02 | CCTUI 旧版 footer | 同上,与 legacy key 一起撤(core 侧 `writeLegacyAliases`) |
+| CCTUI 在场(`__piCcTui.active`/`__ccTuiActive`)→ pm 抑制自身 working 行 + 写 `__pmWorkingStats` | P0-CT-02 | CCTUI 旧版 footer | 同上,与 legacy key 一起撤(core 侧 `writeLegacyAliases`)。CCTUI 自 2026-12-09(1.11.5 之后的 main)起**不再写** `__ccTuiActive`——core 自 v0.2.0 起四处探测都是先读 `__piCcTui.active`;core 对旧 key 的检测只为更早的 CCTUI 保留,届时一并撤 |
 | `session_shutdown` 后 key 残留且 `active:true`;poller 停止 | P0-CT-03 | (按现实钉住,无清理行为) | 不移除(行为基准) |
 | `PERMISSION_MODES_INHERITED_MODE` 随 mode 更新 | P0-CT-04 | pi-subagents 子代理继承 | 子代理改读 bus 快照后可撤(v2 议题) |
 | 审批转发目录 `~/.pi/agent/sessions/permission-modes-forwarding/sessions/<id>/{requests,responses}` | P0-CT-05 | pm ↔ pi-subagents 双向 | 转发机制下线时整体移除 |
