@@ -139,6 +139,7 @@ test("L3a-codemode: after the stop only a codemode script that reaches nothing b
 	try {
 		await f.host.tools.get("pause_goal")!.execute("t-pause", { reason: "missing credentials" }, undefined, undefined, f.ctx as never);
 		assert.equal(isBlocked(await toolCall(f, "codemode", { code: "return await tools.get_goal({})" })), false, "a get_goal-only script stays available after the stop");
+		assert.equal(isBlocked(await toolCall(f, "codemode", { code: 'return await tools.get_goal({ note: "line\\nbreak" })' })), false, "string escapes inside the argument do not fail the core-only test");
 		assert.equal(isBlocked(await toolCall(f, "codemode", { code: "await tools.get_goal({}); await tools.edit({ path: 'a.ts' })" })), true, "a script that also reaches a work tool is blocked");
 		assert.equal(isBlocked(await toolCall(f, "codemode", { code: "return await tools.update_goal({ status: 'complete' })" })), true, "the lifecycle verbs stay blocked");
 	} finally {

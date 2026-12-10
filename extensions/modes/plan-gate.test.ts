@@ -24,6 +24,9 @@ describe("planHardBlock (T12)", () => {
 			expect(planHardBlock("codemode", { code: `return await tools.${name}({})` }, facts()), name).toBeUndefined();
 		}
 		expect(planHardBlock("codemode", { code: 'await tools.get_goal({});\nreturn await tools.plan_ready({});' }, facts())).toBeUndefined();
+		// Real arguments carry string escapes (multi-line summaries and objectives); they must not fail the core-only test.
+		expect(planHardBlock("codemode", { code: 'return await tools.plan_ready({ summary: "Plan:\\n1. ship it" })' }, facts())).toBeUndefined();
+		expect(planHardBlock("codemode", { code: 'return await tools.propose_goal_draft({ objective: "=== Goal ===\\nObjective: ship it\\nSuccess criteria: tests pass" })' }, facts())).toBeUndefined();
 	});
 
 	it("codemode is still blocked when the script reaches anything else or escapes the allowlist", () => {

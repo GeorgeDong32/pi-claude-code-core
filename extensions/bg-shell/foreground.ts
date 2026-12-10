@@ -232,14 +232,14 @@ function retarget(text: string, piFile: string, task: Task): string {
 	);
 }
 
-	function promotedText(task: Task, run: Run, output: string): string {
-		const seconds = Math.round(run.elapsedMs / 100) / 10;
-		return (
-			`Command still running after ${seconds} s; moved to the background as task ${task.id}. Its completion is reported automatically.` +
-			"\n\n" +
-			`Output so far:\n${output === "(no output)" ? "" : output}`
-		);
-	}
+function promotedText(task: Task, run: Run, output: string): string {
+	const seconds = Math.round(run.elapsedMs / 100) / 10;
+	return (
+		`Command still running after ${seconds} s; moved to the background as task ${task.id}. Its completion is reported automatically.` +
+		"\n\n" +
+		`Output so far:\n${output === "(no output)" ? "" : output}`
+	);
+}
 
 export async function runForeground(
 	toolCallId: string,

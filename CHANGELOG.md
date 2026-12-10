@@ -3,14 +3,8 @@
 ### Changed
 
 - **工具面瘦身与 Schema 压缩（spec `spec/2026-12-10-tool-surface-slimming.md`）Batch 1**：core 常驻工具表 11 → 6 个。`plan_ready`、`pi_review_report`、`get_goal`、`propose_goal_draft`、`TaskList` 改为 `exposure: "codemode"`（各自的 `promptSnippet` / `promptGuidelines` 删除），`create_goal` 工具删除。入口指引随迁：plan 模式事件自带 `tools.plan_ready({ summary })`，`/review` 指令 Step 2、`/goals` 起草提示与 bg-shell 的未知 id 报错都改写成 `tools.<name>({ ... })` 形式。plan 门禁放行只点名 `plan_ready` / `propose_goal_draft` / `get_goal` / `pi_review_report` / `TaskList` 的 codemode 脚本；goal 的 stop 锁放行只点名 `get_goal` 的脚本；`TaskList` 进入 `core-internal` 规则族。声明集在会话内仍全程恒定（CORE-STAB-01 / GOAL-STAB-01 在真实宿主上复验，后者经测试用 codemode 替身走提案全流程）。
-- **工具面瘦身与 Schema 压缩 Batch 3**：五个常驻工具的 description / 参数说明按「职责 + 关键约束，参数只写一次」压缩——`bash` 590 → 266 estTok（相对 pi 内置净增 118）、`TaskOutput` 280 → 112、`TaskStop` 85 → 48、`edit` 556 → 452（净增 89，`then_run` 说明与工具描述尾部去重）、`obs_recall` 227 → 100（去掉 `promptSnippet`）；常驻五件合计 978 estTok（原 2,711），core 净增 467（原 2,093）。新门禁 TOOL-BUDGET-01（`test/lib/tool-surface-slimming.test.ts`）钉住单工具上限、合计 ≤ 1,120 与净增 ≤ 500。
-
 - **工具面瘦身与 Schema 压缩 Batch 2**：删除低命中率的冗余参数——`bash.waitFor`（全量 0.1%）连同前台输出匹配 / 提前转后台分支，`TaskOutput.filter`（0.8%），`obs_recall` 的 `tail`（0%）与 `context`（2.5%，过滤上下文固定 2 行）；`write` 不再被 action-fusion 覆写，回归 pi 内置（`write.then_run` 近 60 天 1.5%），`edit.then_run` 完整保留。`obs_recall` 选择结果的 details 不再带 `tail` 字段（XPKG-04），旧会话条目仍可渲染。
-
-### Removed
-
-- `create_goal` 工具及其常量（`CREATE_GOAL_TOOL_NAME`）、`syncGoalTools()` 里的隐藏逻辑。
-- `bash.waitFor`、`TaskOutput.filter`、`obs_recall.tail` / `obs_recall.context` 参数；`write` 的 `then_run` 覆写与 `ActionFusionOptions.writeOptions`。
+- **工具面瘦身与 Schema 压缩 Batch 3**：五个常驻工具的 description / 参数说明按「职责 + 关键约束，参数只写一次」压缩——`bash` 590 → 266 estTok（相对 pi 内置净增 118）、`TaskOutput` 280 → 112、`TaskStop` 85 → 48、`edit` 556 → 452（净增 89，`then_run` 说明与工具描述尾部去重）、`obs_recall` 227 → 100（去掉 `promptSnippet`）；常驻五件合计 978 estTok（原 2,711），core 净增 467（原 2,093）。新门禁 TOOL-BUDGET-01（`test/lib/tool-surface-slimming.test.ts`）钉住单工具上限、合计 ≤ 1,120 与净增 ≤ 500。
 
 - **碎片模块整合 Batch 2（2026-12-09，spec `spec/2026-12-09-debloat-and-module-consolidation.md`，零行为变化）**：顶层目录 14 → 10。① `extensions/core-tools/`、`extensions/web-gov/`、`extensions/mcp-gov/` 收编为 `extensions/modes/families/`（`core-tools.ts`、`web.ts`、`mcp/`），由 `families/index.ts#registerBuiltinRuleFamilies` 一个槽位按 core-internal → web → mcp 的原顺序装配（位置紧跟 notes-index，宿主处理器注册顺序与整合前逐条一致）；模块自有的两个 vitest 套件（`p4-families`、`declaration-meter`）随模块迁入 `families/`，web 规则族的 node:test 套件移植为 vitest `families/web.test.ts`（19 例同名）；② `extensions/action-fusion/`、`extensions/observation-pack/` 收口为 `extensions/economy/{action-fusion,observation-pack}/`，装配函数移到 `extensions/economy/index.ts`（`core-economy.json` 开关名不变）；③ `extensions/ui/` 原位不动。测试发现逐文件一致：迁移前后同为 180 个文件 / 2184 例（vitest 84→85 文件 1022→1041，node:test 96→95 文件 1162→1143，差值正是移植的 19 例），另新增 `test/lib/economy-assembly.test.ts` 3 例钉住两个开关独立启停与 observation-pack 的最终 `context` 槽位。同步更新 `AGENTS.md` / `AGENTS.zh.md`、`README.md`、`package.json` 描述与 `docs/{en,zh}` 架构/模块文档。
 - **性能与可靠性加固 Phase A（2026-12-08，spec `spec/2026-12-08-perf-reliability-hardening.md`）**：① `modes` 的 `publishCapability` 按值去重——流式阶段 `message_update` 不再每次都抬 bus revision 并扇出（200 次更新 revision 3003 → 2，单次 1.49 → 0.89 µs）；② compaction 的宿主 `SettingsManager` 按 settings.json 的 mtime:size 缓存（单次查询 114 → 6.9 µs）；③ `loadMergedPermissionRules` 合并结果缓存 + 写入方显式失效（46 → 37 µs）；④ `pathEscapesCwdViaSymlink` 改为最近已存在祖先单次 realpath（已存在路径 37 → 25 µs）；⑤ `goal.ts` 全部钩子 fail-open（宿主 API 抛错不拒绝、不拦截，骨架照常进 system prompt）；⑥ goal 文件原子写改 `randomUUID()` 临时名并在失败时清理；⑦ 权限转发轮询响应 agent 的 abort signal；⑧ `regenerateNow` 在摘要器返回后复核 generation（`session-reset` 期间落地的摘要以 `generation-stale` 穿透）；⑨ `pi_review_report` 贴聊天失败时退回把 markdown 交给模型逐字输出；⑩ adjudication parity 的 golden fixture 把家目录归一为 `<HOME>`（跨机器可跑）。基准脚本 `scripts/perf-bench.mjs`。Review 补遗：`writeProjectPermissionsFile` / `writeGlobalPermissionsConfig` 也显式失效缓存；被 abort 的权限转发轮询删除自己的 request 文件。
@@ -19,6 +13,15 @@
 - **提示词与 Harness 瘦身 Batch A（2026-12-06，spec `spec/2026-12-06-prompt-and-harness-slimming.md`）**：
   - `goal`：`GOAL_MODE_SKELETON` 成为生命周期规则的唯一载体（补入独立审计与 `[Cn]` 证据要求，≤ 900 字符）；`goalPrompt` 只剩头 + 目标 + 用户 note + 一行提示（Sisyphus 风格压成三行）；sparse checkpoint 不再重复目标/note/codemode 行（三行，≤ 450 字符，压缩后由 resync 重发）；完整 checkpoint 保留目标 + note + 四条审计要点；`paused` 消息与 tweak 提示精简为正向协议，删除已下线的 `step_complete` 提及；审计员规则移入 `GOAL_AUDITOR_SYSTEM_PROMPT`，user prompt 只带数据。字节预算测试钉住上限。源码 17 228 B → 8 817 B。
   - `modes`：`auto_mode_system_prompt.txt` 4 379 B → 2 396 B——删掉进 Tier-3 前已被规则/`adjudicate.ts` 裁决的 ALLOW 明细与 `.bashrc` 等细目，修正「git reset/删分支不是不可逆」的误导表述（force-reset/force-push 需要用户明确意图）；`modeEventText` 只输出 `[PERMISSION MODE …]` 标记行 + `Plan file:`，纪律由 `MODES_MODE_SKELETON` 承接；**不再产生 `compliance` 事件**（被拦调用已以 tool result `{ block, reason }` 回到模型；kind 保留在 details 联合类型里供旧会话反序列化）。契约 CORE-STAB-01 / MODES-MSG-01 / GOAL-STAB-01 的 README 行与断言同步更新。
+
+### Fixed
+
+- **core-only codemode 判定只看代码**：`plan_ready` / `propose_goal_draft` / `pi_review_report` 迁入 codemode 后，参数里的散文与字符串转义（`\n`、`\"`）会让 `isCoreOnlyCodemodeScript` 误判为「不是 core-only」——plan 模式下 `/plan`、`/goals` 被硬拦，auto 模式下白走一次分类器（`update_goal` 的多行 `completionSummary` 早就受影响）。现在由一个 fail-closed 的词法器抹掉字符串、模板文本、正则与注释内容后只扫代码；拿不准的写法（未闭合字面量、可能是正则也可能是除号的 `/`）一律不算 core-only。同时把 `this` 与 `globalThis` 并列禁用：pi 把脚本当非严格模式箭头函数体求值，顶层 `this` 就是沙箱全局对象，`this["to" + "ols"].bash()` 原先会被判成 core-only。
+
+### Removed
+
+- `create_goal` 工具及其常量（`CREATE_GOAL_TOOL_NAME`）、`syncGoalTools()` 里的隐藏逻辑。
+- `bash.waitFor`、`TaskOutput.filter`、`obs_recall.tail` / `obs_recall.context` 参数；`write` 的 `then_run` 覆写与 `ActionFusionOptions.writeOptions`。
 
 ### Removed
 

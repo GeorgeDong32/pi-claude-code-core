@@ -21,7 +21,7 @@
 | `usage-report.ts` | 转录外用量记录 | `appendSessionUsage(ctx, kind, message, note?)` → `sessionManager.appendUsage`(pi ≥ 1.8,否则 no-op);`withUsageRecording(registry, onResponse)` 包装 `complete()`。生产方:modes 分类器(`classifier`)、compaction 摘要器(`compaction`)、goal 审计器(`goal-audit`) |
 | `subagent.ts` | pi-subagents 进程事实 | 读 `PI_SUBAGENT_CHILD` / `PI_SUBAGENT_PARENT_SESSION` 环境变量:`isSubagentChildProcess`、`resolveParentSessionId`。调用方:modes(模式继承、审批转发)与 goal(子进程里不跑 goal 生命周期) |
 | `session-branch.ts` | 会话条目读取器 | 对 pi `sessionManager` 形状做结构化读取:`readBranchEntries` / `readCustomEntryData` / `readLeafId` / `readSessionId` / `readGitBranch` / `readSessionProjection`。调用方:modes(plan 会话、工作统计、转发)与 notes |
-| `core-internal-tools.ts` | core 自家工具清单 | `CORE_INTERNAL_TOOL_NAMES`(`core-internal` 规则族免分类器放行的有界效果工具)与 `CORE_DECLARED_TOOL_NAMES`(core 注册的全部工具——mcp-gov 声明计量不能把它们算成 MCP);`isCoreOnlyCodemodeScript`、`canonicalizeCoreToolCall` |
+| `core-internal-tools.ts` | core 自家工具清单 | `CORE_INTERNAL_TOOL_NAMES`(`core-internal` 规则族免分类器放行的有界效果工具)与 `CORE_DECLARED_TOOL_NAMES`(core 注册的全部工具——mcp-gov 声明计量不能把它们算成 MCP);`isCoreOnlyCodemodeScript`(只扫代码:fail-closed 词法器把字符串、模板文本、正则与注释内容抹空,凡词法上没把握的写法——未闭合的字面量、可能是正则也可能是除号的 `/`——都不算 core-only;`this` 与 `globalThis` 是沙箱全局的别名,与 `tools` 动态获取同样拒绝)、`canonicalizeCoreToolCall` |
 | `compaction-seam.ts` | 压缩通知 + ledger provider | `registerCompactionSubscriber`(before/after 钩子,每 entry 恰好一次)与 `registerCompactionLedgerProvider(name, fn)`:拥有磁盘状态的模块把 ledger 视图交给 compaction,compaction 不再读别人的文件(goal 注册 `goal`) |
 
 测试:`test/lib/*.test.ts`(vitest)—— 每个原语一个套件,另有跨模块接线套件。
