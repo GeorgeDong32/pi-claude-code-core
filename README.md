@@ -4,7 +4,7 @@ Unified core extension for the [pi coding agent](https://github.com/earendil-wor
 
 > Contributing? Start with [AGENTS.md](AGENTS.md) (agent working guide, 中文版 [AGENTS.zh.md](AGENTS.zh.md)) and the architecture docs under [docs/](docs/README.md) (bilingual, `en/` + `zh/`).
 
-> **Status: 0.7.0.** Every module has landed (P1 modes/effort/bus → P2 goal/review → P3 rules/notes → P4 mcp-gov/web-gov, plus the SoL-Pi economy absorption, bg-shell, smart compaction and the core-tools family); since 2026-12-09 the three rule families live under `extensions/modes/families/` and the economy modules under `extensions/economy/`. Specs live in the parent workspace `../specs/`.
+> **Status: 0.8.0.** Every module has landed (P1 modes/effort/bus → P2 goal/review → P3 rules/notes → P4 mcp-gov/web-gov, plus the SoL-Pi economy absorption, bg-shell, smart compaction and the core-tools family); since 0.8.0 only `bash`, `edit`, `TaskOutput`, `TaskStop` and `obs_recall` are declared tools and every other core tool is reached through codemode; since 2026-12-09 the three rule families live under `extensions/modes/families/` and the economy modules under `extensions/economy/`. Specs live in the parent workspace `../specs/`.
 
 ## Install (once released)
 
