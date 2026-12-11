@@ -1,6 +1,6 @@
 {
   "name": "@georgedong32/pi-claude-code-core",
-  "version": "0.7.0",
+  "version": "0.8.0",
   "description": "Unified core for pi coding agent: permission modes (with the core-internal / web / mcp rule families) + effort + goal + review, plus rules / notes-index / session-recall / economy modules.",
   "type": "module",
   "license": "MIT",
