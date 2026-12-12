@@ -195,6 +195,11 @@ function createFakePi(): FakePi {
 		// pi 1.0.1 ExtensionAPI addition; modes registers none — no-op keeps the structural fake complete.
 		registerToolRenderer(_resolver: unknown): void {},
 		appendUsage(_record: unknown): void {},
+		// pi 1.10.0 ExtensionAPI additions (pending tool namespaces); modes registers none.
+		registerPendingNamespace(_namespace: unknown, _ready: unknown): void {},
+		getPendingNamespaces() {
+			return []
+		},
 		registerFlag(name: string, def: { default?: unknown }) {
 			if (def?.default !== undefined) flags[name] = def.default as boolean | string | undefined
 			else if (!(name in flags)) flags[name] = undefined

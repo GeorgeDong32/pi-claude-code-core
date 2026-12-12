@@ -1,3 +1,9 @@
+## Unreleased
+
+### Changed
+
+- **依赖**：`@earendil-works/{pi-agent-core,pi-ai,pi-coding-agent,pi-tui}` devDependencies 1.8.0 → 1.10.0（peer 范围不变）；唯一的适配是 modes 测试的 fake host 补 `registerPendingNamespace` / `getPendingNamespaces` 两个 no-op。pi 1.9.0 起 codemode-only 工具的描述不再进 `codemode` 工具描述：系统提示的 `codemode` 段只列工具名，签名经 `api()` 查询（或调大 `codemode.inlineBudget`）；同一 core 树在真实 1.10.0 宿主上每请求的工具面实测少约 1,440 estTok。
+
 ## 0.8.0 (2026-12-10)
 
 ### Changed
