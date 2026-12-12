@@ -40,7 +40,7 @@ export async function tasksCommand(ctx: ExtensionCommandContext): Promise<void> 
 	const tasks = listed;
 	const notify = (msg: string, level: "info" | "warning" = "info") => {
 		if (ctx.hasUI) sharedNotify(ctx, msg, level);
-		else console.log(`bg-shell: ${msg}`);
+		else process.stdout.write(`bg-shell: ${msg}\n`);
 	};
 	if (tasks().length === 0) return void notify("No background tasks.");
 	if (!ctx.hasUI) return ctx.ui.notify(tasks().map(taskLine).join("\n"), "info");

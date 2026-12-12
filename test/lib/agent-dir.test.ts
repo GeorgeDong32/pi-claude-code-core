@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { getAgentDir } from "@earendil-works/pi-coding-agent";
+import { defaultDiagLogPath } from "../../lib/diag.ts";
 import { agentDir, sessionsDirFor } from "../../lib/agent-paths.ts";
 import { getConfigPath, setConfigPath } from "../../extensions/modes/config.ts";
 import { getModelsPath, setModelsPath } from "../../extensions/modes/profiles.ts";
@@ -46,6 +47,7 @@ describe("core follows the host's agent dir (--agent-dir / PI_CODING_AGENT_DIR)"
 		expect(getModelsPath()).toBe(join(moved, "model-profiles.json"));
 		setCoreEconomyPath(undefined);
 		expect(stateRoot()).toBe(join(moved, "cc-core", "logs", "bg-shell"));
+		expect(defaultDiagLogPath()).toBe(join(moved, "logs", "pi-claude-code-core.log"));
 		setReviewConfigPath(undefined);
 		expect(reviewConfigPath()).toBe(join(moved, "pi-review.json"));
 	});

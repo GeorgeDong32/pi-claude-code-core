@@ -2,6 +2,7 @@ import { existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, writeFile
 import { createHash } from "node:crypto"
 import path from "node:path"
 import { expandUserPath, getProjectId } from "./path-safety.ts"
+import { diag, errorText } from "../../lib/diag.ts"
 
 export interface TodoItem {
 	step: number;
@@ -128,7 +129,7 @@ export function ensurePlanFile(cwd: string): string {
 			writeFileSync(filePath, PLAN_FILE_TEMPLATE, { mode: 0o644 })
 		}
 	} catch (err) {
-		console.warn("[permission-modes] Failed to ensure plan file:", err)
+		diag.warn(`[permission-modes] Failed to ensure plan file: ${errorText(err)}`)
 	}
 	return filePath
 }

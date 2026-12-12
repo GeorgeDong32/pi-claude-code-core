@@ -5,6 +5,7 @@ import { join } from "node:path";
 
 import { FakeHost, clearCoreGlobals, snapshotCoreGlobals } from "../../../test/contracts/fake-host.ts";
 import { resetCoreBusForTests } from "../../../extensions/bus.ts";
+import { setDiagSinkForTest } from "../../../lib/diag.ts";
 import { targets } from "../../../test/contracts/targets.ts";
 import {
 	canonicalizeMcpTool,
@@ -599,8 +600,7 @@ describe("P3-1 S4: web-gov override via readJson + cache", () => {
 		const file = join(home, ".pi", "agent", "pi-core-web.json");
 		writeFileSync(file, "not json at all");
 		const warns: string[] = [];
-		const origWarn = console.warn;
-		console.warn = (m: string) => warns.push(m);
+		const previousSink = setDiagSinkForTest((_level, message) => warns.push(message));
 		try {
 			const first = loadPreapprovedDomains(join(home, ".pi", "agent"));
 			expect(first).toEqual(BUILTIN_PREAPPROVED);
@@ -609,7 +609,7 @@ describe("P3-1 S4: web-gov override via readJson + cache", () => {
 			expect(second).toEqual(BUILTIN_PREAPPROVED);
 			expect(warns.length).toBe(1);
 		} finally {
-			console.warn = origWarn;
+			setDiagSinkForTest(previousSink);
 		}
 		writeFileSync(file, JSON.stringify({ preapprovedDomains: ["fresh.example"] }));
 		expect(loadPreapprovedDomains(join(home, ".pi", "agent"))).toEqual(["fresh.example"]);
@@ -618,13 +618,12 @@ describe("P3-1 S4: web-gov override via readJson + cache", () => {
 	it("missing override falls back silently (no warn)", () => {
 		const home = mkdtempSync(join(tmpdir(), "web-s4b-"));
 		const warns: string[] = [];
-		const origWarn = console.warn;
-		console.warn = (m: string) => warns.push(m);
+		const previousSink = setDiagSinkForTest((_level, message) => warns.push(message));
 		try {
 			expect(loadPreapprovedDomains(join(home, ".pi", "agent"))).toEqual(BUILTIN_PREAPPROVED);
 			expect(warns).toEqual([]);
 		} finally {
-			console.warn = origWarn;
+			setDiagSinkForTest(previousSink);
 		}
 	});
 

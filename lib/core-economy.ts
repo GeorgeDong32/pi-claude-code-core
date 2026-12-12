@@ -1,6 +1,7 @@
 import { join } from "node:path";
 
 import { readJson } from "./settings.ts";
+import { diag } from "./diag.ts";
 import { coreAgentDir } from "./agent-dir.ts";
 
 export interface NotesIndexConfig {
@@ -41,7 +42,7 @@ export function loadCoreEconomy(): CoreEconomyConfig {
 	const path = configPath ?? join(coreAgentDir(), "core-economy.json");
 	const parsed = readJson<Partial<CoreEconomyConfig>>(path, {}, (reason) => {
 		if (reason === "missing") return;
-		console.warn(`[core-economy] ${reason} config ignored; defaults apply`);
+		diag.warn(`[core-economy] ${reason} config ignored; defaults apply`);
 	});
 	const raw = parsed.notesIndex as Partial<NotesIndexConfig> | undefined;
 	const notesIndex = raw && typeof raw === "object" ? raw : {};

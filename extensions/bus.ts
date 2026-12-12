@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { CoreSnapshot, CoreCommand, CoreCommandResult } from "../types/index.d.mts";
+import { diag, errorText } from "../lib/diag.ts";
 
 export type { CoreSnapshot, CoreCommand, CoreCommandResult };
 
@@ -112,7 +113,7 @@ export function createCoreBus(): CoreBus {
 				try {
 					listener();
 				} catch (error) {
-					console.warn("[core-bus] listener failed:", error);
+					diag.warn(`[core-bus] listener failed: ${errorText(error)}`);
 				}
 			}
 			return current;

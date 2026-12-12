@@ -7,6 +7,7 @@ import test from "node:test";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 
 import { coreBus, resetCoreBusForTests } from "../../../bus.ts";
+import { setDiagSinkForTest } from "../../../../lib/diag.ts";
 import createObservationPackExtension from "../index.ts";
 
 const THRESHOLD_PLUS = "z".repeat(11 * 1024);
@@ -64,10 +65,9 @@ test("BH-E3c: a throw inside the context handler fails open — unmodified conte
 	resetCoreBusForTests();
 	const { handler } = captureContextHandler();
 	const errors: string[] = [];
-	const originalError = console.error;
-	console.error = ((message?: unknown) => {
-		errors.push(String(message));
-	}) as typeof console.error;
+	const previousSink = setDiagSinkForTest((_level, message) => {
+		errors.push(message);
+	});
 	try {
 		const broken = await handler({ type: "context", messages: [largeToolResult()] }, brokenCtx());
 		assert.equal(broken, undefined, "a throwing handler body fails open to the unmodified context");
@@ -93,7 +93,7 @@ test("BH-E3c: a throw inside the context handler fails open — unmodified conte
 		}
 		assert.ok(sawPlaceholder, "projection still works after the failed request");
 	} finally {
-		console.error = originalError;
+		setDiagSinkForTest(previousSink);
 		resetCoreBusForTests();
 	}
 });

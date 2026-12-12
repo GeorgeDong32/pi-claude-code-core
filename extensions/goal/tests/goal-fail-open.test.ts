@@ -6,6 +6,7 @@ import test from "node:test";
 
 import { FakeHost, clearCoreGlobals, restoreCoreGlobals, snapshotCoreGlobals } from "../../../test/contracts/fake-host.ts";
 import { resetCoreBusForTests } from "../../bus.ts";
+import { setDiagSinkForTest } from "../../../lib/diag.ts";
 import goalExtension from "../goal.ts";
 import { GOAL_MODE_SKELETON } from "../prompts/goal-prompts.ts";
 
@@ -42,10 +43,9 @@ test("W-PR2.1: a host API throwing inside a goal hook fails open — no rejectio
 		},
 	};
 	const errors: string[] = [];
-	const originalError = console.error;
-	console.error = (...args: unknown[]) => {
-		errors.push(args.map(String).join(" "));
-	};
+	const previousSink = setDiagSinkForTest((_level, message) => {
+		errors.push(message);
+	});
 	try {
 		await host.fire("session_start", { reason: "new" }, ctx as never).catch(() => {});
 		const started = await host.fire("before_agent_start", { systemPrompt: "base", prompt: "hello", messageType: "user" }, ctx as never);
@@ -61,7 +61,7 @@ test("W-PR2.1: a host API throwing inside a goal hook fails open — no rejectio
 		await host.fire("session_compact", {}, ctx as never);
 		assert.ok(errors.some((line) => line.includes("[goal]") && line.includes("failed open")), `expected a fail-open log, saw ${JSON.stringify(errors)}`);
 	} finally {
-		console.error = originalError;
+		setDiagSinkForTest(previousSink);
 		rmSync(home, { recursive: true, force: true });
 		rmSync(cwd, { recursive: true, force: true });
 	}

@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { fauxAssistantMessage, fauxText, fauxToolCall } from "@earendil-works/pi-ai";
 import { createCompactionHost } from "./support/compaction-host.ts";
+import { setDiagSinkForTest } from "../../lib/diag.ts";
 import { parseCarriedDirectives } from "../../extensions/compaction/ledger/directives.ts";
 
 const summaryControl = vi.hoisted(() => ({
@@ -127,9 +128,9 @@ describe("R1/R3/R4: pre-release review integrity guards", () => {
 		let release = () => {};
 		summaryControl.wait = new Promise<void>((resolve) => { release = resolve; });
 		summaryControl.summary = `## History\nPRIVATE_SENTINEL_IN_SUMMARY ${"h".repeat(500)}\n\n## State\nSynthetic state.`;
-		const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
-		const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
-		const logSpy = vi.spyOn(console, "log").mockImplementation(() => {});
+		// Diagnostics go to the diag log, so the log is what the probes must not reach.
+		const lines: string[] = [];
+		const previousSink = setDiagSinkForTest((_level, message) => lines.push(message));
 		const host = await createCompactionHost({
 			model: WINDOW,
 			settingsOverrides: PI_SMALL,
@@ -154,15 +155,11 @@ describe("R1/R3/R4: pre-release review integrity guards", () => {
 					&& (e as { data?: { event?: string } }).data?.event === "fallback-start",
 			);
 			expect(fallbackRan).toBe(true);
-			const lines = [...errorSpy.mock.calls, ...warnSpy.mock.calls, ...logSpy.mock.calls]
-				.map((args) => args.map(String).join(" "));
 			expect(lines.filter((l) => l.includes("[sc-debug]") || l.includes("[compaction]"))).toHaveLength(0);
 			expect(lines.some((l) => l.includes("PRIVATE_SENTINEL_IN_SUMMARY"))).toBe(false);
 		} finally {
 			release();
-			errorSpy.mockRestore();
-			warnSpy.mockRestore();
-			logSpy.mockRestore();
+			setDiagSinkForTest(previousSink);
 			if (previousDebug === undefined) delete process.env.SC_DEBUG;
 			else process.env.SC_DEBUG = previousDebug;
 			host.cleanup();

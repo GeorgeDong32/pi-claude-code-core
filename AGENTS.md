@@ -107,6 +107,11 @@ contract table), published types in `types/`, architecture docs per module in
   API contract. `scripts/lint-comments.mjs` (part of `pnpm run check`) rejects
   banners, dates, sermon markers, suppressions, commented-out code and long
   file headers. When you change behavior, update the matching doc in `docs/`.
+  `scripts/lint-console.mjs` (also part of `pnpm run check`) rejects
+  `console.*` in runtime code under `extensions/` and `lib/`: pi has no
+  extension logger and never redirects stderr, so a console call lands on the
+  tty inside the fullscreen editor. Diagnostics go through `diag.warn` /
+  `diag.error` (`lib/diag.ts`), appended to `<agent dir>/logs/pi-claude-code-core.log`.
 - **English code comments**; project log docs (`PROGRESS.md`, `DEVIATIONS.md`,
   `OPEN-QUESTIONS.md`) are Chinese. Architecture docs are bilingual, split by
   language under `docs/en/` and `docs/zh/` — keep both sides in sync when

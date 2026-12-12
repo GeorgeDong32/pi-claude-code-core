@@ -22,6 +22,7 @@ import { checkAutoRisk } from "./auto-risk.ts";
 import { extractEmbeddedCommandInputs } from "./fusion-tools.ts";
 import { readBranchEntries } from "../../lib/session-branch.ts";
 import { appendSessionUsage, withUsageRecording } from "../../lib/usage-report.ts";
+import { diag } from "../../lib/diag.ts";
 import { isAutoFallbackBash, isSafeCommand } from "./bash-analysis.ts";
 import { isOutsideCwd } from "./path-safety.ts";
 
@@ -48,12 +49,12 @@ export function createAutoEngine(deps: AutoEngineDeps) {
     const message = classifierErrorMessage(err);
     const line = `[permission-modes] Classifier unavailable (${attempt}/${MAX_CLASSIFIER_FAILURES}): ${message}`;
     if (debug) {
-      console.warn(line);
-      if (err instanceof Error && err.stack) console.debug(err.stack);
+      diag.warn(line);
+      if (err instanceof Error && err.stack) diag.warn(err.stack);
       return;
     }
     if (attempt >= MAX_CLASSIFIER_FAILURES) {
-      console.warn(line);
+      diag.warn(line);
     }
   }
 
@@ -123,7 +124,7 @@ export function createAutoEngine(deps: AutoEngineDeps) {
         attempts: MAX_CLASSIFIER_FAILURES,
         onRetry: (n, err) => {
           if (process.env.PERMISSION_MODES_CLASSIFIER_DEBUG === "1") {
-            console.debug(
+            diag.warn(
               `[permission-modes] Classifier retry (${n}/${MAX_CLASSIFIER_FAILURES}): ${classifierErrorMessage(err)}`,
             );
           }

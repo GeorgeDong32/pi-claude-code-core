@@ -3,6 +3,7 @@ import { existsSync, readFileSync } from "node:fs";
 import type { ExtensionAPI, ExtensionCommandContext } from "@earendil-works/pi-coding-agent";
 
 import { coreBus } from "../bus.js";
+import { diag } from "../../lib/diag.ts";
 import { parseReviewArgs } from "./src/cli-args.js";
 import {
 	DEFAULT_CONFIG,
@@ -61,7 +62,7 @@ export default function (pi: ExtensionAPI) {
 	pi.on("session_start", () => {
 		if (busReviewStatus() === "running") reconcileIdle();
 		if (!subagentToolAvailable() && !degradedNoticeShown) {
-			console.log(`pi-review: ${degradationNotice()}`);
+			diag.warn(`pi-review: ${degradationNotice()}`);
 		}
 	});
 	pi.on("message_start", (event) => {
@@ -91,7 +92,7 @@ export default function (pi: ExtensionAPI) {
 		handler: async (args, ctx) => {
 			const notify = (msg: string, level: "info" | "warning" | "error" = "info") => {
 				if (ctx.hasUI) sharedNotify(ctx, msg, level);
-				else console.log(`pi-review: ${msg}`);
+				else process.stdout.write(`pi-review: ${msg}\n`);
 			};
 
 			if (!checkSubagentAvailability()) {

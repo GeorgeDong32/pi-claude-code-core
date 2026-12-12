@@ -1,4 +1,5 @@
 import { remember } from "../../lib/bounded-map.ts"
+import { diag } from "../../lib/diag.ts"
 import { existsSync, readFileSync, statSync } from "node:fs"
 import { join } from "node:path"
 import type { ModelRegistry } from "@earendil-works/pi-coding-agent"
@@ -560,10 +561,7 @@ async function classifyWithStagePipeline(opts: {
 		if (!verdict) {
 			const text = extractClassifierResponseText(message.content)
 			if (opts.debug && text) {
-				console.debug(
-					"[permission-modes] Classifier tool-stage raw text:",
-					text.slice(0, 2000),
-				)
+				diag.warn(`[permission-modes] Classifier tool-stage raw text: ${text.slice(0, 2000)}`)
 			}
 			throw new Error("Classifier returned unparseable tool result")
 		}
@@ -609,10 +607,7 @@ async function classifyWithStagePipeline(opts: {
 		const verdict = parseClassifierResponse(text, stage)
 		if (!verdict) {
 			if (opts.debug) {
-				console.debug(
-					"[permission-modes] Classifier XML raw:",
-					text.slice(0, 2000),
-				)
+				diag.warn(`[permission-modes] Classifier XML raw: ${text.slice(0, 2000)}`)
 			}
 			throw new Error("Classifier returned unparseable XML/JSON")
 		}
@@ -733,15 +728,14 @@ export async function classifyToolCall(opts: {
 		})
 
 		if (opts.debug) {
-			console.debug(
-				"[permission-modes] Classifier request:",
-				JSON.stringify({
+			diag.warn(
+				`[permission-modes] Classifier request: ${JSON.stringify({
 					model: opts.modelRef,
 					tool: opts.pendingTool.name,
 					stage,
 					systemChars: systemPrompt.length,
 					userChars: userPrompt.length,
-				}),
+				})}`,
 			)
 		}
 
@@ -758,10 +752,7 @@ export async function classifyToolCall(opts: {
 		})
 
 		if (opts.debug) {
-			console.debug(
-				"[permission-modes] Classifier verdict:",
-				JSON.stringify(verdict),
-			)
+			diag.warn(`[permission-modes] Classifier verdict: ${JSON.stringify(verdict)}`)
 		}
 		if (verdictCache.size >= VERDICT_CACHE_MAX) {
 			verdictCache.delete(verdictCache.keys().next().value as string)

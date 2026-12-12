@@ -1,4 +1,6 @@
 
+import { diag } from "./diag.ts";
+
 export const MIN_PI_VERSION = "0.87.0";
 
 export interface PiCompatInputs {
@@ -71,7 +73,7 @@ export function degradeEconomyModule(args: {
 	const assessment = assessEconomyModule(args.compat, args.label);
 	if (assessment.enabled) return true;
 	if (args.notify) args.notify(assessment.warning!);
-	else console.warn(assessment.warning);
+	else diag.warn(assessment.warning!);
 	args.publish(assessment.footerLine!);
 	return false;
 }

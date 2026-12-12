@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { randomUUID } from "node:crypto";
 
 import { versionAtLeast } from "../../lib/pi-compat.ts";
+import { diag } from "../../lib/diag.ts";
 import { compactionLedgerProvider, notifyAfter, notifyBefore } from "../../lib/compaction-seam.ts";
 import { appendSessionUsage, withUsageRecording } from "../../lib/usage-report.ts";
 import type { GoalLedgerState } from "./ledger/types.ts";
@@ -89,10 +90,10 @@ export default function compactionController(pi: ExtensionAPI): void {
 		if (ctx) setCompactionSettingsPath(join(agentDirOf(ctx), "core-compaction.json"));
 		const loaded = loadCompactionSettings();
 		settings = loaded.settings;
-		for (const warning of loaded.warned) console.warn(`[compaction] ${warning}`);
+		for (const warning of loaded.warned) diag.warn(`[compaction] ${warning}`);
 		const versionOk = versionAtLeast(VERSION, "1.5.0");
 		if (!versionOk && !compatWarningShown) {
-			console.warn(`[compaction] pi ${VERSION} < 1.5.0 — controller forced off`);
+			diag.warn(`[compaction] pi ${VERSION} < 1.5.0 — controller forced off`);
 			compatWarningShown = true;
 		}
 		resolvedMode = versionOk

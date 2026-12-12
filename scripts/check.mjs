@@ -14,6 +14,7 @@ function runTsc(args) {
 }
 
 execFileSync(process.execPath, [join(repoRoot, "scripts", "lint-comments.mjs")], { stdio: "inherit" });
+execFileSync(process.execPath, [join(repoRoot, "scripts", "lint-console.mjs")], { stdio: "inherit" });
 
 const main = runTsc(["-p", "tsconfig.json"]);
 if (!main.ok) {

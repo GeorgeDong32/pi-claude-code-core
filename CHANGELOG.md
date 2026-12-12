@@ -4,6 +4,10 @@
 
 - **依赖**：`@earendil-works/{pi-agent-core,pi-ai,pi-coding-agent,pi-tui}` devDependencies 1.8.0 → 1.10.0（peer 范围不变）；唯一的适配是 modes 测试的 fake host 补 `registerPendingNamespace` / `getPendingNamespaces` 两个 no-op。pi 1.9.0 起 codemode-only 工具的描述不再进 `codemode` 工具描述：系统提示的 `codemode` 段只列工具名，签名经 `api()` 查询（或调大 `codemode.inlineBudget`）；同一 core 树在真实 1.10.0 宿主上每请求的工具面实测少约 1,440 estTok。
 
+### Fixed
+
+- **诊断不再写终端**：pi 没有扩展日志接口也不重定向 stderr，扩展里的 `console.*` 会直接打到 tty、印在全屏编辑器的输入框里（典型现象：observation-pack 的 fail-open 行每次 LLM 调用重打一遍）。`extensions/` 与 `lib/` 运行路径的 39 处 `console.*` 全部改为 `lib/diag.ts` 的 `diag.warn` / `diag.error`，单行追加到 `<agent dir>/logs/pi-claude-code-core.log`（2 MiB 轮转为 `.log.1`，永不抛错、永不回退 stdio）；新增 `scripts/lint-console.mjs` 禁止运行时代码再出现 `console.*`。observation-pack 的 fail-open 诊断改为每会话每个原因只记 1 条（fail-open 行为不变，不覆盖被外部修改的对象文件）。headless（`!ctx.hasUI`）下 `/permissions`、`/bg`、`/review` 的命令输出仍走 stdout，不经 `console`。分类器的 `PERMISSION_MODES_CLASSIFIER_DEBUG` 调试输出现在也在该日志文件里。
+
 ## 0.8.0 (2026-12-10)
 
 ### Changed

@@ -3,6 +3,7 @@ import { join } from "node:path"
 
 import type { AutoModeRules } from "./classifier-prompt.ts"
 import { coreAgentDir } from "../../lib/agent-dir.ts";
+import { diag } from "../../lib/diag.ts";
 
 export type ClassifierStage = "tool" | "single" | "fast" | "both" | "thinking"
 
@@ -90,7 +91,7 @@ export function loadPermissionModesConfig(): PermissionModesConfig {
 		return sanitizePermissionModesConfig(
 			readJsonCached<PermissionModesConfig>(getConfigPath(), {}, (reason) => {
 				if (reason === "malformed" || reason === "non-object") {
-					console.warn(`[permission-modes] Failed to load ${getConfigPath()}: invalid JSON`)
+					diag.warn(`[permission-modes] Failed to load ${getConfigPath()}: invalid JSON`)
 				}
 			}),
 		)
@@ -105,7 +106,7 @@ let warnedNonStringRule = false
 function warnNonStringRuleOnce(message: string): void {
 	if (warnedNonStringRule) return
 	warnedNonStringRule = true
-	console.warn(message)
+	diag.warn(message)
 }
 
 function stringList(value: unknown, field: string): string[] | undefined {

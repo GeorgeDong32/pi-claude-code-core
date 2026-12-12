@@ -2,6 +2,7 @@ import { describe, expect, it, beforeEach, afterEach, vi } from "vitest"
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { tmpdir } from "node:os"
+import { setDiagSinkForTest } from "../../lib/diag.ts"
 
 import {
 	getActiveProfileName,
@@ -294,10 +295,11 @@ describe("loadModelProfiles (with tmpfile fixture)", () => {
 
 	it("returns {} and warns when file is malformed JSON", () => {
 		writeFileSync(tmpFile, "{ this is not json")
-		const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {})
+		const lines: string[] = []
+		const previousSink = setDiagSinkForTest((_level, message) => lines.push(message))
 		expect(loadModelProfiles()).toEqual({})
-		expect(warnSpy).toHaveBeenCalled()
-		warnSpy.mockRestore()
+		expect(lines).toEqual([expect.stringContaining("invalid JSON")])
+		setDiagSinkForTest(previousSink)
 	})
 
 	it("returns {} when file is empty", () => {

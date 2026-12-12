@@ -45,7 +45,8 @@ for (const dir of nodeTestDirs) {
 	}
 	console.log(`\n[run-tests] node:test → ${dir}`);
 	try {
-		execFileSync(bin("tsx"), ["--test", ...files], { stdio: "inherit", cwd: root });
+		// The preload keeps node:test runs off the real agent dir's diag log, as test/support/diag-sink.ts does for vitest.
+		execFileSync(bin("tsx"), ["--test", "--import", join(root, "test", "support", "diag-sink.ts"), ...files], { stdio: "inherit", cwd: root });
 	} catch {
 		failed = true;
 	}

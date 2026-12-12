@@ -4,6 +4,7 @@ import { readJson, writeJsonAtomic } from "../../lib/settings.ts"
 import { parseModelId as parseModelIdShared } from "../../lib/model-id.ts"
 import { join } from "node:path"
 import { coreAgentDir } from "../../lib/agent-dir.ts";
+import { diag, errorText } from "../../lib/diag.ts";
 
 export interface ModeConfig {
 	model?: string
@@ -47,7 +48,7 @@ export function parseModelId(
 function readConfigFromDisk(): ModelProfilesConfig {
 	return readJson<ModelProfilesConfig>(getModelsPath(), {}, (reason) => {
 		if (reason === "malformed" || reason === "non-object") {
-			console.warn(`[permission-modes] Failed to load ${getModelsPath()}: invalid JSON`)
+			diag.warn(`[permission-modes] Failed to load ${getModelsPath()}: invalid JSON`)
 		}
 	})
 }
@@ -79,12 +80,9 @@ export function ensureModelProfilesConfig(): ModelProfilesConfig {
 
 	try {
 		writeJsonAtomic(getModelsPath(), defaults, { mode: 0o600 })
-		console.log(`[permission-modes] Created ${getModelsPath()} with defaults`)
+		diag.warn(`[permission-modes] Created ${getModelsPath()} with defaults`)
 	} catch (err) {
-		console.warn(
-			`[permission-modes] Failed to create ${getModelsPath()}:`,
-			err,
-		)
+		diag.warn(`[permission-modes] Failed to create ${getModelsPath()}: ${errorText(err)}`)
 	}
 
 	return defaults
@@ -162,7 +160,7 @@ let warnedRetiredKeys = false
 function warnRetiredKeys(entry: ModeConfig): void {
 	if (warnedRetiredKeys || !("skills" in entry || "tools" in entry)) return
 	warnedRetiredKeys = true
-	console.warn(
+	diag.warn(
 		"[permission-modes] model-profiles.json: the per-mode `skills` and `tools` keys are retired and ignored " +
 			"(skills stay listed in every mode; plan mode gates tools at call time).",
 	)

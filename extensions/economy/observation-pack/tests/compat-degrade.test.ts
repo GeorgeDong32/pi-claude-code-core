@@ -3,6 +3,7 @@ import test from "node:test";
 
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { coreBus, resetCoreBusForTests } from "../../../bus.ts";
+import { setDiagSinkForTest } from "../../../../lib/diag.ts";
 import createObservationPackExtension from "../index.ts";
 
 function fakePi(): { pi: ExtensionAPI; handlers: { count: number }; sessionStart: () => void } {
@@ -23,14 +24,13 @@ test("B5 (P1-1): old host self-disables — load-time warn only, footer publishe
 	resetCoreBusForTests();
 	const { pi, handlers, sessionStart } = fakePi();
 	const warns: string[] = [];
-	const originalWarn = console.warn;
-	console.warn = (m: string) => {
-		warns.push(m);
-	};
+	const previousSink = setDiagSinkForTest((_level, message) => {
+		warns.push(message);
+	});
 	try {
 		createObservationPackExtension({ version: "0.85.0" })(pi);
 	} finally {
-		console.warn = originalWarn;
+		setDiagSinkForTest(previousSink);
 	}
 	assert.equal(handlers.count, 1);
 	assert.equal(warns.length, 1);

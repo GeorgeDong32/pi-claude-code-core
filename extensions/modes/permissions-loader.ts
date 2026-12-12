@@ -1,6 +1,7 @@
 
 import { existsSync, mkdirSync, readFileSync, statSync } from "node:fs"
 import { remember } from "../../lib/bounded-map.ts"
+import { diag, errorText } from "../../lib/diag.ts"
 import { spawnSync } from "node:child_process"
 import { readJson, readJsonCached, writeJsonAtomic } from "../../lib/settings.ts"
 import path from "node:path"
@@ -51,7 +52,7 @@ function readJsonFile(filePath: string): PermissionsConfig | null {
 		{} as { permissions?: PermissionsConfig } & PermissionsConfig,
 		(reason) => {
 			if (reason === "malformed" || reason === "non-object") {
-				console.warn(`[permission-modes] Failed to read ${filePath}: invalid JSON`)
+				diag.warn(`[permission-modes] Failed to read ${filePath}: invalid JSON`)
 			}
 		},
 	)
@@ -133,7 +134,7 @@ function writePermissionsToFile(
 			if (reason === "malformed" || reason === "non-object") corrupted = true
 		})
 		if (corrupted) {
-			console.warn(`[permission-modes] Failed to write ${filePath}: invalid JSON`)
+			diag.warn(`[permission-modes] Failed to write ${filePath}: invalid JSON`)
 			return false
 		}
 
@@ -172,7 +173,7 @@ function writePermissionsToFile(
 		invalidatePermissionRulesCache()
 		return true
 	} catch (err) {
-		console.warn(`[permission-modes] Failed to write ${filePath}:`, err)
+		diag.warn(`[permission-modes] Failed to write ${filePath}: ${errorText(err)}`)
 		return false
 	}
 }

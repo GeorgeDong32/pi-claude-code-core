@@ -4,6 +4,7 @@ import { VERSION } from "@earendil-works/pi-coding-agent";
 import type { ExtensionAPI, ExtensionContext, ExtensionFactory } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 import { assessEconomyModule, probePiCompat } from "../../../lib/pi-compat.ts";
+import { diag } from "../../../lib/diag.ts";
 import { setFooterLine } from "../../ui/footer-lines.ts";
 import { coreBus } from "../../bus.ts";
 import { createLedger, type Ledger } from "./ledger.ts";
@@ -56,7 +57,7 @@ export function createObservationPackExtension(hostExports: {
 		const compat = probePiCompat({ version: hostExports.version ?? VERSION });
 		const assessment = assessEconomyModule(compat, "observation-pack");
 		if (!assessment.enabled) {
-			console.warn(assessment.warning);
+			diag.warn(assessment.warning!);
 			pi.on("session_start", () => {
 				setFooterLine("observation-pack", assessment.footerLine);
 			});
@@ -65,12 +66,14 @@ export function createObservationPackExtension(hostExports: {
 
 		const ledgers = new Map<string, Ledger>();
 		const projectionState = createProjectionState();
+		const failOpenReported = new Set<string>();
 		let noSessionWarned = false;
 		let pruneAfterProjection = false;
 
 		const resetState = () => {
 			resetProjectionState(projectionState);
 			ledgers.clear();
+			failOpenReported.clear();
 			pruneAfterProjection = false;
 		};
 		pi.on("session_start", resetState);
@@ -143,7 +146,7 @@ export function createObservationPackExtension(hostExports: {
 				if (!root) {
 					if (!noSessionWarned) {
 						noSessionWarned = true;
-						console.warn("[observation-pack] no persistent session directory; projection disabled for this session");
+						diag.warn("[observation-pack] no persistent session directory; projection disabled for this session");
 					}
 					return undefined;
 				}
@@ -162,9 +165,12 @@ export function createObservationPackExtension(hostExports: {
 					pruneProjectionState(projectionState, activeMemoKeys(event.messages, root));
 				}
 				for (const reason of outcome.failOpenReasons) {
-					console.error(`[observation-pack] fail-open for tool result: ${reason}`);
+					// The same mismatch is re-found on every LLM call until the file is fixed; report it once per session.
+					if (failOpenReported.has(reason)) continue;
+					failOpenReported.add(reason);
+					diag.error(`[observation-pack] fail-open for tool result: ${reason}`);
 				}
-				if (outcome.sentinelWarning !== null) console.warn(outcome.sentinelWarning);
+				if (outcome.sentinelWarning !== null) diag.warn(outcome.sentinelWarning);
 				if (outcome.counters !== null) {
 					coreBus().publish({
 						observation: {
@@ -177,7 +183,7 @@ export function createObservationPackExtension(hostExports: {
 				return { messages: [...outcome.messages] };
 			} catch (error) {
 				try {
-					console.error(`[observation-pack] context projection failed open: ${error instanceof Error ? error.message : String(error)}`);
+					diag.error(`[observation-pack] context projection failed open: ${error instanceof Error ? error.message : String(error)}`);
 				} catch {
 				}
 				return undefined;

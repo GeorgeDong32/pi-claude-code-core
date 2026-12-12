@@ -7,6 +7,7 @@ import type { PermissionRule } from "../permissions.ts";
 import { registerRuleFamily, type RuleFamily } from "../rule-families.ts";
 import { canonicalizeMcpTool, directKnownServersFromEnv } from "./mcp/family.ts";
 import { coreAgentDir } from "../../../lib/agent-dir.ts";
+import { diag } from "../../../lib/diag.ts";
 
 export const BUILTIN_PREAPPROVED = [
 	"developer.mozilla.org",
@@ -44,7 +45,7 @@ export function loadPreapprovedDomains(agentDir = coreAgentDir()): string[] {
 	if (cached && cached.fingerprint === fp) return cached.value;
 	const parsed = readJson<{ preapprovedDomains?: unknown }>(override, {} as { preapprovedDomains?: unknown }, (reason) => {
 		if (reason === "malformed" || reason === "non-object") {
-			console.warn(`[web-gov] Failed to read ${override}: invalid JSON — using the builtin preapproved list`);
+			diag.warn(`[web-gov] Failed to read ${override}: invalid JSON — using the builtin preapproved list`);
 		}
 	});
 	const value = Array.isArray(parsed.preapprovedDomains)

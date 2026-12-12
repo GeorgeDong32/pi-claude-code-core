@@ -11,6 +11,7 @@ import {
 } from "@earendil-works/pi-coding-agent";
 import type { AgentToolResult } from "@earendil-works/pi-agent-core";
 import { assessEconomyModule, probePiCompat } from "../../../lib/pi-compat.ts";
+import { diag } from "../../../lib/diag.ts";
 import { coreBus } from "../../bus.ts";
 import { setFooterLine } from "../../ui/footer-lines.ts";
 import { withFusedFileQueue } from "./file-queue.ts";
@@ -55,7 +56,7 @@ export function createActionFusionExtension(options: ActionFusionOptions = {}): 
 		});
 		const assessment = assessEconomyModule(compat, "action-fusion");
 		if (!assessment.enabled) {
-			console.warn(assessment.warning);
+			diag.warn(assessment.warning!);
 			pi.on("session_start", () => {
 				setFooterLine("action-fusion", assessment.footerLine);
 			});
@@ -84,7 +85,7 @@ export function createActionFusionExtension(options: ActionFusionOptions = {}): 
 					.getAllTools()
 					.find((tool) => tool.name === "edit") as { parameters?: { properties?: Record<string, unknown> } } | undefined;
 				if (edit && !("then_run" in (edit.parameters?.properties ?? {}))) {
-					console.warn("[action-fusion] edit schema is missing then_run after registration — host override semantics may have changed");
+					diag.warn("[action-fusion] edit schema is missing then_run after registration — host override semantics may have changed");
 				}
 			} catch {
 			}

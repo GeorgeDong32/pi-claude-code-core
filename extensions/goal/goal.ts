@@ -20,6 +20,7 @@ import type {
 } from "@earendil-works/pi-coding-agent";
 import { notify as uiNotify } from "../ui/notify.ts";
 import { isSubagentChildProcess } from "../../lib/subagent.ts";
+import { diag } from "../../lib/diag.ts";
 import { coreBus } from "../bus.ts";
 import { registerCompactionLedgerProvider, registerCompactionSubscriber, type CompactionGoalLedgerView } from "../../lib/compaction-seam.ts";
 
@@ -206,7 +207,7 @@ export default function goalExtension(pi: ExtensionAPI, deps: { now?: () => numb
 			try {
 				return await handler(event, ctx);
 			} catch (error) {
-				console.error(`[goal] hook failed open: ${error instanceof Error ? error.message : String(error)}`);
+				diag.error(`[goal] hook failed open: ${error instanceof Error ? error.message : String(error)}`);
 				return fallback?.(event);
 			}
 		};

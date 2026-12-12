@@ -11,6 +11,7 @@ import { createFallbackAdapter } from "../ui/fallback.ts";
 import { coreBus, type CoreSnapshot } from "../bus.ts"
 import { clearSessionGrants, clearSessionState, listSessionGrants, setBypassIndicator } from "./rule-families.ts"
 import { registerCompactionSubscriber } from "../../lib/compaction-seam.ts";
+import { diag, errorText } from "../../lib/diag.ts";
 
 
 import {
@@ -104,7 +105,7 @@ export default function permissionModesExtension(pi: ExtensionAPI): void {
       );
     } catch (err) {
       // An announcement must never turn a permission decision into an error.
-      console.warn("[permission-modes] failed to send a modes event:", err);
+      diag.warn(`[permission-modes] failed to send a modes event: ${errorText(err)}`);
     }
   }
 
@@ -338,7 +339,7 @@ export default function permissionModesExtension(pi: ExtensionAPI): void {
           { triggerTurn: false },
         );
       } else {
-        console.log(text + grantsBlock.replace(/\\n/g, "\n"));
+        process.stdout.write(text + grantsBlock.replace(/\\n/g, "\n") + "\n");
       }
     },
   });
@@ -431,7 +432,7 @@ export default function permissionModesExtension(pi: ExtensionAPI): void {
         if (loopReason) return { block: true, reason: loopReason };
       }
     } catch (err) {
-      console.warn("[permission-modes] loop-guard check failed open:", err);
+      diag.warn(`[permission-modes] loop-guard check failed open: ${errorText(err)}`);
     }
     try {
       return await adjudicator.check({
@@ -440,7 +441,7 @@ export default function permissionModesExtension(pi: ExtensionAPI): void {
         input: (event.input ?? {}) as Record<string, unknown>,
       });
     } catch (err) {
-      console.warn("[permission-modes] permission check failed:", err);
+      diag.warn(`[permission-modes] permission check failed: ${errorText(err)}`);
       return {
         block: true,
         reason: `permission check failed: ${err instanceof Error ? err.message : String(err)}`,

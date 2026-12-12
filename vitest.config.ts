@@ -8,5 +8,6 @@ export default defineConfig({
 		// and run via `bun run contracts` (P0-CT-11) — same vitest, separate
 		// entry so the two suites can be run independently.
 		include: ["test/lib/**/*.test.ts", "extensions/modes/**/*.test.ts"],
+		setupFiles: ["test/support/diag-sink.ts"],
 	},
 });
