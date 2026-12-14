@@ -3382,6 +3382,18 @@ describe("BH-R3: flagged mv/cp is not denied by unrelated deny rules (end-to-end
 		expect(await callBash("cp -cR target ../rex-flow-fix3/target")).toBeUndefined()
 	})
 
+	it("cp --parents onto the agent dir prompts in bypass (review P1: the sources land under the target)", async () => {
+		const r = await callBash("cp --parents rules/example.md ~/.pi/agent/")
+		expect(r).toMatchObject({ block: true })
+		expect(String((r as { reason?: string }).reason)).toContain('unrecognized mv/cp flag "--parents"')
+	})
+
+	it("cp -t $DEST src prompts in bypass as a dynamic target directory (review P3)", async () => {
+		const r = await callBash("cp -t $DEST src")
+		expect(r).toMatchObject({ block: true })
+		expect(String((r as { reason?: string }).reason)).toContain('mv/cp target directory "$DEST"')
+	})
+
 	it("a rule-matching destination still denies (Edit(~/.ssh/**) via config)", async () => {
 		writeFileSync(
 			join(configTmp, "permission-modes.json"),

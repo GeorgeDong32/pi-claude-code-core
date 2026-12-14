@@ -1,5 +1,5 @@
 import type { PermissionVerdict } from "./permissions.ts";
-import { unverifiableFlagLabel } from "./bash-path-check.ts";
+import { isBashUnverifiableKind, unverifiableLabel, type BashUnverifiableKind } from "./bash-path-check.ts";
 
 export type Mode = "ask" | "plan" | "auto" | "bypass";
 
@@ -31,7 +31,7 @@ export interface AdjudicationFacts {
 	pathSensitive: boolean;
 	pathOutsideCwd: boolean;
 	pathCcSafety: boolean;
-	bashPathCheck: { path: string; kind: "redirect" | "argument" | "mv-cp-flag-form" } | null;
+	bashPathCheck: { path: string; kind: "redirect" | "argument" | BashUnverifiableKind } | null;
 	bashProtectedWrite: { target: string; kind: string } | null;
 	bashDenyRule: string | null;
 	bashFlagAsk: string | null;
@@ -64,7 +64,7 @@ export type Decision =
 
 
 function bashProtectedWritePrompt(w: { target: string; kind: string }): Decision {
-	if (w.kind === "mv-cp-flag-form") return bashFlagAskPrompt(unverifiableFlagLabel(w.target));
+	if (isBashUnverifiableKind(w.kind)) return bashFlagAskPrompt(unverifiableLabel({ kind: w.kind, value: w.target }));
 	return {
 		kind: "prompt",
 		flavor: "permission-options",
@@ -112,6 +112,9 @@ export function decide(f: AdjudicationFacts): Decision {
 			};
 		}
 		if (f.bashPathCheck) {
+			if (isBashUnverifiableKind(f.bashPathCheck.kind)) {
+				return bashFlagAskPrompt(unverifiableLabel({ kind: f.bashPathCheck.kind, value: f.bashPathCheck.path }));
+			}
 			return {
 				kind: "prompt",
 				flavor: "permission-options",

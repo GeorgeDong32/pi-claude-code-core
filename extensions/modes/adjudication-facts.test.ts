@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { createAdjudicationFacts } from "./adjudication-facts.ts";
+import { decide } from "./adjudicate.ts";
 import { loadMergedPermissionRules } from "./permissions-loader.ts";
 import { setConfigPath } from "./config.ts";
 import { getPlanFilePath } from "./plan.ts";
@@ -98,6 +99,33 @@ describe("adjudication facts raw pins (SR-4c)", () => {
 		);
 		expect(f.bashTiers).toEqual({ safe: false, autoApprovable: false });
 		expect(f.commandSensitive).toBe(true);
+	});
+
+	it("bypass, default bashPathChecks: an unrecognized mv/cp flag fills all three facts and decide() renders one prompt", () => {
+		const f = collect(() => "bypass", "bash", { command: "mv -z a b" });
+		const label = 'bash write targets unverifiable: unrecognized mv/cp flag "-z" — approve, or rewrite with explicit paths';
+		expect(f.bashPathCheck).toEqual({ path: "-z", kind: "mv-cp-flag-form" });
+		expect(f.bashProtectedWrite).toEqual({ target: "-z", kind: "mv-cp-flag-form" });
+		expect(f.bashFlagAsk).toBe(label);
+		expect(decide(f)).toEqual({ kind: "prompt", flavor: "permission-options", label, category: "sensitive-path" });
+	});
+
+	it("bypass, default bashPathChecks: cp --parents onto the agent dir prompts instead of allowing", () => {
+		const f = collect(() => "bypass", "bash", { command: "cp --parents rules/example.md ~/.pi/agent/" });
+		const label = 'bash write targets unverifiable: unrecognized mv/cp flag "--parents" — approve, or rewrite with explicit paths';
+		expect(f.bashPathCheck).toEqual({ path: "--parents", kind: "mv-cp-flag-form" });
+		expect(f.bashProtectedWrite).toEqual({ target: "--parents", kind: "mv-cp-flag-form" });
+		expect(f.bashFlagAsk).toBe(label);
+		expect(decide(f)).toEqual({ kind: "prompt", flavor: "permission-options", label, category: "sensitive-path" });
+	});
+
+	it("bypass, default bashPathChecks: a dynamic -t directory prompts as a dynamic target, not an unknown flag", () => {
+		const f = collect(() => "bypass", "bash", { command: "cp -t $DEST src" });
+		const label = 'bash write targets unverifiable: mv/cp target directory "$DEST" is not a literal path — approve, or rewrite with explicit paths';
+		expect(f.bashPathCheck).toEqual({ path: "$DEST", kind: "mv-cp-dynamic-target" });
+		expect(f.bashProtectedWrite).toEqual({ target: "$DEST", kind: "mv-cp-dynamic-target" });
+		expect(f.bashFlagAsk).toBe(label);
+		expect(decide(f)).toEqual({ kind: "prompt", flavor: "permission-options", label, category: "sensitive-path" });
 	});
 
 	it("bypass: `echo … >> ~/.bashrc` sets the W3 bashPathCheck redirect target", () => {

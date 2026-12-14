@@ -14,7 +14,7 @@ import {
 import {
 	checkBashDenyScan,
 	checkBashProtectedWrite,
-	unverifiableFlagLabel,
+	unverifiableLabel,
 	checkBashWriteTargets,
 	resolveBashPathChecks,
 	type BashProtectedWrite,
@@ -133,7 +133,7 @@ export function createAdjudicationFacts(deps: AdjudicationFactsDeps) {
 				bashDenyRule = `Denied by permission rule [${denyHit.source}]: ${denyHit.rule} — bash references denied path "${denyHit.path}". Adjust the rule, or scope/disable via bashPathChecks / PI_CORE_BASH_PATH_CHECKS.`;
 			}
 			if (flagEsc) {
-				bashFlagAsk = unverifiableFlagLabel(flagEsc.flag);
+				bashFlagAsk = unverifiableLabel(flagEsc);
 			}
 		}
 		const autoModeConfig = deps.getAutoModeConfig();

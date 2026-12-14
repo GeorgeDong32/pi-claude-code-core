@@ -155,7 +155,7 @@ describe("BH-R3: mv/cp flag analysis + remote heredoc bodies", () => {
 		expect(checkBashDenyHit("cp -cR a ~/.ssh/x", CWD, sshRule)).toMatchObject({ path: "~/.ssh/x" });
 	});
 	it("GNU long options are known: the valueless ones are harmless, --sparse consumes its value", () => {
-		for (const command of ["cp -s a b", "cp --symbolic-link a b", "cp --one-file-system a b", "cp --no-dereference a b", "cp --remove-destination a b", "cp --keep-directory-symlink a b", "cp --parents a b", "cp --reflink=auto a b", "cp --reflink a b"]) {
+		for (const command of ["cp -s a b", "cp --symbolic-link a b", "cp --one-file-system a b", "cp --no-dereference a b", "cp --remove-destination a b", "cp --keep-directory-symlink a b", "cp --reflink=auto a b", "cp --reflink a b"]) {
 			expect(checkBashDenyScan(command, CWD, []).flagAsk, command).toBeNull();
 		}
 		expect(checkBashDenyScan("cp --sparse always a b", CWD, []).flagAsk).toBeNull();
@@ -164,7 +164,17 @@ describe("BH-R3: mv/cp flag analysis + remote heredoc bodies", () => {
 	});
 	it("an unrecognized flag escalates to ask, never deny", () => {
 		expect(checkBashDenyHit("mv -z a b", CWD, unrelated)).toBeNull();
-		expect(checkBashDenyScan("mv -z a b", CWD, []).flagAsk).toEqual({ flag: "-z" });
+		expect(checkBashDenyScan("mv -z a b", CWD, []).flagAsk).toEqual({ kind: "mv-cp-flag-form", value: "-z" });
+	})
+	it("--parents cannot be verified from its two operands: each source lands under the target directory", () => {
+		expect(checkBashProtectedWrite("cp --parents rules/example.md ~/.pi/agent/", "/tmp/staging")).toEqual({ target: "--parents", kind: "mv-cp-flag-form" });
+		expect(checkBashWriteTargets("cp --parents src/a.js dist/", CWD)).toEqual({ path: "--parents", kind: "mv-cp-flag-form" });
+		expect(checkBashDenyScan("cp --parents src/a.js dist/", CWD, []).flagAsk).toEqual({ kind: "mv-cp-flag-form", value: "--parents" });
+	});
+	it("a dynamic -t / --target-directory directory is reported as the target, not as an unrecognized flag", () => {
+		expect(checkBashProtectedWrite("cp -t $DEST src", CWD)).toEqual({ target: "$DEST", kind: "mv-cp-dynamic-target" });
+		expect(checkBashWriteTargets("cp --target-directory=$DEST src", CWD)).toEqual({ path: "$DEST", kind: "mv-cp-dynamic-target" });
+		expect(checkBashDenyScan("cp -t $DEST src", CWD, []).flagAsk).toEqual({ kind: "mv-cp-dynamic-target", value: "$DEST" });
 		expect(checkBashDenyScan("cp -R src dst", CWD, []).flagAsk).toBeNull();
 		expect(checkBashDenyScan("cp -t ~/.ssh src", CWD, []).flagAsk).toBeNull();
 	});
@@ -339,14 +349,14 @@ describe("checkBashDenyScan (S2 single-scan matrix)", () => {
 	it("flagAsk only", () => {
 		expect(checkBashDenyScan("mv -z a b", CWD, unrelated)).toEqual({
 			deny: null,
-			flagAsk: { flag: "-z" },
+			flagAsk: { kind: "mv-cp-flag-form", value: "-z" },
 		});
 	});
 
 	it("both (deny short-circuits within a segment; a later segment supplies the other verdict)", () => {
 		expect(checkBashDenyScan("mv -z a b && cat .env", CWD, envDeny)).toEqual({
 			deny: { path: ".env", rule: "Read(./.env)", source: "global" },
-			flagAsk: { flag: "-z" },
+			flagAsk: { kind: "mv-cp-flag-form", value: "-z" },
 		});
 	});
 

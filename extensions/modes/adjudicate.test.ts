@@ -294,6 +294,32 @@ describe("decide: P1-4 protected pi-path write (2026-11-08)", () => {
 			});
 		}
 	});
+	it("the W3 write-target branch alone renders the same prompt, never a sensitive path", () => {
+		for (const mode of ["bypass"] as const) {
+			expect(decide(facts({
+				mode,
+				tool: "bash",
+				input: { command: "mv -z a b" },
+				bashPathCheck: { path: "-z", kind: "mv-cp-flag-form" },
+			}))).toEqual({
+				kind: "prompt",
+				flavor: "permission-options",
+				label: 'bash write targets unverifiable: unrecognized mv/cp flag "-z" — approve, or rewrite with explicit paths',
+				category: "sensitive-path",
+			});
+		}
+	});
+	it("a dynamic mv/cp target directory has its own wording on every branch", () => {
+		const expected = {
+			kind: "prompt",
+			flavor: "permission-options",
+			label: 'bash write targets unverifiable: mv/cp target directory "$DEST" is not a literal path — approve, or rewrite with explicit paths',
+			category: "sensitive-path",
+		};
+		expect(decide(facts({ mode: "bypass", tool: "bash", input: { command: "cp -t $DEST src" }, bashPathCheck: { path: "$DEST", kind: "mv-cp-dynamic-target" } }))).toEqual(expected);
+		expect(decide(facts({ mode: "bypass", tool: "bash", input: { command: "cp -t $DEST src" }, bashProtectedWrite: { target: "$DEST", kind: "mv-cp-dynamic-target" } }))).toEqual(expected);
+		expect(decide(facts({ mode: "auto", tool: "bash", input: { command: "cp -t $DEST src" }, bashProtectedWrite: { target: "$DEST", kind: "mv-cp-dynamic-target" } }))).toEqual(expected);
+	});
 });
 
 describe("decide: BH-R3 unrecognized mv/cp flag escalation (ask, never deny)", () => {

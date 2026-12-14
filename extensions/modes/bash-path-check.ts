@@ -26,9 +26,16 @@ export function resolveBashPathChecks(config: PermissionModesConfig): BashPathCh
 }
 
 
+export type BashUnverifiableKind = "mv-cp-flag-form" | "mv-cp-dynamic-target"
+
+export interface BashUnverifiable {
+	kind: BashUnverifiableKind
+	value: string
+}
+
 export interface BashPathTarget {
 	path: string
-	kind: "redirect" | "argument" | "mv-cp-flag-form"
+	kind: "redirect" | "argument" | BashUnverifiableKind
 }
 
 function unquoteLiteral(token: string): string | null {
@@ -297,8 +304,8 @@ function w3SegmentCheck(segment: string, cwd: string): BashPathTarget | null {
 		for (const p of checkedPaths(analysis)) {
 			if (isCcSafetyPath(p, cwd)) return { path: p, kind: "argument" }
 		}
-		if (analysis.unrecognizedFlag !== null) {
-			return { path: analysis.unrecognizedFlag, kind: "mv-cp-flag-form" }
+		if (analysis.unverifiable !== null) {
+			return { path: analysis.unverifiable.value, kind: analysis.unverifiable.kind }
 		}
 		return null
 	}
@@ -346,14 +353,14 @@ export function checkBashProtectedWrite(
 		const parsed = parseSegment(node.segment)
 		if (!parsed) continue
 		let candidates: string[] | null = null
-		let moveCpUnrecognized: string | null = null
+		let moveCpUnverifiable: BashUnverifiable | null = null
 		if (parsed.base === "sed") {
 			const { inPlace, paths } = analyzeSed(parsed.operands, parsed.postDashStart)
 			if (inPlace) candidates = paths
 		} else if (parsed.base === "mv" || parsed.base === "cp") {
 			const analysis = analyzeMoveCp(parsed)
 			candidates = checkedPaths(analysis)
-			moveCpUnrecognized = analysis.unrecognizedFlag
+			moveCpUnverifiable = analysis.unverifiable
 		} else if (W3_WRITE_COMMANDS.includes(parsed.base)) {
 			candidates = parsed.base === "install"
 				? parsed.args.slice(-1)
@@ -364,8 +371,8 @@ export function checkBashProtectedWrite(
 			const match = matchProtectedPath(resolveAbs(p, cwdFor), { home, agentDir: coreAgentDir(), cwd: cwdFor })
 			if (match) return { target: p, kind: match.kind }
 		}
-		if (moveCpUnrecognized !== null) {
-			return { target: moveCpUnrecognized, kind: "mv-cp-flag-form" }
+		if (moveCpUnverifiable !== null) {
+			return { target: moveCpUnverifiable.value, kind: moveCpUnverifiable.kind }
 		}
 	}
 	return null
@@ -391,9 +398,7 @@ export interface BashDenyHit {
 	source: string
 }
 
-export interface BashFlagEscalation {
-	flag: string
-}
+export type BashFlagEscalation = BashUnverifiable
 
 function pathArgsFor(parsed: ParsedSegment): string[] {
 	if (parsed.base === "find") {
@@ -431,10 +436,15 @@ const MOVE_CP_HARMLESS_SHORT = new Set([
 	"c", "X", "N", "h",
 ])
 
-/** The prompt for an mv/cp invocation whose flag the analyzer does not know:
- * its operands cannot be trusted as paths until someone looks. */
-export function unverifiableFlagLabel(flag: string): string {
-	return `bash write targets unverifiable: unrecognized mv/cp flag "${flag}" — approve, or rewrite with explicit paths`
+export function isBashUnverifiableKind(kind: string): kind is BashUnverifiableKind {
+	return kind === "mv-cp-flag-form" || kind === "mv-cp-dynamic-target"
+}
+
+export function unverifiableLabel(unverifiable: BashUnverifiable): string {
+	const cause = unverifiable.kind === "mv-cp-flag-form"
+		? `unrecognized mv/cp flag "${unverifiable.value}"`
+		: `mv/cp target directory "${unverifiable.value}" is not a literal path`
+	return `bash write targets unverifiable: ${cause} — approve, or rewrite with explicit paths`
 }
 
 const MOVE_CP_HARMLESS_LONG = new Set([
@@ -444,7 +454,7 @@ const MOVE_CP_HARMLESS_LONG = new Set([
 	"copy-contents", "no-copy", "exchange", "discard-destination",
 	"update", "context",
 	"symbolic-link", "no-dereference", "dereference", "one-file-system",
-	"remove-destination", "keep-directory-symlink", "parents", "reflink",
+	"remove-destination", "keep-directory-symlink", "reflink",
 ])
 
 const MOVE_CP_VALUED_LONG = new Set(["suffix", "sparse"])
@@ -454,7 +464,7 @@ const MOVE_CP_VALUED_SHORT = new Set(["S"])
 export interface MoveCpAnalysis {
 	targetDir: string | null
 	paths: string[]
-	unrecognizedFlag: string | null
+	unverifiable: BashUnverifiable | null
 }
 
 function checkedPaths(analysis: MoveCpAnalysis): string[] {
@@ -465,7 +475,7 @@ function checkedPaths(analysis: MoveCpAnalysis): string[] {
 
 function analyzeMoveCp(parsed: ParsedSegment): MoveCpAnalysis {
 	let targetDir: string | null = null
-	let unrecognizedFlag: string | null = null
+	let unverifiable: BashUnverifiable | null = null
 	const paths: string[] = []
 	const limit = parsed.postDashStart === -1 ? parsed.operands.length : parsed.postDashStart
 	for (let i = 0; i < parsed.operands.length; i++) {
@@ -477,13 +487,13 @@ function analyzeMoveCp(parsed: ParsedSegment): MoveCpAnalysis {
 				const name = eq === -1 ? op.slice(2) : op.slice(2, eq)
 				if (name === "target-directory") {
 					const value = eq === -1 ? parsed.operands[i + 1] ?? null : op.slice(eq + 1)
-					if (value === null) unrecognizedFlag ??= op
+					if (value === null) unverifiable ??= { kind: "mv-cp-flag-form", value: op }
 					else targetDir = value
 					if (eq === -1 && value !== null) i++
 				} else if (MOVE_CP_VALUED_LONG.has(name)) {
 					if (eq === -1 && parsed.operands[i + 1] !== undefined) i++
 				} else if (!MOVE_CP_HARMLESS_LONG.has(name)) {
-					unrecognizedFlag ??= op
+					unverifiable ??= { kind: "mv-cp-flag-form", value: op }
 				}
 				continue
 			}
@@ -496,7 +506,7 @@ function analyzeMoveCp(parsed: ParsedSegment): MoveCpAnalysis {
 						targetDir = rest
 					} else {
 						const next = parsed.operands[i + 1] ?? null
-						if (next === null) unrecognizedFlag ??= op
+						if (next === null) unverifiable ??= { kind: "mv-cp-flag-form", value: op }
 						else { targetDir = next; i++ }
 					}
 					break
@@ -506,7 +516,7 @@ function analyzeMoveCp(parsed: ParsedSegment): MoveCpAnalysis {
 					break
 				}
 				if (!MOVE_CP_HARMLESS_SHORT.has(ch)) {
-					unrecognizedFlag ??= op
+					unverifiable ??= { kind: "mv-cp-flag-form", value: op }
 					break
 				}
 			}
@@ -515,10 +525,10 @@ function analyzeMoveCp(parsed: ParsedSegment): MoveCpAnalysis {
 		paths.push(op)
 	}
 	if (targetDir !== null && /[$`'"]/.test(targetDir)) {
-		unrecognizedFlag ??= targetDir
+		unverifiable ??= { kind: "mv-cp-dynamic-target", value: targetDir }
 		targetDir = null
 	}
-	return { targetDir, paths, unrecognizedFlag }
+	return { targetDir, paths, unverifiable }
 }
 
 
@@ -637,8 +647,8 @@ function scanBashDeny(
 				const analysis = analyzeMoveCp(parsed)
 				const hit = matchRules(checkedPaths(analysis), "Edit", rules, cwd, cwdFor)
 				if (hit) return { deny: hit, flagAsk }
-				if (analysis.unrecognizedFlag !== null && flagAsk === null) {
-					flagAsk = { flag: analysis.unrecognizedFlag }
+				if (analysis.unverifiable !== null && flagAsk === null) {
+					flagAsk = analysis.unverifiable
 				}
 			} else if (parsed.base === "sed") {
 				const { inPlace, paths } = analyzeSed(parsed.operands, parsed.postDashStart)
