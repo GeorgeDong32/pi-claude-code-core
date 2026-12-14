@@ -1,4 +1,5 @@
 import type { PermissionVerdict } from "./permissions.ts";
+import { unverifiableFlagLabel } from "./bash-path-check.ts";
 
 export type Mode = "ask" | "plan" | "auto" | "bypass";
 
@@ -63,6 +64,7 @@ export type Decision =
 
 
 function bashProtectedWritePrompt(w: { target: string; kind: string }): Decision {
+	if (w.kind === "mv-cp-flag-form") return bashFlagAskPrompt(unverifiableFlagLabel(w.target));
 	return {
 		kind: "prompt",
 		flavor: "permission-options",

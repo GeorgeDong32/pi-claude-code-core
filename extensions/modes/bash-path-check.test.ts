@@ -147,6 +147,21 @@ describe("BH-R3: mv/cp flag analysis + remote heredoc bodies", () => {
 		expect(checkBashDenyHit("mv -t~/.ssh src", CWD, dirRule)).toMatchObject({ path: "~/.ssh" });
 		expect(checkBashDenyHit("cp -t /tmp/d ~/.ssh/id_rsa", CWD, sshRule)).toMatchObject({ path: "~/.ssh/id_rsa" });
 	});
+	it("macOS cp/mv flags are harmless: clone (-c), no xattrs (-X), no ownership (-N), no symlink follow (-h)", () => {
+		expect(checkBashDenyHit("cp -cR target ../ws/target", CWD, unrelated)).toBeNull();
+		expect(checkBashDenyScan("cp -cR target ../ws/target", CWD, []).flagAsk).toBeNull();
+		expect(checkBashDenyScan("cp -X -N src dst", CWD, []).flagAsk).toBeNull();
+		expect(checkBashDenyScan("mv -h a b", CWD, []).flagAsk).toBeNull();
+		expect(checkBashDenyHit("cp -cR a ~/.ssh/x", CWD, sshRule)).toMatchObject({ path: "~/.ssh/x" });
+	});
+	it("GNU long options are known: the valueless ones are harmless, --sparse consumes its value", () => {
+		for (const command of ["cp -s a b", "cp --symbolic-link a b", "cp --one-file-system a b", "cp --no-dereference a b", "cp --remove-destination a b", "cp --keep-directory-symlink a b", "cp --parents a b", "cp --reflink=auto a b", "cp --reflink a b"]) {
+			expect(checkBashDenyScan(command, CWD, []).flagAsk, command).toBeNull();
+		}
+		expect(checkBashDenyScan("cp --sparse always a b", CWD, []).flagAsk).toBeNull();
+		expect(checkBashDenyHit("cp --sparse always a ~/.ssh/x", CWD, sshRule)).toMatchObject({ path: "~/.ssh/x" });
+		expect(checkBashDenyHit("cp -s a ~/.ssh/x", CWD, sshRule)).toMatchObject({ path: "~/.ssh/x" });
+	});
 	it("an unrecognized flag escalates to ask, never deny", () => {
 		expect(checkBashDenyHit("mv -z a b", CWD, unrelated)).toBeNull();
 		expect(checkBashDenyScan("mv -z a b", CWD, []).flagAsk).toEqual({ flag: "-z" });
@@ -253,6 +268,11 @@ describe("P1-4 (2026-11-08): pi-own protected paths", () => {
 	it("plain paths stay clean", () => {
 		expect(checkBashProtectedWrite("echo x > src/out.ts", CWD)).toBeNull();
 		expect(checkBashProtectedWrite("rm src/old.ts", CWD)).toBeNull();
+	});
+	it("cp -cR is checked by its paths; an unrecognized flag still escalates as flag-form", () => {
+		expect(checkBashProtectedWrite("cp -cR target ../rex-flow-fix3/target", CWD)).toBeNull();
+		expect(checkBashProtectedWrite("cp -cR x ~/.pi/agent/rules/y", CWD)).toEqual({ target: "~/.pi/agent/rules/y", kind: "global-rules-dir" });
+		expect(checkBashProtectedWrite("mv -z a b", CWD)).toEqual({ target: "-z", kind: "mv-cp-flag-form" });
 	});
 });
 

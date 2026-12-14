@@ -7,6 +7,7 @@
 ### Fixed
 
 - **诊断不再写终端**：pi 没有扩展日志接口也不重定向 stderr，扩展里的 `console.*` 会直接打到 tty、印在全屏编辑器的输入框里（典型现象：observation-pack 的 fail-open 行每次 LLM 调用重打一遍）。`extensions/` 与 `lib/` 运行路径的 39 处 `console.*` 全部改为 `lib/diag.ts` 的 `diag.warn` / `diag.error`，单行追加到 `<agent dir>/logs/pi-claude-code-core.log`（2 MiB 轮转为 `.log.1`，永不抛错、永不回退 stdio）；新增 `scripts/lint-console.mjs` 禁止运行时代码再出现 `console.*`。observation-pack 的 fail-open 诊断改为每会话每个原因只记 1 条（fail-open 行为不变，不覆盖被外部修改的对象文件）。headless（`!ctx.hasUI`）下 `/permissions`、`/bg`、`/review` 的命令输出仍走 stdout，不经 `console`。分类器的 `PERMISSION_MODES_CLASSIFIER_DEBUG` 调试输出现在也在该日志文件里。
+- **macOS `cp -c`（clone 拷贝）不再触发权限弹窗**：`cp -cR target ../ws/target` 这类命令里 `-cR` 被 mv/cp 参数分析当成未识别 flag，在 bypass 下也会弹出「`bash writes protected pi path "-cR" (mv-cp-flag-form)`」（文案也是错的——并没有写任何 pi 路径）。现在 `c` / `X` / `N` / `h` 四个 macOS/BSD 无值 flag 进无害集，并按 GNU coreutils 手册补齐 Linux 侧缺的 `-s`、`--symbolic-link`、`--no-dereference`、`--one-file-system`、`--remove-destination`、`--keep-directory-symlink`、`--parents`、`--reflink`，`--sparse` 按取值处理；仍未识别的 flag 照旧升级为询问，但文案改为与 BH-R3 一致的「`bash write targets unverifiable: unrecognized mv/cp flag "-z" — approve, or rewrite with explicit paths`」，不再冒称 protected pi path。真正的受保护路径命中（`~/.pi/agent/permission-modes.json`、rules 目录、`settings.json`）不受影响。
 
 ## 0.8.0 (2026-12-10)
 

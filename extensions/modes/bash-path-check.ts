@@ -427,8 +427,15 @@ const MOVE_CP_HARMLESS_SHORT = new Set([
 	"l",
 	"H", "L", "P", "d",
 	"Z",
-	"x",
+	"x", "s",
+	"c", "X", "N", "h",
 ])
+
+/** The prompt for an mv/cp invocation whose flag the analyzer does not know:
+ * its operands cannot be trusted as paths until someone looks. */
+export function unverifiableFlagLabel(flag: string): string {
+	return `bash write targets unverifiable: unrecognized mv/cp flag "${flag}" — approve, or rewrite with explicit paths`
+}
 
 const MOVE_CP_HARMLESS_LONG = new Set([
 	"recursive", "force", "interactive", "no-clobber", "verbose", "archive",
@@ -436,9 +443,11 @@ const MOVE_CP_HARMLESS_LONG = new Set([
 	"no-target-directory", "link", "dereference-recursive", "attributes-only",
 	"copy-contents", "no-copy", "exchange", "discard-destination",
 	"update", "context",
+	"symbolic-link", "no-dereference", "dereference", "one-file-system",
+	"remove-destination", "keep-directory-symlink", "parents", "reflink",
 ])
 
-const MOVE_CP_VALUED_LONG = new Set(["suffix"])
+const MOVE_CP_VALUED_LONG = new Set(["suffix", "sparse"])
 
 const MOVE_CP_VALUED_SHORT = new Set(["S"])
 

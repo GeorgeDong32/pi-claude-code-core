@@ -3378,6 +3378,10 @@ describe("BH-R3: flagged mv/cp is not denied by unrelated deny rules (end-to-end
 		expect(await callBash("cp -R src dst")).toBeUndefined()
 	})
 
+	it("cp -cR (macOS clone copy) does not prompt in bypass", async () => {
+		expect(await callBash("cp -cR target ../rex-flow-fix3/target")).toBeUndefined()
+	})
+
 	it("a rule-matching destination still denies (Edit(~/.ssh/**) via config)", async () => {
 		writeFileSync(
 			join(configTmp, "permission-modes.json"),

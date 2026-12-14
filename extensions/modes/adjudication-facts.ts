@@ -14,6 +14,7 @@ import {
 import {
 	checkBashDenyScan,
 	checkBashProtectedWrite,
+	unverifiableFlagLabel,
 	checkBashWriteTargets,
 	resolveBashPathChecks,
 	type BashProtectedWrite,
@@ -132,7 +133,7 @@ export function createAdjudicationFacts(deps: AdjudicationFactsDeps) {
 				bashDenyRule = `Denied by permission rule [${denyHit.source}]: ${denyHit.rule} — bash references denied path "${denyHit.path}". Adjust the rule, or scope/disable via bashPathChecks / PI_CORE_BASH_PATH_CHECKS.`;
 			}
 			if (flagEsc) {
-				bashFlagAsk = `bash write targets unverifiable: unrecognized mv/cp flag "${flagEsc.flag}" — approve, or rewrite with explicit paths`;
+				bashFlagAsk = unverifiableFlagLabel(flagEsc.flag);
 			}
 		}
 		const autoModeConfig = deps.getAutoModeConfig();

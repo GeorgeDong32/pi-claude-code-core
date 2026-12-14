@@ -279,6 +279,21 @@ describe("decide: P1-4 protected pi-path write (2026-11-08)", () => {
 			bashProtectedWrite: { target: "~/.pi/agent/settings.json", kind: "host-settings-file" },
 		}))).toMatchObject({ kind: "prompt", category: "protected-path" });
 	});
+	it("an unrecognized mv/cp flag is reported as unverifiable targets, never as a protected pi path", () => {
+		for (const mode of ["bypass", "ask", "auto"] as const) {
+			expect(decide(facts({
+				mode,
+				tool: "bash",
+				input: { command: "mv -z a b" },
+				bashProtectedWrite: { target: "-z", kind: "mv-cp-flag-form" },
+			}))).toEqual({
+				kind: "prompt",
+				flavor: "permission-options",
+				label: 'bash write targets unverifiable: unrecognized mv/cp flag "-z" — approve, or rewrite with explicit paths',
+				category: "sensitive-path",
+			});
+		}
+	});
 });
 
 describe("decide: BH-R3 unrecognized mv/cp flag escalation (ask, never deny)", () => {
