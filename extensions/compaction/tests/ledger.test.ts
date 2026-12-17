@@ -253,13 +253,13 @@ test("LED-08: a directive folded past recognition fails the self-check (no verba
 	assert.equal(headFloor.selfCheck.ok, true, headFloor.selfCheck.missing.join(","));
 	assert.ok(headFloor.block.includes(longText.slice(0, 40)), "head floor keeps the first 120 chars");
 	assert.ok(!headFloor.block.includes("[# @?]"), "no fabricated empty pointer");
-	const collapsed = assembleLedger({
+	const overflow = assembleLedger({
 		region: { entries: Array.from({ length: 8 }, (_, i) => userEntry(`d${i}`, `directive number ${i}`)) },
 		providers: {},
 		settings: settings({ maxDirectiveLines: 3 }),
 	});
-	assert.equal(collapsed.selfCheck.ok, false);
-	assert.ok(collapsed.selfCheck.missing.some((m) => m.startsWith("tierB:")), collapsed.selfCheck.missing.join(","));
+	assert.equal(overflow.selfCheck.ok, true, "the line cap is a degradation with a session note, not a self-check failure");
+	assert.ok(overflow.block.includes("+5 older directives — originals remain in the session file"));
 });
 
 test("files: renderFileActivity caps lists and counts overflow", () => {
@@ -398,6 +398,23 @@ test("B2 (2026-11-10 review): ladder-exhausted over-budget → empty block + fai
 	assert.equal(failure.degradationLevel, 6);
 	assert.deepEqual(failure.ledger, result.degradation);
 });
+test("2026-12-17 field: more directives than maxDirectiveLines drops the oldest with the session note instead of refusing", () => {
+	const cap = DEFAULT_COMPACTION_CORE_SETTINGS.maxDirectiveLines;
+	const entry = (id: string, text: string, second: number) => {
+		const message = { role: "user", content: [{ type: "text", text }] } as never;
+		return { sourceEntry: { type: "message", id, parentId: null, timestamp: `2026-12-01T10:00:${String(second).padStart(2, "0")}Z`, message }, messages: [message] } as never;
+	};
+	const entries = Array.from({ length: cap + 20 }, (_, i) =>
+		entry(i % 5 === 0 ? `s-${i}` : `n-${i}`, i % 5 === 0 ? `必须保持 pnpm，不要用 npm（${i}）` : `第 ${i} 条：继续修 bug ${i}`, i % 60));
+	const round1 = assembleLedger({ region: { entries }, providers: {}, settings: DEFAULT_COMPACTION_CORE_SETTINGS });
+	assert.equal(round1.selfCheck.ok, true, "the cap is a designed degradation, not a self-check failure");
+	assert.ok(round1.block.includes("+20 older directives — originals remain in the session file"));
+	for (let i = 0; i < cap + 20; i += 5) assert.ok(round1.block.includes(`[#s-${i} @`), `standing s-${i} is never dropped`);
+	assert.ok(!round1.block.includes("[#n-1 @") && round1.block.includes("[#n-119 @"), "the oldest normal directives are the ones dropped");
+	const round2 = assembleLedger({ region: { entries: [userEntry("u-after", "继续")] }, providers: { previousSummary: round1.block }, settings: DEFAULT_COMPACTION_CORE_SETTINGS });
+	assert.equal(round2.selfCheck.ok, true, "the next round carries what was kept and still passes");
+});
+
 test("2026-12-17: selfCheckFailure reports a fitting ledger's level, and caps missing at 20 entries", () => {
 	const fitted = assembleLedger({ region: { entries: [userEntry("u1", "必须保持 pnpm，不要用 npm")] }, providers: {}, settings: settings() });
 	assert.equal(fitted.degradationLevel, 0);

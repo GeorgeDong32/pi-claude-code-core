@@ -85,6 +85,14 @@ results below have not been recalibrated by adding instrumentation.
   conflict-edit audit.
 - **Ledger** (`ledger/`): deterministic, regenerated at apply time, budget
   12 000 chars with a six-step degradation ladder and a Tier A/B self-check.
+  Beyond `maxDirectiveLines` (100) the oldest normal directives are dropped
+  with a `+N older directives — originals remain in the session file` line;
+  standing directives are listed first, so they are dropped only if they
+  alone exceed the cap. The self-check covers what was rendered, not what the
+  cap dropped. (Until 2026-12-17 it demanded the dropped lines too, so a
+  session whose carried + fresh directives passed 100 was refused on every
+  boundary until a native compaction — the dominant field failure of the O2
+  trial: 12 refusals and 2 threshold fallbacks across two machines.)
 - **Fallback** (`fallback.ts`): `session_before_compact` supply leg under a
   single total deadline; native summaries are audited (FB-08), never
   intercepted.

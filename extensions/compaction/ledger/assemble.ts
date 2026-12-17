@@ -34,6 +34,7 @@ interface Sections {
 	identities: OpenIdentity[];
 	closedIds: string[];
 	carriedDirectives: LedgerDirective[];
+	renderedDirectives: LedgerDirective[];
 	degradation: LedgerDegradation;
 }
 
@@ -165,6 +166,7 @@ function buildSections(input: AssembleLedgerInput, level: number): Sections {
 		identities: [...goalIdentities, ...bg.identities, ...((keptFlowRuns as Array<{ runId: string; stage: string }>).map((run) => ({ source: "flow" as const, id: run.runId, status: run.stage })))],
 		closedIds: [...goal.closedIds, ...(flowState?.closed.map((item) => item.id) ?? [])],
 		carriedDirectives: carried.directives,
+		renderedDirectives: rendered.kept,
 		degradation,
 	};
 }
@@ -230,9 +232,10 @@ function selfCheck(sections: Sections, block: string, region: CompressedRegionVi
 		if (!block.includes(identity.id)) missing.push(`tierA-id:${identity.id}`);
 		if (!block.includes(identity.status)) missing.push(`tierA-status:${identity.id}:${identity.status}`);
 	}
-	const fresh = collectDirectives(region, settings.standingPatterns).filter((d) => d.class !== "flow-dispatch");
-	const carried = (sections.carriedDirectives ?? []).filter((d) => d.class !== "flow-dispatch");
-	for (const directive of [...carried, ...fresh]) {
+	const kept = new Set(sections.renderedDirectives);
+	const required = [...sections.carriedDirectives, ...collectDirectives(region, settings.standingPatterns)]
+		.filter((d) => d.class !== "flow-dispatch" && kept.has(d));
+	for (const directive of required) {
 		const rendered = sanitizeLedgerLine(renderDirectiveText(clampDirectiveText(directive.text, settings.perDirectiveMax)));
 		const verbatim = block.includes(rendered.slice(0, Math.min(40, rendered.length)));
 		const pointer = directive.entryId !== "" && block.includes(`#${directive.entryId} @`);

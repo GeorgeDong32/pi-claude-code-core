@@ -131,6 +131,7 @@ export interface DirectivesBudget {
 
 export interface RenderedDirectives {
 	lines: string[];
+	kept: LedgerDirective[];
 	degradation: { collapsed: number; pointerOnly: number };
 }
 
@@ -181,15 +182,13 @@ export function renderDirectives(directives: LedgerDirective[], budget: Directiv
 	let stepIdx = 0;
 	while (!fits() && stepIdx < steps.length) steps[stepIdx++]();
 
-	let lines: string[] = [];
-	for (const d of standing) lines.push(renderOne(d, foldState.get(d) ?? "verbatim"));
-	for (const d of normal) lines.push(renderOne(d, foldState.get(d) ?? "verbatim"));
-	for (const d of flow) lines.push(renderOne(d, "verbatim"));
-
+	const orderedLines = [...standing, ...normal, ...flow];
+	let lines = orderedLines.map((d) => renderOne(d, foldState.get(d) ?? "verbatim"));
+	let kept = orderedLines;
 	if (lines.length > budget.maxDirectiveLines) {
-		const kept = lines.slice(0, budget.maxDirectiveLines);
-		kept.push(`+${lines.length - budget.maxDirectiveLines} older directives — originals remain in the session file`);
-		lines = kept;
+		const cut = budget.maxDirectiveLines;
+		lines = [...lines.slice(0, cut), `+${lines.length - cut} older directives — originals remain in the session file`];
+		kept = orderedLines.slice(0, cut);
 	}
-	return { lines, degradation };
+	return { lines, kept, degradation };
 }

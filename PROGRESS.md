@@ -23,6 +23,12 @@
 - **性能与可靠性加固（spec `2026-12-08-perf-reliability-hardening.md`）Phase A 已做**：W-PR1.1～1.4、W-PR2.1～2.5 全部落地并有回归用例；`scripts/perf-bench.mjs` 对 `83d2ff9f` 与改动后的对比：message_update 1.49→0.89 µs（revision 3003→2）、宿主设置 114→6.9 µs、权限合并 46→37 µs、isOutsideCwd 已存在路径 37→25 µs（深层不存在路径仅 41→39 µs：旧实现本就只对已存在祖先 realpath）。**W-PR3（globalThis teardown 注册表）不做**：pi 在 reload/new/resume 前必发 `session_shutdown`（事件文档明示），goal（`goalUi.dispose` + lifecycle dispose）、modes、compaction、bg-shell、rules、observation-pack、mcp-gov 都已有 shutdown 清理，转发轮询的 interval 按请求自清；再加一个带函数的全局注册表与「globalThis 上只有冻结纯数据快照」的不变量精神相悖。**W-PR4 步骤 2/3（懒加载 / 预打包）暂不做**：工具与命令必须在工厂期注册，可延后的只有 `/review` 与审计员内部路径，收益未经基线证明；先以 perf-bench 为尺。
 - **文档/测试**：docs en/zh modes.md、web-gov.md；CHANGELOG Fixed；无 DEVIATIONS（spec P4-MCP-WEB 未规定子域语义）。门禁：check exit 0；vitest 1036/1036；node:test fail 0；contracts 109 + 4 todo。
 
+## 2026-12-17 修复 ledger 行上限与自检的冲突（用户：结合两机数据看 smart compaction 还能不能优化）
+
+- **根因（离线复现 + 现场复核）**：`renderDirectives` 在指令行数超过 `maxDirectiveLines`（100）时截断并留 `+N older directives — originals remain in the session file`，但 `selfCheck` 仍要求每条非 flow 指令在 block 里 verbatim 或带指针 → 被截掉的每条都记 `tierB:<id>` → `ledger-self-check-failed`。携带指令跨轮只增不减（`parseCarriedDirectives` 把携带的 normal 一律当 standing 续命），长会话几轮之后必然超 100 → 每个 boundary 都拒算，直到原生压缩清空台账。mini 现场复核：三次拒算事件里需要 107 / 135 / ≈99+ 行（上限 100）。离线复现：101 条指令即 `ok=false`，`missing=1` 条 `tierB:`。
+- **修复**：`renderDirectives` 返回 `kept`（实际渲染的指令），`selfCheck` 只检查 `kept` 里的指令。行上限本身的语义不变（丢最旧 normal、留 session 提示行），standing 排最前不受影响。LED-08 后半段原先钉的是「超行上限 ⇒ 自检失败」，按现场结论改为「超行上限 ⇒ 降级通过」。
+- **测试（先红后绿）**：新增「超过 maxDirectiveLines 丢最旧 normal 并留提示行、standing 全部保留、下一轮携带仍通过」；LED-08 后半段改钉新契约。门禁：check 0；vitest 89 文件 1085；node:test 7 套 1137（+1）；contracts 109 + 4 todo。用真实 `assembleLedger` 回放 mini 三次拒算点的指令输入（上一轮 block + 区域内用户消息）：全部 `ok=true`（+7 / +35 older directives 提示行）。突变（自检重新要求被丢的指令）只红 LED-08 后半与新用例。
+
 ## 2026-12-17 compaction refused 行补 self-check 诊断（用户：先做第一条）
 
 - **背景**：Air/mini O2 读数（`~/Coding/Pi-Extension/research/2026-12-17-air-compaction-and-observation-pack-readout.md`）发现两机 12-13 起共 12 次 `refused ledger-self-check-failed` + 2 次同因阈值回退，outcome 行只有笼统 reason，分不清超预算降级还是 tierA/tierB 渲染不匹配。

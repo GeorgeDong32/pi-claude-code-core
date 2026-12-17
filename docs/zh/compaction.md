@@ -51,7 +51,12 @@ JSON 报告包含预压耗时/提前 token 量的 p50/p90、触发 threshold 兜
 - **提议**（`apply.ts`）：V1–V10 前置校验（V10=避让不丢弃）、带对账 nonce 的 draft、
   分支扫描对账 → committed/lost、提交后冲突编辑审计。
 - **台账**（`ledger/`）：确定性、落盘时重生成、12 000 字符预算 + 六级降级阶梯 +
-  Tier A/B 自检。
+  Tier A/B 自检。超过 `maxDirectiveLines`（100）时丢最旧的 normal 指令并留一行
+  `+N older directives — originals remain in the session file`；standing 指令排在前面，
+  只有它们自己超限才会被丢。自检只覆盖渲染出来的内容，不覆盖被上限丢掉的行。
+  （2026-12-17 之前自检连被丢的行也要求存在，于是「携带 + 新增」指令超过 100 条的会话
+  在每个 boundary 都被拒算，直到原生压缩才恢复——O2 试验期间两机 12 次拒算、2 次阈值
+  回退的主因。）
 - **兜底**（`fallback.ts`）：`session_before_compact` 供稿腿，单一总 deadline；
   原生摘要只审计（FB-08）不拦截。
 - **seam**（`lib/compaction-seam.ts`）：goal/modes 在 draft 路径每次确认提交
