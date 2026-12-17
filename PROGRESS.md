@@ -23,6 +23,12 @@
 - **性能与可靠性加固（spec `2026-12-08-perf-reliability-hardening.md`）Phase A 已做**：W-PR1.1～1.4、W-PR2.1～2.5 全部落地并有回归用例；`scripts/perf-bench.mjs` 对 `83d2ff9f` 与改动后的对比：message_update 1.49→0.89 µs（revision 3003→2）、宿主设置 114→6.9 µs、权限合并 46→37 µs、isOutsideCwd 已存在路径 37→25 µs（深层不存在路径仅 41→39 µs：旧实现本就只对已存在祖先 realpath）。**W-PR3（globalThis teardown 注册表）不做**：pi 在 reload/new/resume 前必发 `session_shutdown`（事件文档明示），goal（`goalUi.dispose` + lifecycle dispose）、modes、compaction、bg-shell、rules、observation-pack、mcp-gov 都已有 shutdown 清理，转发轮询的 interval 按请求自清；再加一个带函数的全局注册表与「globalThis 上只有冻结纯数据快照」的不变量精神相悖。**W-PR4 步骤 2/3（懒加载 / 预打包）暂不做**：工具与命令必须在工厂期注册，可延后的只有 `/review` 与审计员内部路径，收益未经基线证明；先以 perf-bench 为尺。
 - **文档/测试**：docs en/zh modes.md、web-gov.md；CHANGELOG Fixed；无 DEVIATIONS（spec P4-MCP-WEB 未规定子域语义）。门禁：check exit 0；vitest 1036/1036；node:test fail 0；contracts 109 + 4 todo。
 
+## 2026-12-17 compaction refused 行补 self-check 诊断（用户：先做第一条）
+
+- **背景**：Air/mini O2 读数（`~/Coding/Pi-Extension/research/2026-12-17-air-compaction-and-observation-pack-readout.md`）发现两机 12-13 起共 12 次 `refused ledger-self-check-failed` + 2 次同因阈值回退，outcome 行只有笼统 reason，分不清超预算降级还是 tierA/tierB 渲染不匹配。
+- **改动**：`assembleLedger` 新增 `degradationLevel`（梯级 0–6），超预算时 `chars` 保留真实大小（此前 block 清空后 `chars` 恒为 0）；新增 `selfCheckFailure(ledger)` 产出 `reason + missing(≤20) + missingTotal + ledgerChars + ledger + degradationLevel`；`SessionRuntime.onComputeFailed / onFellthrough` 接受 detail 并原样并入 outcome 行；index.ts 三处 self-check 站点（launchCompute、composeFinalSummary 的两个 caller、fallback 再生路径）统一走它。纯诊断字段，决策与行为不变；`missing` 只含 id，不含指令正文。
+- **测试（先红后绿）**：`ledger.test.ts`（B2 超预算保留真实 chars + level 6 + `selfCheckFailure` 形状与 20 条截断；正常 ledger level 0）、`state.test.ts`（refused / fellthrough 原样带诊断，无 detail 的旧调用不变）。门禁：check 0；vitest 89 文件 1085；node:test 7 套 1136（+2）；contracts 109 + 4 todo。逐项突变（超预算 chars 归零 / onComputeFailed 丢 detail / degradationLevel 恒 6）各自只红对应用例，工作副本恢复后 commit id 一致。
+
 ## 2026-12-14 mv/cp flag-form 误报修复（用户：rex-flow 那个 pi 经常出现「-CR contains .pi」的权限请求）
 
 - **根因**：rex-flow 编排器每开一个 worktree 都跑 `jj workspace add ../rex-flow-<x> …; cp -cR target ../rex-flow-<x>/target`（macOS APFS clone 拷贝）。`analyzeMoveCp` 的无害短 flag 集是 GNU 口径，没有 macOS 的 `-c`，于是 `-cR` 被当成未识别 flag，`checkBashProtectedWrite` 返回 `{ target: "-cR", kind: "mv-cp-flag-form" }`，bypass 的残余门（受保护路径）据此弹窗，文案是 `bash writes protected pi path "-cR" (mv-cp-flag-form)`——用户看到的「-CR … .pi」就是这一行。近 45 天全量会话（17,234 条 bash）用真实检测器复扫：8 次命中，其中 rex-flow 12-13 / 12-14 三次全是 `cp -cR`；另两次是 `~/.pi/agent/settings.json`、`permission-modes.json` 的真实命中。

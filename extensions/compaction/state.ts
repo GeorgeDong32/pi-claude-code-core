@@ -11,6 +11,7 @@ import type { ControllerState, CycleOutcome, DiscardReason, PrecomputedSnapshot 
 /** What the runtime reports when a cycle ends; the controller writes it as an
  * `event: "outcome"` row of the single compaction metrics log. */
 export type CompactionOutcomeFields = Omit<CompactionOutcomeMetric, "event" | "v" | "at" | "proposalId">;
+export type LedgerSelfCheckDetail = Pick<CompactionOutcomeFields, "missing" | "missingTotal" | "ledgerChars" | "ledger" | "degradationLevel">;
 
 export interface SessionRuntimeDeps {
 	settings: CompactionSettings;
@@ -78,7 +79,7 @@ export class SessionRuntime {
 		}
 	}
 
-	onComputeFailed(reason: string) {
+	onComputeFailed(reason: string, detail: LedgerSelfCheckDetail = {}) {
 		const decision = evaluate(this.state, { type: "compute-failed", retryExhausted: true }, this.policySettings());
 		this.state = decision.state;
 		this.emit({
@@ -86,6 +87,7 @@ export class SessionRuntime {
 			reason,
 			origin: "precompute",
 			validated: false,
+			...detail,
 		});
 	}
 
@@ -195,8 +197,8 @@ export class SessionRuntime {
 		this.emit({ outcome: "discarded", reason: "apply-error", origin: "precompute", validated: true });
 	}
 
-	onFellthrough(why: string): void {
-		this.emit({ outcome: "fellthrough", reason: why, origin: "precompute", validated: true });
+	onFellthrough(why: string, detail: LedgerSelfCheckDetail = {}): void {
+		this.emit({ outcome: "fellthrough", reason: why, origin: "precompute", validated: true, ...detail });
 	}
 
 	onOverridden(info: { summaryChars: number; estPostTokens?: number }): void {

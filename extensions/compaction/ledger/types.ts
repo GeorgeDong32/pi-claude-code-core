@@ -76,6 +76,7 @@ export interface LedgerDegradation {
 export interface AssembledLedger {
 	block: string;
 	chars: number;
+	degradationLevel: number;
 	degradation: LedgerDegradation;
 	selfCheck: { ok: boolean; missing: string[] };
 	closedIds: string[];

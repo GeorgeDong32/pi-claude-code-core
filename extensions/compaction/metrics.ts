@@ -46,6 +46,10 @@ export interface CompactionOutcomeMetric extends CompactionMetricBase {
 	summaryModelFallback?: boolean;
 	ledger?: { tierADegraded: number; directivesCollapsed: number; directivesPointerOnly: number; openOverflow: number };
 	conflictEdit?: number;
+	missing?: string[];
+	missingTotal?: number;
+	ledgerChars?: number;
+	degradationLevel?: number;
 }
 
 export type CompactionMetric = CompactionPhaseMetric | CompactionOutcomeMetric;

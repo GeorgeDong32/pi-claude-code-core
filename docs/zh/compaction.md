@@ -16,7 +16,7 @@ compute-start/compute-ready/proposal/applied/fallback-start/fallback-end。
 只记录时间、随机关联 id、token 压力与有效阈值、配置比例、阶段/降级状态和耗时；
 不含对话、摘要正文、文件路径或凭据。压缩参数不变。
 
-自 2026-12-09（去冗余 spec W-C5）起这是唯一的压缩日志：不再写旧的 `cc-core-compaction` 遥测（SC-ENT-01），每个周期终态——applied / served / discarded / fellthrough / infeasible / refused，连同 reason、origin、validated 标志以及 `conflictEdit`、`summaryModelFallback`、`ledger`、`cutClass`、`summaryChars`、`tokensBefore`/`tokensAfter`、`computeMs`/`applyMs`/`waitedMs` 调试字段——都作为同一 entry 的 `event: "outcome"` 行写入，`on` 与 `shadow` 都写（shadow 模式的原生摘要审计因此保留）。outcome 行不带 token、阈值、阶段字段；`summarizeCompactionMetrics` 与回放脚本只统计阶段行；该日期之前写的会话文件里的 `cc-core-compaction` 条目仍可读。
+自 2026-12-09（去冗余 spec W-C5）起这是唯一的压缩日志：不再写旧的 `cc-core-compaction` 遥测（SC-ENT-01），每个周期终态——applied / served / discarded / fellthrough / infeasible / refused，连同 reason、origin、validated 标志以及 `conflictEdit`、`summaryModelFallback`、`ledger`、`cutClass`、`summaryChars`、`tokensBefore`/`tokensAfter`、`computeMs`/`applyMs`/`waitedMs` 调试字段——都作为同一 entry 的 `event: "outcome"` 行写入，`on` 与 `shadow` 都写（shadow 模式的原生摘要审计因此保留）。reason 为 `ledger-self-check-failed` / `ledger-over-budget` 的 refused / fellthrough 行另带 self-check 的发现：`missing`（前 20 条 `tierA-id:` / `tierA-status:` / `tierB:<entryId>`，只有 id、不含指令正文）、`missingTotal`、`ledgerChars`（超预算时也是真实 block 大小）、`ledger`（降级计数）和 `degradationLevel`（block 最后能放下的 0–6 梯级）。2026-12-17 之前这些行只有笼统 reason，现场分不清字段缺失还是超预算。outcome 行不带 token、阈值、阶段字段；`summarizeCompactionMetrics` 与回放脚本只统计阶段行；该日期之前写的会话文件里的 `cc-core-compaction` 条目仍可读。
 
 在本仓库本地聚合会话文件（不调模型、不访问网络）：
 

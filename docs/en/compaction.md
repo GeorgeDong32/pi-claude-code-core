@@ -29,7 +29,15 @@ refused, with its reason, origin, validated flag and the debug fields
 `conflictEdit`, `summaryModelFallback`, `ledger`, `cutClass`, `summaryChars`,
 `tokensBefore`/`tokensAfter`, `computeMs`/`applyMs`/`waitedMs` — is an
 `event: "outcome"` row of the same entry, written in `on` and `shadow` (so the
-shadow-mode native-summary audit still lands). Outcome rows carry no token,
+shadow-mode native-summary audit still lands). A refused or fellthrough row
+whose reason is `ledger-self-check-failed` / `ledger-over-budget` also carries
+what the ledger self-check found: `missing` (the first 20
+`tierA-id:` / `tierA-status:` / `tierB:<entryId>` items, ids only — never
+directive text), `missingTotal`, `ledgerChars` (the real block size even when
+it landed over budget), `ledger` (the degradation counters) and
+`degradationLevel` (the 0–6 ladder level the block last fit at). Before
+2026-12-17 these rows carried the bare reason, and a field refusal could not be
+told apart from an over-budget one. Outcome rows carry no token,
 threshold or phase fields; `summarizeCompactionMetrics` and the replay scripts
 only count phase rows, and session files written before that date still hold
 readable `cc-core-compaction` entries.

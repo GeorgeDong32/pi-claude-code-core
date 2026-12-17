@@ -20,6 +20,8 @@ export interface AssembleLedgerInput {
 	settings: CompactionSettings;
 }
 
+const LADDER_LAST_LEVEL = 6;
+const MISSING_ROWS_MAX = 20;
 const BLOCK_OPEN = '<cc-core-ledger v="1">';
 const BLOCK_CLOSE = "</cc-core-ledger>";
 
@@ -280,19 +282,25 @@ export function assembleLedger(input: AssembleLedgerInput): AssembledLedger {
 	} catch {
 		flowAssociated = false;
 	}
-	for (let level = 0; level <= 6; level += 1) {
+	let degradationLevel = LADDER_LAST_LEVEL;
+	for (let level = 0; level <= LADDER_LAST_LEVEL; level += 1) {
 		sections = buildSections(memoInput, level);
 		block = renderBlock(sections);
-		if (block.length <= COMPACTION_LEDGER_MAX) break;
+		if (block.length <= COMPACTION_LEDGER_MAX) {
+			degradationLevel = level;
+			break;
+		}
 	}
 	let check = selfCheck(sections!, block, input.region, input.settings);
-	if (block.length > COMPACTION_LEDGER_MAX) {
+	const chars = block.length;
+	if (chars > COMPACTION_LEDGER_MAX) {
 		check = { ok: false, missing: [...check.missing, "ledger-over-budget"] };
 		block = "";
 	}
 	return {
-		block: block.length > 0 ? block : "",
-		chars: block.length,
+		block,
+		chars,
+		degradationLevel,
 		degradation: sections!.degradation,
 		selfCheck: check,
 		closedIds: sections!.closedIds,
@@ -305,3 +313,24 @@ export function narrativeHeader(flowTrusted: boolean): string {
 		? "以下叙述基于第 N 回合快照；与台账冲突时以台账为准（含已关联 board 的 flow 状态）"
 		: "以下叙述基于第 N 回合快照；flow 部分基于对话内哨兵，可能不全，请以 board 为准并重读";
 }
+
+export interface LedgerSelfCheckFailure {
+	reason: "ledger-over-budget" | "ledger-self-check-failed";
+	missing: string[];
+	missingTotal: number;
+	ledgerChars: number;
+	ledger: LedgerDegradation;
+	degradationLevel: number;
+}
+
+export function selfCheckFailure(ledger: AssembledLedger): LedgerSelfCheckFailure {
+	return {
+		reason: ledger.selfCheck.missing.includes("ledger-over-budget") ? "ledger-over-budget" : "ledger-self-check-failed",
+		missing: ledger.selfCheck.missing.slice(0, MISSING_ROWS_MAX),
+		missingTotal: ledger.selfCheck.missing.length,
+		ledgerChars: ledger.chars,
+		ledger: ledger.degradation,
+		degradationLevel: ledger.degradationLevel,
+	};
+}
+

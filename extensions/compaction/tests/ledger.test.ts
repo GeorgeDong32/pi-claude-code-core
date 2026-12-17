@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { COMPACTION_LEDGER_MAX } from "../../../lib/context-budget.ts";
-import { assembleLedger, compressedRegionOf, narrativeHeader, sanitizeLedgerLine } from "../ledger/assemble.ts";
+import { assembleLedger, compressedRegionOf, narrativeHeader, sanitizeLedgerLine, selfCheckFailure } from "../ledger/assemble.ts";
 import { collectDirectives, isFlowDispatch, isStanding, lastLedgerBlockBody, parseCarriedDirectives, renderDirectives } from "../ledger/directives.ts";
 import { previousLedgerRunIds } from "../ledger/rex-flow.ts";
 import { goalSection } from "../ledger/goal.ts";
@@ -385,10 +385,31 @@ test("B2 (2026-11-10 review): ladder-exhausted over-budget → empty block + fai
 		providers: { flow: () => flow },
 		settings: settings({ maxOpenItems: 700 }),
 	});
-	assert.ok(result.chars > COMPACTION_LEDGER_MAX || result.block === "", "fixture must land over budget");
 	assert.equal(result.block, "");
+	assert.ok(result.chars > COMPACTION_LEDGER_MAX, "an over-budget ledger keeps its real size for diagnostics");
+	assert.equal(result.degradationLevel, 6, "the ladder ran to its last level");
 	assert.equal(result.selfCheck.ok, false);
 	assert.ok(result.selfCheck.missing.includes("ledger-over-budget"));
+	const failure = selfCheckFailure(result);
+	assert.equal(failure.reason, "ledger-over-budget");
+	assert.equal(failure.missingTotal, result.selfCheck.missing.length);
+	assert.ok(failure.missing.length <= 20);
+	assert.equal(failure.ledgerChars, result.chars);
+	assert.equal(failure.degradationLevel, 6);
+	assert.deepEqual(failure.ledger, result.degradation);
+});
+test("2026-12-17: selfCheckFailure reports a fitting ledger's level, and caps missing at 20 entries", () => {
+	const fitted = assembleLedger({ region: { entries: [userEntry("u1", "必须保持 pnpm，不要用 npm")] }, providers: {}, settings: settings() });
+	assert.equal(fitted.degradationLevel, 0);
+	assert.equal(fitted.chars, fitted.block.length);
+	const base = selfCheckFailure(fitted);
+	assert.equal(base.reason, "ledger-self-check-failed");
+	assert.deepEqual(base.missing, []);
+	assert.equal(base.missingTotal, 0);
+	const many = selfCheckFailure({ ...fitted, selfCheck: { ok: false, missing: Array.from({ length: 45 }, (_, i) => `tierB:e${i}`) } });
+	assert.equal(many.reason, "ledger-self-check-failed");
+	assert.equal(many.missing.length, 20);
+	assert.equal(many.missingTotal, 45);
 });
 
 test("B6 (2026-11-10 review): throwing providers render an explicit unavailable line in their own section", () => {

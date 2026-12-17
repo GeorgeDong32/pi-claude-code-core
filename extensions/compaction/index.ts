@@ -24,6 +24,7 @@ import { buildDraft, mergeDraftEntries, reconcile, runPrechecks } from "./apply.
 import { auditNativeSummary, buildSupplyCompaction, decideFallback, hardFitLimitFor } from "./fallback.ts";
 import {
 	assembleLedger,
+	selfCheckFailure,
 	compressedRegionOf,
 	narrativeHeader,
 	sanitizeLedgerLine,
@@ -250,7 +251,8 @@ export default function compactionController(pi: ExtensionAPI): void {
 					const region = compressedRegionOf(projection.entries as ProjectedEntry[], cut.cut.firstKeptEntryIndex);
 					const ledger = assembleLedger({ region, providers: ledgerProviders(ctx, region), settings });
 					if (!ledger.selfCheck.ok) {
-						runtime.onComputeFailed(ledger.selfCheck.missing.includes("ledger-over-budget") ? "ledger-over-budget" : "ledger-self-check-failed");
+						const { reason, ...detail } = selfCheckFailure(ledger);
+						runtime.onComputeFailed(reason, detail);
 						return;
 					}
 					closedIds = ledger.closedIds;
@@ -331,7 +333,7 @@ export default function compactionController(pi: ExtensionAPI): void {
 			const providers = ledgerProviders(ctx, region);
 			const ledger = assembleLedger({ region, providers, settings });
 			if (!ledger.selfCheck.ok) {
-				return { ok: false as const, reason: ledger.selfCheck.missing.includes("ledger-over-budget") ? "ledger-over-budget" : "ledger-self-check-failed" };
+				return { ok: false as const, ...selfCheckFailure(ledger) };
 			}
 			const fileIdx = Math.min(
 				...[rawSummary.indexOf("<read-files>"), rawSummary.indexOf("<modified-files>")].filter((i) => i >= 0).concat([rawSummary.length]),
@@ -364,7 +366,8 @@ export default function compactionController(pi: ExtensionAPI): void {
 
 		const composed = composeFinalSummary(ctx, snapshot.cut, snapshot.summary);
 		if (!composed.ok) {
-			runtime.onDiscarded("v6-summary-invalid", { reason: composed.reason });
+			const { reason, ...detail } = composed;
+			runtime.onDiscarded("v6-summary-invalid", { reason, ...detail });
 			return undefined;
 		}
 		lastFlowTrusted = composed.flowTrusted;
@@ -719,7 +722,8 @@ export default function compactionController(pi: ExtensionAPI): void {
 				const region = compressedRegionOf(projection.entries as ProjectedEntry[], cut.cut.firstKeptEntryIndex);
 				const ledger = assembleLedger({ region, providers: ledgerProviders(ctx, region), settings });
 				if (!ledger.selfCheck.ok) {
-					runtime.onFellthrough(ledger.selfCheck.missing.includes("ledger-over-budget") ? "ledger-over-budget" : "ledger-self-check-failed");
+					const { reason, ...detail } = selfCheckFailure(ledger);
+					runtime.onFellthrough(reason, detail);
 					return undefined;
 				}
 				closedIds = ledger.closedIds;
@@ -777,7 +781,8 @@ export default function compactionController(pi: ExtensionAPI): void {
 			}
 			const composedRegen = composeFinalSummary(ctx, cut.cut, outcome.summary);
 			if (!composedRegen.ok) {
-				runtime.onFellthrough(composedRegen.reason);
+				const { reason, ...detail } = composedRegen;
+				runtime.onFellthrough(reason, detail);
 				return undefined;
 			}
 			const kept = (projection.entries as ProjectedEntry[]).slice(cut.cut.firstKeptEntryIndex).flatMap((entry) => entry.messages);

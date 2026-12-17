@@ -276,6 +276,24 @@ test("D3 (2026-11-10 review D): computing + onComputeFailed(\"no-threshold\") le
 	assert.ok(emitted.some((e) => e.outcome === "refused" && e.reason === "no-threshold"));
 });
 
+test("2026-12-17: refused and fellthrough rows carry the ledger self-check diagnostics verbatim", () => {
+	const { rt, emitted } = runtime();
+	const detail = {
+		missing: ["tierB:e12", "ledger-over-budget"],
+		missingTotal: 41,
+		ledgerChars: 13_820,
+		ledger: { tierADegraded: 1, directivesCollapsed: 3, directivesPointerOnly: 2, openOverflow: 0 },
+		degradationLevel: 6,
+	};
+	rt.onComputeFailed("ledger-over-budget", detail);
+	assert.deepEqual(emitted.at(-1), { outcome: "refused", reason: "ledger-over-budget", origin: "precompute", validated: false, ...detail });
+	driveToReady(rt);
+	rt.onFellthrough("ledger-over-budget", detail);
+	assert.deepEqual(emitted.at(-1), { outcome: "fellthrough", reason: "ledger-over-budget", origin: "precompute", validated: true, ...detail });
+	rt.onComputeFailed("no-threshold");
+	assert.deepEqual(emitted.at(-1), { outcome: "refused", reason: "no-threshold", origin: "precompute", validated: false });
+});
+
 test("D7.1 (2026-11-10 review D): onFellthrough carries regenerate reason codes, phase/snapshot untouched", () => {
 	const { rt, emitted } = runtime();
 	driveToReady(rt);
