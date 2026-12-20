@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
 	checkBashDenyHit,
 	checkBashDenyScan,
@@ -158,6 +158,46 @@ describe("win32 command forms (spec 2026-12-20 X1.3)", () => {
 		expect(checkBashDenyHit("ssh.exe host bash -s <<EOF\nrm ~/.ssh/x\nEOF", CWD, sshRule)).toBeNull();
 		expect(checkBashDenyHit('"C:\\Windows\\System32\\OpenSSH\\ssh.exe" host bash -s <<\'EOF\'\r\nrm ~/.ssh/x\r\nEOF\r\n', CWD, sshRule)).toBeNull();
 		expect(checkBashDenyHit("bash -s <<EOF\r\nrm ~/.ssh/x\r\nEOF\r\n", CWD, sshRule)).toMatchObject({ path: "~/.ssh/x" });
+	});
+});
+
+describe("quoted Windows backslash paths are checked, not skipped (review 2026-12-21)", () => {
+	const W = "win32";
+	const saved: Record<string, string | undefined> = {};
+	beforeEach(() => {
+		for (const key of ["HOME", "PI_CODING_AGENT_DIR"]) {
+			saved[key] = process.env[key];
+			delete process.env[key];
+		}
+		process.env.HOME = "C:\\Users\\Alice";
+		process.env.PI_CODING_AGENT_DIR = "C:\\Users\\Alice\\.pi\\agent";
+	});
+	afterEach(() => {
+		for (const [key, value] of Object.entries(saved)) {
+			if (value === undefined) delete process.env[key];
+			else process.env[key] = value;
+		}
+	});
+
+	it("a protected write behind a quoted Windows path is caught (protected write, W3, W4)", () => {
+		expect(checkBashProtectedWrite('echo x > "C:\\Users\\Alice\\.pi\\agent\\settings.json"', "C:\\Work", W)).toMatchObject({ kind: "host-settings-file", target: "C:\\Users\\Alice\\.pi\\agent\\settings.json" });
+		expect(checkBashProtectedWrite("echo x > 'c:\\users\\alice\\.pi\\agent\\permission-modes.json'", "C:\\Work", W)).toMatchObject({ kind: "modes-permissions-file" });
+		expect(checkBashWriteTargets('rm "C:\\Work\\My Repo\\.git\\config"', "C:\\Work", W)).toMatchObject({ kind: "argument", path: "C:\\Work\\My Repo\\.git\\config" });
+		expect(checkBashDenyHit("cat 'C:\\Users\\Alice\\.ssh\\id_rsa'", "C:\\Work", [denyRule("Read(~/.ssh/**)")], W)).toMatchObject({ path: "C:\\Users\\Alice\\.ssh\\id_rsa" });
+	});
+
+	it("a quoted Windows cd is tracked", () => {
+		expect(checkBashProtectedWrite('cd "C:\\Users\\Alice\\.pi\\agent" && rm settings.json', "C:\\Work", W)).toMatchObject({ kind: "host-settings-file" });
+		expect(checkBashProtectedWrite('cd "C:\\Work\\Other" && rm settings.json', "C:\\Work", W)).toBeNull();
+	});
+
+	it("double quotes with a real escape or an expansion stay opaque; POSIX quoted literals still resolve", () => {
+		expect(checkBashProtectedWrite('echo x > "C:\\Users\\Alice\\\\.pi\\\\agent\\\\settings.json"', "C:\\Work", W)).toBeNull();
+		expect(checkBashProtectedWrite('echo x > "$HOME/.pi/agent/settings.json"', "/w", "linux")).toBeNull();
+		process.env.HOME = "/home/alice";
+		delete process.env.PI_CODING_AGENT_DIR;
+		expect(checkBashProtectedWrite('echo x > "~/.pi/agent/settings.json"', "/w", "linux")).toMatchObject({ kind: "host-settings-file" });
+		expect(checkBashProtectedWrite("echo x > '~/.pi/agent/settings.json'", "/w", "linux")).toMatchObject({ kind: "host-settings-file" });
 	});
 });
 

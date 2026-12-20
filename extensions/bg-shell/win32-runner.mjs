@@ -69,7 +69,7 @@ function main() {
 		if (gone || alive(piPid)) return;
 		gone = true;
 		mark(`\n__CC_BG_GONE__:${nonce}\n`);
-		killTree(child.pid);
+		if (child.pid !== undefined) killTree(child.pid);
 		clearInterval(timer);
 		setTimeout(() => process.exit(0), 200);
 	}, POLL_MS);

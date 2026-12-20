@@ -21,6 +21,19 @@ import { needsPipefail, pipefailArgs } from "./pipefail.ts";
 import { coreAgentDir } from "../../lib/agent-dir.ts";
 import { renameSyncRetry } from "../../lib/fs-retry.ts";
 
+export function closeFd(fd: number): void {
+	try {
+		closeSync(fd);
+	} catch {
+	}
+}
+
+// A log file cannot be removed while its handle is open on Windows (EBUSY / EPERM).
+export function discardOpenLog(fd: number, logPath: string): void {
+	closeFd(fd);
+	rmSync(logPath, { force: true });
+}
+
 const WIN32_RUNNER = join(dirname(fileURLToPath(import.meta.url)), "win32-runner.mjs");
 
 const WRAPPER = [
@@ -172,10 +185,10 @@ export async function launch(options: LaunchOptions): Promise<number> {
 		}
 		return child.pid;
 	} catch (error) {
-		rmSync(logPath, { force: true });
+		discardOpenLog(fd, logPath);
 		throw error;
 	} finally {
-		closeSync(fd);
+		closeFd(fd);
 	}
 }
 
@@ -206,7 +219,6 @@ async function launchRunner(options: LaunchOptions & { shell: Shell; finalArgs: 
 			child.once("error", reject);
 		});
 	} catch (error) {
-		rmSync(options.logPath, { force: true });
 		throw error;
 	}
 	child.on("error", (error) => debugError("runner-error", error, { pid: child.pid }));

@@ -38,15 +38,29 @@ export interface BashPathTarget {
 	kind: "redirect" | "argument" | BashUnverifiableKind
 }
 
-function unquoteLiteral(token: string): string | null {
+type Platform = NodeJS.Platform
+
+// win32 path arithmetic runs on any host, so the Windows rules are unit-testable on macOS and Linux.
+const impl = (platform: Platform) => (platform === "win32" ? path.win32 : path)
+
+/** The literal a quoted token stands for, or null when the shell would still
+ * change it. Inside single quotes every character is literal, backslashes
+ * included (a Windows path). Inside double quotes a backslash only escapes
+ * `$`, `` ` ``, `"`, `\` and a newline; before anything else it stays, so
+ * `C:\Users\x` keeps its backslashes, while `\\` and `\"` stay opaque. */
+export function unquoteLiteral(token: string): string | null {
 	if (token.length < 2) return null
 	const first = token[0]!
 	const last = token[token.length - 1]!
 	if (!((first === "'" && last === "'") || (first === '"' && last === '"'))) return null
 	const inner = token.slice(1, -1)
 	if (inner.length === 0) return null
-	if (inner.includes("$") || inner.includes("`") || inner.includes("\\")) return null
-	if (inner.includes("'") || inner.includes('"')) return null
+	if (first === "'") {
+		if (inner.includes("$") || inner.includes("`") || inner.includes("'")) return null
+		return inner
+	}
+	if (inner.includes("$") || inner.includes("`") || inner.includes('"')) return null
+	if (/\\(?:[\\"]|\n)/.test(inner)) return null
 	return inner
 }
 
@@ -240,19 +254,22 @@ function literalCdTarget(segment: string): string | null {
 	if (!parsed || parsed.base !== "cd") return null
 	if (parsed.redirects.length > 0) return null
 	if (parsed.args.length !== 1) return null
-	const target = parsed.args[0]!
-	if (target.startsWith("-")) return null
-	if (/[$`~*?[\]'"\\;&|<>()]/.test(target)) return null
-	return target
+	const raw = tokenizeSegment(segment).at(-1) ?? ""
+	if (raw.startsWith("-")) return null
+	// a quoted directory keeps its backslashes (a Windows path); a bare one has shell escapes in it
+	if (raw.startsWith("'") || raw.startsWith('"')) return unquoteLiteral(raw)
+	if (/[$`~*?[\]'"\\;&|<>()]/.test(raw)) return null
+	return raw
 }
 
-function walkCdChain(command: string, cwd: string): ChainNode[] {
+function walkCdChain(command: string, cwd: string, platform: Platform = process.platform): ChainNode[] {
+	const P = impl(platform)
 	let dir = cwd
 	return splitShellChain(command).map((node) => {
 		const target = node.connector === "&&" ? literalCdTarget(node.segment) : null
 		if (target !== null) {
 			const nodeDir = dir
-			dir = path.resolve(dir, target)
+			dir = P.resolve(dir, target)
 			return { segment: node.segment, dir: nodeDir, isCd: true }
 		}
 		return { segment: node.segment, dir, isCd: false }
@@ -274,9 +291,10 @@ const W3_WRITE_COMMANDS: readonly string[] = [
 export function checkBashWriteTargets(
 	command: string,
 	cwd: string,
+	platform: Platform = process.platform,
 ): BashPathTarget | null {
 	if (!command || !command.trim()) return null
-	const chain = walkCdChain(command, cwd)
+	const chain = walkCdChain(command, cwd, platform)
 	let hit: BashPathTarget | null = null
 	for (const node of chain) {
 		if (hit !== null) {
@@ -284,14 +302,14 @@ export function checkBashWriteTargets(
 			continue
 		}
 		if (node.isCd) continue
-		const target = w3SegmentCheck(node.segment, node.dir)
+		const target = w3SegmentCheck(node.segment, node.dir, platform)
 		if (target !== null) hit = target
 		else if (!isSafeCommand(node.segment)) return null
 	}
 	return hit
 }
 
-function w3SegmentCheck(segment: string, cwd: string): BashPathTarget | null {
+function w3SegmentCheck(segment: string, cwd: string, platform: Platform): BashPathTarget | null {
 	const rawTokens = tokenizeSegment(segment)
 	for (let i = 0; i < rawTokens.length; i++) {
 		const t = rawTokens[i]!
@@ -300,7 +318,7 @@ function w3SegmentCheck(segment: string, cwd: string): BashPathTarget | null {
 		if (dst === undefined || isNullSink(dst) || dst.startsWith("&")) continue
 		const resolved = resolveToken(dst)
 		if (resolved === null) continue
-		if (isCcSafetyPath(resolved, cwd)) return { path: resolved, kind: "redirect" }
+		if (isCcSafetyPath(resolved, cwd, platform)) return { path: resolved, kind: "redirect" }
 	}
 	const parsed = parseSegment(segment)
 	if (!parsed) return null
@@ -308,7 +326,7 @@ function w3SegmentCheck(segment: string, cwd: string): BashPathTarget | null {
 		const { inPlace, paths } = analyzeSed(parsed.operands, parsed.postDashStart)
 		if (!inPlace) return null
 		for (const p of paths) {
-			if (isCcSafetyPath(p, cwd)) return { path: p, kind: "argument" }
+			if (isCcSafetyPath(p, cwd, platform)) return { path: p, kind: "argument" }
 		}
 		return null
 	}
@@ -317,7 +335,7 @@ function w3SegmentCheck(segment: string, cwd: string): BashPathTarget | null {
 	if (parsed.base === "mv" || parsed.base === "cp") {
 		const analysis = analyzeMoveCp(parsed)
 		for (const p of checkedPaths(analysis)) {
-			if (isCcSafetyPath(p, cwd)) return { path: p, kind: "argument" }
+			if (isCcSafetyPath(p, cwd, platform)) return { path: p, kind: "argument" }
 		}
 		if (analysis.unverifiable !== null) {
 			return { path: analysis.unverifiable.value, kind: analysis.unverifiable.kind }
@@ -326,11 +344,11 @@ function w3SegmentCheck(segment: string, cwd: string): BashPathTarget | null {
 	}
 	if (parsed.base === "install") {
 		const dst = parsed.args[parsed.args.length - 1]!
-		if (isCcSafetyPath(dst, cwd)) return { path: dst, kind: "argument" }
+		if (isCcSafetyPath(dst, cwd, platform)) return { path: dst, kind: "argument" }
 		return null
 	}
 	for (const a of parsed.args) {
-		if (isCcSafetyPath(a, cwd)) return { path: a, kind: "argument" }
+		if (isCcSafetyPath(a, cwd, platform)) return { path: a, kind: "argument" }
 	}
 	return null
 }
@@ -341,18 +359,20 @@ export interface BashProtectedWrite {
 	kind: string
 }
 
-function resolveAbs(p: string, cwd: string): string {
-	const expanded = expandUserPath(p)
-	return path.isAbsolute(expanded) ? path.resolve(expanded) : path.resolve(cwd, expanded)
+function resolveAbs(p: string, cwd: string, platform: Platform): string {
+	const P = impl(platform)
+	const expanded = expandUserPath(p, platform)
+	return P.isAbsolute(expanded) ? P.resolve(expanded) : P.resolve(cwd, expanded)
 }
 
 export function checkBashProtectedWrite(
 	command: string,
 	cwd: string,
+	platform: Platform = process.platform,
 ): BashProtectedWrite | null {
 	if (!command || !command.trim()) return null
 	const home = homedir()
-	for (const node of walkCdChain(command, cwd)) {
+	for (const node of walkCdChain(command, cwd, platform)) {
 		if (node.isCd) continue
 		const cwdFor = node.dir
 		const rawTokens = tokenizeSegment(node.segment)
@@ -362,7 +382,7 @@ export function checkBashProtectedWrite(
 			if (dst === undefined || isNullSink(dst) || dst.startsWith("&")) continue
 			const resolved = resolveToken(dst)
 			if (resolved === null) continue
-			const match = matchProtectedPath(resolveAbs(resolved, cwdFor), { home, agentDir: coreAgentDir(), cwd: cwdFor })
+			const match = matchProtectedPath(resolveAbs(resolved, cwdFor, platform), { home, agentDir: coreAgentDir(), cwd: cwdFor, platform })
 			if (match) return { target: resolved, kind: match.kind }
 		}
 		const parsed = parseSegment(node.segment)
@@ -383,7 +403,7 @@ export function checkBashProtectedWrite(
 		}
 		if (!candidates) continue
 		for (const p of candidates) {
-			const match = matchProtectedPath(resolveAbs(p, cwdFor), { home, agentDir: coreAgentDir(), cwd: cwdFor })
+			const match = matchProtectedPath(resolveAbs(p, cwdFor, platform), { home, agentDir: coreAgentDir(), cwd: cwdFor, platform })
 			if (match) return { target: p, kind: match.kind }
 		}
 		if (moveCpUnverifiable !== null) {
@@ -664,29 +684,30 @@ function scanBashDeny(
 	command: string,
 	cwd: string,
 	rules: PermissionRule[],
+	platform: Platform,
 ): { deny: BashDenyHit | null; flagAsk: BashFlagEscalation | null } {
 	let flagAsk: BashFlagEscalation | null = null
 	const effective = stripRemoteHeredocBodies(command)
-	for (const node of walkCdChain(effective, cwd)) {
+	for (const node of walkCdChain(effective, cwd, platform)) {
 		const cwdFor = node.dir
 		const parsed = parseSegment(node.segment)
 		if (parsed) {
 			if (parsed.base === "mv" || parsed.base === "cp") {
 				const analysis = analyzeMoveCp(parsed)
-				const hit = matchRules(checkedPaths(analysis), "Edit", rules, cwd, cwdFor)
+				const hit = matchRules(checkedPaths(analysis), "Edit", rules, cwd, cwdFor, platform)
 				if (hit) return { deny: hit, flagAsk }
 				if (analysis.unverifiable !== null && flagAsk === null) {
 					flagAsk = analysis.unverifiable
 				}
 			} else if (parsed.base === "sed") {
 				const { inPlace, paths } = analyzeSed(parsed.operands, parsed.postDashStart)
-				const hit = matchRules(paths, inPlace ? "Edit" : "Read", rules, cwd, cwdFor)
+				const hit = matchRules(paths, inPlace ? "Edit" : "Read", rules, cwd, cwdFor, platform)
 				if (hit) return { deny: hit, flagAsk }
 			} else if (W4_READ_COMMANDS.includes(parsed.base)) {
-				const hit = matchRules(pathArgsFor(parsed), "Read", rules, cwd, cwdFor)
+				const hit = matchRules(pathArgsFor(parsed), "Read", rules, cwd, cwdFor, platform)
 				if (hit) return { deny: hit, flagAsk }
 			} else if (W4_WRITE_COMMANDS.includes(parsed.base)) {
-				const hit = matchRules(parsed.args, "Edit", rules, cwd, cwdFor)
+				const hit = matchRules(parsed.args, "Edit", rules, cwd, cwdFor, platform)
 				if (hit) return { deny: hit, flagAsk }
 			}
 		}
@@ -697,7 +718,7 @@ function scanBashDeny(
 			if (dst === undefined || isNullSink(dst) || dst.startsWith("&")) continue
 			const resolved = resolveToken(dst)
 			if (resolved === null) continue
-			const hit = matchRules([resolved], "Edit", rules, cwd, cwdFor)
+			const hit = matchRules([resolved], "Edit", rules, cwd, cwdFor, platform)
 			if (hit) return { deny: hit, flagAsk }
 		}
 	}
@@ -708,19 +729,21 @@ export function checkBashDenyScan(
 	command: string,
 	cwd: string,
 	rules: PermissionRule[],
+	platform: Platform = process.platform,
 ): { deny: BashDenyHit | null; flagAsk: BashFlagEscalation | null } {
 	if (!command || !command.trim()) return { deny: null, flagAsk: null }
-	return scanBashDeny(command, cwd, rules)
+	return scanBashDeny(command, cwd, rules, platform)
 }
 
 export function checkBashDenyHit(
 	command: string,
 	cwd: string,
 	rules: PermissionRule[],
+	platform: Platform = process.platform,
 ): BashDenyHit | null {
 	if (!command || !command.trim()) return null
 	if (!rules.some((r) => r.behavior === "deny")) return null
-	return scanBashDeny(command, cwd, rules).deny
+	return scanBashDeny(command, cwd, rules, platform).deny
 }
 
 function matchRules(
@@ -728,13 +751,14 @@ function matchRules(
 	ccTool: "Read" | "Edit",
 	rules: PermissionRule[],
 	cwd: string,
-	targetCwd: string = cwd,
+	targetCwd: string,
+	platform: Platform,
 ): BashDenyHit | null {
 	for (const rule of rules) {
 		if (rule.behavior !== "deny") continue
 		if (rule.ruleValue.toolName !== ccTool) continue
 		for (const p of paths) {
-			if (pathToolMatchesRuleContent(ccTool, p, rule.ruleValue.ruleContent, cwd, targetCwd)) {
+			if (pathToolMatchesRuleContent(ccTool, p, rule.ruleValue.ruleContent, cwd, targetCwd, platform)) {
 				return {
 					path: p,
 					rule: `${rule.ruleValue.toolName}(${rule.ruleValue.ruleContent ?? ""})`,

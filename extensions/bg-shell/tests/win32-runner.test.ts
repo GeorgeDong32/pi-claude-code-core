@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { closeSync, mkdirSync, openSync, readFileSync, rmSync } from "node:fs";
+import { closeSync, existsSync, fstatSync, mkdirSync, openSync, readFileSync, rmSync, writeFileSync, writeSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { after, describe, it } from "node:test";
 
-import { launch } from "../launch.ts";
+import { discardOpenLog, launch } from "../launch.ts";
 
 // The runner is plain Node: these tests drive it as a real child process on macOS / Linux too.
 const runnerPath = join(dirname(fileURLToPath(import.meta.url)), "..", "win32-runner.mjs");
@@ -96,3 +96,28 @@ describe("win32-runner.mjs (spec 2026-12-20 Feature 2)", () => {
 		assert.ok(await within(8000, () => readFileSync(logPath, "utf8").endsWith("\n__CC_BG_EXIT__:n6:0\n")), readFileSync(logPath, "utf8"));
 	});
 });
+
+describe("a failed spawn discards the log only after closing it (review 2026-12-21)", () => {
+	it("closes the handle, removes the log and rethrows the spawn error unchanged, on both launch paths", async () => {
+		const notADir = join(work, "not-a-dir");
+		writeFileSync(notADir, "file, not a directory: accessSync passes, spawn fails");
+		for (const platform of ["darwin", "win32"] as const) {
+			const logPath = join(work, `discard-${platform}.log`);
+			await assert.rejects(
+				launch({ command: "echo x", cwd: notADir, logPath, nonce: "n8", platform, shell: { shell: "sh", args: ["-c"], env: process.env } }),
+				(error: NodeJS.ErrnoException) => error.code === "ENOENT" || error.code === "ENOTDIR",
+			);
+			assert.equal(existsSync(logPath), false, `${platform}: the log is removed`);
+		}
+	});
+
+	it("discardOpenLog closes the handle before removing the file and tolerates a second close", () => {
+		const path = join(work, "discard-open.log");
+		const fd = openSync(path, "wx", 0o600);
+		writeSync(fd, "partial");
+		discardOpenLog(fd, path);
+		assert.equal(existsSync(path), false);
+		assert.throws(() => fstatSync(fd), { code: "EBADF" });
+	});
+});
+
