@@ -1,4 +1,5 @@
 import { spawn } from "node:child_process";
+import { killProcessTreeSync } from "../../../lib/win32-process.ts";
 
 export interface CmdResult {
 	stdout: string;
@@ -11,6 +12,8 @@ export interface RunCmdOpts {
 	cwd: string;
 	timeoutMs?: number;
 	env?: Record<string, string>;
+	/** Selects the win32 timeout path (tree kill) in tests on any host; defaults to this process. */
+	platform?: NodeJS.Platform;
 }
 
 export type RunCmd = (cmd: string, args: string[], opts: RunCmdOpts) => Promise<CmdResult>;
@@ -35,9 +38,11 @@ export function resetRunCmd(): void {
 export async function defaultRunCmd(cmd: string, args: string[], opts: RunCmdOpts): Promise<CmdResult> {
 	return new Promise((resolve) => {
 		try {
+			const win32 = (opts.platform ?? process.platform) === "win32";
 			const child = spawn(cmd, args, {
 				cwd: opts.cwd,
 				stdio: ["ignore", "pipe", "pipe"],
+				windowsHide: true,
 				...(opts.env ? { env: { ...process.env, ...opts.env } } : {}),
 			});
 			let stdout = "";
@@ -76,6 +81,15 @@ export async function defaultRunCmd(cmd: string, args: string[], opts: RunCmdOpt
 						return;
 					}
 					timedOut = true;
+					if (win32) {
+						// A console tree has no graceful stop on Windows; the descendants die with it or not at all.
+						if (child.pid !== undefined) killProcessTreeSync(child.pid);
+						try {
+							child.kill("SIGKILL");
+						} catch {
+						}
+						return;
+					}
 					child.kill("SIGTERM");
 					killTimer = setTimeout(() => {
 						try {

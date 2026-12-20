@@ -1,4 +1,5 @@
 // Vendored from gvanderclay/pi-bg-bash v0.2.1 (MIT). Copyright (c) 2026 Gage Vander Clay.
+import { unlinkSyncRetry } from "../../lib/fs-retry.ts";
 import {
 	appendFileSync,
 	createReadStream,
@@ -8,7 +9,6 @@ import {
 	rmdirSync,
 	rmSync,
 	statSync,
-	unlinkSync,
 } from "node:fs";
 import { join } from "node:path";
 import { pipeline } from "node:stream/promises";
@@ -62,7 +62,7 @@ export async function gzipLog(task: Task): Promise<void> {
 		throw error;
 	}
 	task.logPath = gz;
-	unlinkSync(plain);
+	unlinkSyncRetry(plain);
 }
 
 function mtimeMs(path: string): number | undefined {
@@ -117,14 +117,14 @@ export function cleanupOldLogs(tasks: Iterable<Task>): void {
 			const mt = mtimeMs(path);
 			if (mt !== undefined && mt < cutoff) {
 				try {
-					unlinkSync(path);
+					unlinkSyncRetry(path);
 				} catch (error) {
 					debugError("cleanup-unlink", error, { path });
 				}
 			}
 		}
 		try {
-			unlinkSync(join(dir, OWNER_FILE));
+			unlinkSyncRetry(join(dir, OWNER_FILE));
 		} catch (error) {
 			if ((error as NodeJS.ErrnoException).code !== "ENOENT") debugError("cleanup-owner-unlink", error, { dir });
 		}

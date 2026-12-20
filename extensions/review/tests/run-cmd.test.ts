@@ -18,6 +18,14 @@ describe("run-cmd timeout (D-FX-1)", () => {
 		assert.ok(elapsed < 2000, `kill must land well under 2s, took ${elapsed}ms`);
 	});
 
+	test("the win32 timeout path kills the tree and still reports the timeout promptly", async () => {
+		const t0 = Date.now();
+		const r = await defaultRunCmd("sh", ["-c", "sleep 10"], { cwd: tmpdir(), timeoutMs: 150, platform: "win32" });
+		const elapsed = Date.now() - t0;
+		assert.equal(r.timedOut, true);
+		assert.ok(elapsed < 3000, `the win32 kill path must not hang, took ${elapsed}ms`);
+	});
+
 	test("timeoutMs does not fire for a child that exits in time", async () => {
 		const r = await defaultRunCmd("sleep", ["0.1"], { cwd: tmpdir(), timeoutMs: 5000 });
 		assert.equal(r.exitCode, 0);

@@ -82,3 +82,13 @@ describe("launch: the exit marker carries the upstream status for a guarded pipe
 		assert.equal(marker("ct", logPath), "0");
 	});
 });
+
+describe("pipefailArgs: Windows shell paths", () => {
+	it("reads the basename on either separator and ignores an .exe suffix", () => {
+		assert.deepEqual(pipefailArgs("C:\\Program Files\\Git\\bin\\bash.exe", ["-c"]), ["-o", "pipefail", "-c"]);
+		assert.deepEqual(pipefailArgs("C:\\Program Files\\Git\\usr\\bin\\zsh.exe", ["-c", "x"]), ["-o", "pipefail", "-c", "x"]);
+		assert.deepEqual(pipefailArgs("C:\\Windows\\System32\\cmd.exe", ["-c"]), ["-c"]);
+		assert.deepEqual(pipefailArgs("/bin/bash", ["-c"]), ["-o", "pipefail", "-c"]);
+	});
+});
+

@@ -1,3 +1,4 @@
+import { retryTransientWindows } from "./fs-retry.ts";
 import {
 	chmodSync,
 	mkdirSync,
@@ -56,13 +57,13 @@ export function writeJsonAtomic(
 			encoding: "utf-8",
 			...(opts?.mode !== undefined ? { mode: opts.mode } : {}),
 		});
-		if (opts?.mode === undefined) {
+		if (opts?.mode === undefined && process.platform !== "win32") {
 			try {
 				chmodSync(tmpPath, statSync(path).mode & 0o777);
 			} catch {
 			}
 		}
-		renameSync(tmpPath, path);
+		retryTransientWindows(() => renameSync(tmpPath, path));
 	} catch (error) {
 		try {
 			unlinkSync(tmpPath);

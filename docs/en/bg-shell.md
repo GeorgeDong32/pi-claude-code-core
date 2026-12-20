@@ -157,6 +157,33 @@ truthful — intended. `CC_CORE_BG_DEBUG` logs a `pipefail` event per guarded
 launch. Tests: `tests/pipefail.test.ts` (detection on real log shapes, argv
 per shell, one real launch proving marker 127 vs 0).
 
+## Native Windows (2026-12-20)
+
+On win32 `launch()` does not run the POSIX `sh` wrapper and watcher (no process
+groups, and a long command would cross a Windows command line). It starts the
+zero-dependency Node runner `extensions/bg-shell/win32-runner.mjs` detached with
+the log fd as stdout/stderr and the whole launch as one JSON value in the
+`CC_CORE_BG_SPEC` environment variable; the runner deletes the variable before it
+starts the command. The shell comes from pi's `getShellConfig()` with its
+`commandTransport`: `argv` appends the command, `stdin` writes it to the shell,
+`env` hands it over in `PI_BASH_COMMAND` (Git Bash builds cut long `bash -c`
+arguments; the shell unsets the variable before the command runs). The runner
+writes the same markers as POSIX: `\n__CC_BG_EXIT__:<nonce>:<code>\n` when the
+command ends (127 when the shell cannot start), and every second it checks pi's
+pid — when pi is gone while the task still runs it writes
+`\n__CC_BG_GONE__:<nonce>\n`, kills the tree (`taskkill /PID <pid> /T /F`) and
+leaves. Everything above `port.ts` (registry, output, notify, foreground,
+TaskOutput / TaskStop / TaskList, promote) is shared.
+
+`port.ts` is built per platform: POSIX keeps the process-group signals, win32
+answers liveness from the positive pid and signals the tree with `taskkill /T
+/F` (console processes cannot be terminated gracefully, so SIGTERM and SIGKILL
+are the same call; a failed kill reports `false`). `pipefailArgs` reads the
+shell's basename on either separator without `.exe`. `renameSync` /
+`unlinkSync` in `launch.ts`, `logs.ts` and `lib/settings.ts` retry a transient
+`EPERM` / `EBUSY` / `EACCES` on win32 (three retries, 150 ms in total); `chmod`
+is skipped there. `review`'s `run-cmd` spawns with `windowsHide` and ends a
+timed-out tree with `taskkill` on win32.
 ## Environment (test seams, not user config)
 
 `CC_CORE_BG_DEBUG=1` (JSONL debug log), `CC_CORE_BG_PROMOTE_MS`,

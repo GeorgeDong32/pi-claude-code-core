@@ -131,6 +131,13 @@ test|check|lint|build|…`、`vitest`、`tsc`、`cargo/go test`、`pytest`、
 `pipefail` 事件。测试：`tests/pipefail.test.ts`（真实日志形态的检测、
 按 shell 的 argv、一次真实 launch 证明 marker 127 对 0）。
 
+
+## 原生 Windows（2026-12-20）
+
+win32 下 `launch()` 不再跑 POSIX 的 `sh` 包装器与 watcher（没有进程组，长命令也过不了 Windows 命令行）。它改为以 detached 方式启动零依赖的 Node runner `extensions/bg-shell/win32-runner.mjs`，stdout/stderr 直接是日志 fd，整个启动参数以一个 JSON 值经环境变量 `CC_CORE_BG_SPEC` 传入；runner 在拉起命令前先删掉这个变量。shell 来自 pi 的 `getShellConfig()` 及其 `commandTransport`：`argv` 把命令追加为最后一个参数，`stdin` 写进 shell 的标准输入，`env` 经 `PI_BASH_COMMAND` 传入（Git Bash 构建会截断过长的 `bash -c` 参数；shell 在执行命令前 `unset` 这个变量）。runner 写与 POSIX 完全相同的标记：命令结束时 `\n__CC_BG_EXIT__:<nonce>:<code>\n`（shell 起不来记 127）；每秒检查 pi 的 pid——pi 已退出而任务仍在跑时写 `\n__CC_BG_GONE__:<nonce>\n`，用 `taskkill /PID <pid> /T /F` 杀掉整棵树后退出。`port.ts` 之上的 registry / output / notify / foreground / TaskOutput / TaskStop / TaskList / promote 全部共用。
+
+`port.ts` 按平台构造：POSIX 保留进程组信号；win32 用正 pid 探测存活，用 `taskkill /T /F` 结束进程树（控制台进程没有优雅终止，SIGTERM 与 SIGKILL 是同一个调用；杀失败返回 `false`）。`pipefailArgs` 按两种分隔符取 shell 的 basename 并忽略 `.exe`。`launch.ts`、`logs.ts` 与 `lib/settings.ts` 里的 `renameSync` / `unlinkSync` 在 win32 下对 `EPERM` / `EBUSY` / `EACCES` 短重试（最多 3 次、共 150 ms）；`chmod` 在 win32 下跳过。`review` 的 `run-cmd` 以 `windowsHide` 启动，win32 下超时用 `taskkill` 结束整棵树。
+
 ## 环境变量（测试缝，非用户配置）
 
 `CC_CORE_BG_DEBUG=1`（JSONL 调试日志）、`CC_CORE_BG_PROMOTE_MS`、

@@ -37,7 +37,7 @@ export function needsPipefail(command: string): boolean {
 }
 
 export function pipefailArgs(shell: string, args: readonly string[]): string[] {
-	const base = shell.split("/").at(-1) ?? shell;
+	const base = (shell.split(/[\\/]/).at(-1) ?? shell).replace(/\.exe$/i, "").toLowerCase();
 	if (base !== "bash" && base !== "zsh") return [...args];
 	return ["-o", "pipefail", ...args];
 }

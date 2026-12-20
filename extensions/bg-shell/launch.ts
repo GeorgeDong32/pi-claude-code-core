@@ -8,17 +8,20 @@ import {
 	mkdirSync,
 	openSync,
 	readFileSync,
-	renameSync,
 	rmSync,
 	writeFileSync,
 } from "node:fs";
-import { delimiter, join } from "node:path";
+import { delimiter, dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 
 import * as pi from "@earendil-works/pi-coding-agent";
 
 import { debug, debugError } from "./debug.ts";
 import { needsPipefail, pipefailArgs } from "./pipefail.ts";
 import { coreAgentDir } from "../../lib/agent-dir.ts";
+import { renameSyncRetry } from "../../lib/fs-retry.ts";
+
+const WIN32_RUNNER = join(dirname(fileURLToPath(import.meta.url)), "win32-runner.mjs");
 
 const WRAPPER = [
 	"cmd=$1; nonce=$2; shift 3; exec 3>&2 2>/dev/null",
@@ -38,11 +41,11 @@ export const OWNER_FILE = "owner.pid";
 export function sessionLogDir(sessionId: string): string {
 	const dir = join(stateRoot(), sessionId);
 	mkdirSync(dir, { recursive: true, mode: 0o700 });
-	chmodSync(dir, 0o700);
+	if (process.platform !== "win32") chmodSync(dir, 0o700);
 	const tmp = join(dir, `${OWNER_FILE}.${process.pid}.tmp`);
 	try {
 		writeFileSync(tmp, String(process.pid), { mode: 0o600 });
-		renameSync(tmp, join(dir, OWNER_FILE));
+		renameSyncRetry(tmp, join(dir, OWNER_FILE));
 	} catch (error) {
 		debugError("owner-marker", error, { dir });
 		try {
@@ -65,16 +68,25 @@ export function ownerPid(dir: string): number | undefined {
 	}
 }
 
-export type Shell = { shell: string; args: string[]; env: NodeJS.ProcessEnv };
+/** How pi hands the command to its shell: as the last argument, on stdin, or in
+ * `PI_BASH_COMMAND` (Git Bash builds cut long `bash -c` arguments; the shell
+ * unsets the variable before the command runs). */
+export type CommandTransport = "argv" | "stdin" | "env";
+
+export type Shell = { shell: string; args: string[]; env: NodeJS.ProcessEnv; commandTransport?: CommandTransport };
 
 // pi's getShellConfig/getShellEnv exports vary across pi versions and can throw — resolveShell must degrade (missing → `sh -c` / process.env + <agent dir>/bin).
 export function resolveShell(): Shell {
 	const api = pi as unknown as Record<string, ((...args: never[]) => unknown) | undefined>;
 	let shell = "sh";
 	let args = ["-c"];
+	let commandTransport: CommandTransport = "argv";
 	try {
-		const config = api.getShellConfig?.() as { shell: string; args: string[] } | undefined;
-		if (config !== undefined) ({ shell, args } = config);
+		const config = api.getShellConfig?.() as { shell: string; args: string[]; commandTransport?: CommandTransport } | undefined;
+		if (config !== undefined) {
+			({ shell, args } = config);
+			if (config.commandTransport === "stdin" || config.commandTransport === "env") commandTransport = config.commandTransport;
+		}
 	} catch (error) {
 		debugError("shell-config", error);
 	}
@@ -95,7 +107,7 @@ export function resolveShell(): Shell {
 			debugError("agent-dir", error);
 		}
 	}
-	return { shell, args, env };
+	return { shell, args, env, commandTransport };
 }
 
 export type LaunchOptions = {
@@ -106,6 +118,8 @@ export type LaunchOptions = {
 	shell?: Shell;
 	piPid?: number;
 	sessionEnv?: Record<string, string>;
+	/** win32 starts the Node runner instead of the POSIX `sh` wrapper; defaults to this process. */
+	platform?: NodeJS.Platform;
 };
 
 export const SESSION_ENV_KEYS = ["PI_SESSION_ID", "PI_SESSION_FILE", "PI_PROVIDER", "PI_MODEL", "PI_REASONING_LEVEL"];
@@ -118,7 +132,8 @@ export async function launch(options: LaunchOptions): Promise<number> {
 		debugError("launch-cwd", error, { cwd });
 		throw new Error(`Working directory does not exist: ${cwd}\nCannot execute bash commands.`);
 	}
-	const { shell, args, env: base } = options.shell ?? resolveShell();
+	const resolvedShell = options.shell ?? resolveShell();
+	const { shell, args, env: base } = resolvedShell;
 	const finalArgs = needsPipefail(command) ? pipefailArgs(shell, args) : args;
 	if (finalArgs !== args) debug("pipefail", { shell, command: command.slice(0, 200) });
 	const env = { ...base };
@@ -126,6 +141,7 @@ export async function launch(options: LaunchOptions): Promise<number> {
 	Object.assign(env, options.sessionEnv);
 	const fd = openSync(logPath, "wx", 0o600);
 	try {
+		if ((options.platform ?? process.platform) === "win32") return await launchRunner({ ...options, shell: resolvedShell, finalArgs, env, fd, logPath });
 		const child = spawn(
 			"sh",
 			["-c", WRAPPER, "cc-bg", command, nonce, String(options.piPid ?? process.pid), shell, ...finalArgs],
@@ -161,4 +177,40 @@ export async function launch(options: LaunchOptions): Promise<number> {
 	} finally {
 		closeSync(fd);
 	}
+}
+
+// One JSON value in the environment carries the whole launch, so the command never
+// crosses a Windows command line (quoting, the ~8 KB cut) and the runner drops
+// it before the command runs. The runner writes the same __CC_BG_EXIT__ /
+// __CC_BG_GONE__ markers as the POSIX wrapper and watcher.
+async function launchRunner(options: LaunchOptions & { shell: Shell; finalArgs: string[]; env: NodeJS.ProcessEnv; fd: number; logPath: string }): Promise<number> {
+	const spec = JSON.stringify({
+		command: options.command,
+		nonce: options.nonce,
+		piPid: options.piPid ?? process.pid,
+		shell: options.shell.shell,
+		args: options.finalArgs,
+		commandTransport: options.shell.commandTransport ?? "argv",
+		cwd: options.cwd,
+	});
+	const child = spawn(process.execPath, [WIN32_RUNNER], {
+		cwd: options.cwd,
+		env: { ...options.env, CC_CORE_BG_SPEC: spec },
+		detached: true,
+		windowsHide: true,
+		stdio: ["ignore", options.fd, options.fd],
+	});
+	try {
+		await new Promise<void>((resolve, reject) => {
+			child.once("spawn", resolve);
+			child.once("error", reject);
+		});
+	} catch (error) {
+		rmSync(options.logPath, { force: true });
+		throw error;
+	}
+	child.on("error", (error) => debugError("runner-error", error, { pid: child.pid }));
+	child.unref();
+	if (child.pid === undefined) throw new Error(`could not start the background runner for ${JSON.stringify(options.command)}`);
+	return child.pid;
 }
