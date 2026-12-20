@@ -368,7 +368,8 @@ describe("the process port", () => {
 		await waitFor(() => !realPort.pidAlive(pid), "the leader's end");
 	});
 
-	it("counts a pid it may not signal (EPERM) as gone", { skip: process.getuid?.() === 0 }, () => {
+	// pid 1 belongs to root on a normal Unix; a root container may signal it and Windows has no such pid.
+	it("counts a pid it may not signal (EPERM) as gone", { skip: process.platform === "win32" || process.getuid?.() === 0 }, () => {
 		assert.throws(() => process.kill(1, 0), { code: "EPERM" }); // pid 1 belongs to root
 		assert.equal(realPort.pidAlive(1), false);
 	});
