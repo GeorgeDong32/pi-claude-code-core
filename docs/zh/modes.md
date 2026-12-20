@@ -38,6 +38,8 @@
 
 **复核修复(2026-11-08)** —— 同开关下的新增门:P0-1——allow 规则不再匹配带命令替换(`$()`、反引号、`${}`、进程替换等)的命令(除 CC 安全 heredoc 形态——`git commit -m "$(cat <<'EOF'…EOF)"` 仍放行),也不再匹配重定向目标命中敏感路径的命令——这些命令落回各模式默认询问逻辑(双机 11251 条历史 bash 回放实测:新增询问 0)。P1-1——融合(`then_run`)命令与主 bash 命令同套 W3/W4/P1-4 检查。P2——deny/ask 匹配剥离 CC 五安全包装器(timeout/time/nice/stdbuf/nohup 含裸 `nice` 与 `-N` 形态)并展开 `$()`/反引号子命令(单层;`(...)`/`{ ...; }` 为已知差距)。
 
+**跨平台路径（2026-12-20）**——所有路径原语都接受可选的 `platform`（默认 `process.platform`）并按该平台的路径规则运算，Windows 规则因此能在 macOS / Linux 上单测。`lib/rule-text.ts#isInsideDir` / `samePath` 统一成正斜杠比较、win32 下折叠大小写（盘符根目录包含整个盘，`C:drive-relative` 不算）；`matchProtectedPath`（[C4]）、`isOutsideCwd` / `isInsideProject` / `isSensitivePath` / `isCcSafetyPath` 与 `pathMatchesRulePattern`（glob 规则加 `i` 标志）都跟着走。`~\` 只在 win32 展开；`lib/agent-dir.ts#userHome` 在 win32 下忽略 MSYS2 / Git Bash 形态的 `HOME`（`/c/Users/x`），回退 `os.homedir()`。仅 win32 下，`commandTargetsOutsideCwd` 额外识别盘符路径（词边界上的 `C:\x`，不碰 `https://` 与时间）、`%USERPROFILE%` / `%TEMP%` / `$env:USERPROFILE`，`commandReferencesSensitivePath` 额外识别 `.git\`、`~\.ssh` 与同类变量。bash 分析器对 `argv[0]` 按两种分隔符取 basename 并剥掉 `.exe` / `.cmd` / `.bat`（`C:\Tools\rm.exe` 即 `rm`，仅在剥了后缀时转小写），把 `NUL` 当 `/dev/null`，heredoc 结束符比较时去掉尾部 `\r`，远端 heredoc 的命令名改从保留引号的原前缀里取，`"C:\Program Files\…\ssh.exe"` 仍识别为 `ssh`。POSIX 行为不变，只是多了后缀 / 空设备这两类只增检查的细节。
+
 **路径规则 glob 语义(BH-S1,2026-11-14)** —— `Read/Edit/Write(路径)` 规则中,单个 `*` 是段内通配(`./.env.*` 匹配 `./.env.local`,不匹配 `./a/.env.local`);`**` 保持跨段语义;其余正则元字符一律按字面匹配。此修复让此前永远无法命中的单星规则(如常见的 `Read(./.env.*)` deny)在 deny、ask、allow 三类规则及 W4 bash 复用路径上全部生效。
 
 **回放加固(BH-R3/R6/R7/E4,2026-11-14)** —— 回放测试发现的鲁棒性修复:

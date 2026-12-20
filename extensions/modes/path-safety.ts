@@ -1,64 +1,73 @@
 import { existsSync, readdirSync, realpathSync } from "node:fs"
 import { remember } from "../../lib/bounded-map.ts"
 import { createHash } from "node:crypto"
-import { homedir } from "node:os"
 import path from "node:path"
+import { userHome } from "../../lib/agent-dir.ts"
+import { isInsideDir, samePath } from "../../lib/rule-text.ts"
 
-export function expandUserPath(p: string): string {
-	const home = process.env.HOME ?? homedir()
+type Platform = NodeJS.Platform
+
+// win32 path arithmetic runs on any host, so the Windows rules are unit-testable on macOS and Linux.
+const impl = (platform: Platform) => (platform === "win32" ? path.win32 : path)
+
+export function expandUserPath(p: string, platform: Platform = process.platform): string {
+	const home = userHome()
 	if (p === "~") return home
-	if (p.startsWith("~/")) return path.join(home, p.slice(2))
+	if (p.startsWith("~/")) return impl(platform).join(home, p.slice(2))
+	if (platform === "win32" && p.startsWith("~\\")) return path.win32.join(home, p.slice(2))
 	return p
 }
 
 /** The path with every symlink resolved as far as it exists: a file that does
  * not exist yet resolves through its nearest existing ancestor, so a symlinked
  * directory cannot hide where a new file will land. */
-export function realpathNearestExisting(p: string): string {
+export function realpathNearestExisting(p: string, platform: Platform = process.platform): string {
+	const P = impl(platform)
 	let probe = p
 	const tail: string[] = []
 	while (!existsSync(probe)) {
-		const parent = path.dirname(probe)
+		const parent = P.dirname(probe)
 		if (parent === probe) return p
-		tail.unshift(path.basename(probe))
+		tail.unshift(P.basename(probe))
 		probe = parent
 	}
 	try {
 		const real = realpathSync(probe)
-		return tail.length === 0 ? real : path.join(real, ...tail)
+		return tail.length === 0 ? real : P.join(real, ...tail)
 	} catch {
 		return p
 	}
 }
 
-export function isOutsideCwd(targetPath: string, cwd: string): boolean {
+export function isOutsideCwd(targetPath: string, cwd: string, platform: Platform = process.platform): boolean {
 	if (!targetPath) return false
-	const p = expandUserPath(targetPath)
-	const resolved = path.isAbsolute(p)
-		? path.resolve(p)
-		: path.resolve(cwd, p)
-	const cwdAbs = path.resolve(cwd)
+	const P = impl(platform)
+	const p = expandUserPath(targetPath, platform)
+	const resolved = P.isAbsolute(p)
+		? P.resolve(p)
+		: P.resolve(cwd, p)
+	const cwdAbs = P.resolve(cwd)
 
-	if (resolved === cwdAbs) return false
-	if (!resolved.startsWith(cwdAbs + path.sep)) return true
+	if (samePath(resolved, cwdAbs, platform)) return false
+	if (!isInsideDir(resolved, cwdAbs, platform)) return true
 
-	return pathEscapesCwdViaSymlink(resolved, cwdAbs)
+	return pathEscapesCwdViaSymlink(resolved, cwdAbs, platform)
 }
 
 // The nearest existing ancestor decides: if it resolves inside the real cwd,
 // every ancestor above it does too, and the missing tail cannot redirect.
-function pathEscapesCwdViaSymlink(target: string, cwdAbs: string): boolean {
+function pathEscapesCwdViaSymlink(target: string, cwdAbs: string, platform: Platform): boolean {
 	try {
-		const realCwd = realpathNearestExisting(cwdAbs)
-		const real = realpathNearestExisting(target)
-		if (real === realCwd) return false
-		return !(real.startsWith(realCwd + path.sep))
+		const realCwd = realpathNearestExisting(cwdAbs, platform)
+		const real = realpathNearestExisting(target, platform)
+		if (samePath(real, realCwd, platform)) return false
+		return !isInsideDir(real, realCwd, platform)
 	} catch {
 		return false
 	}
 }
 
-export function commandTargetsOutsideCwd(command: string, cwd: string): boolean {
+export function commandTargetsOutsideCwd(command: string, cwd: string, platform: Platform = process.platform): boolean {
 	if (!command || !command.trim()) return false;
 
 	if (/(^|[\s;&|('])(\/[A-Za-z0-9_\-])/.test(command)) return true;
@@ -67,6 +76,14 @@ export function commandTargetsOutsideCwd(command: string, cwd: string): boolean 
 
 	if (/(^|[\s;&|(])\.\.($|[\s/&|)])/.test(command)) return true;
 
+	if (platform === "win32") {
+		// A drive-letter path at a word boundary (`C:\x`); never `https://` or a clock time.
+		if (/(^|[\s;&|('"=])[A-Za-z]:[\\/]/.test(command)) return true;
+		if (/%(USERPROFILE|TEMP|TMP|APPDATA|LOCALAPPDATA)%/i.test(command)) return true;
+		if (/\$env:(USERPROFILE|TEMP|TMP|APPDATA|LOCALAPPDATA)\b/i.test(command)) return true;
+		if (/\$(USERPROFILE|LOCALAPPDATA|APPDATA)\b/.test(command)) return true;
+	}
+
 	return false;
 }
 
@@ -74,22 +91,24 @@ const SENSITIVE_DIR_NAMES = new Set([".git"])
 const SENSITIVE_FILE_PATTERN =
 	/^\.env(?:\.|$)|^id_rsa$|^id_ed25519$|^credentials$/
 
-function pathHasSensitiveSegment(resolvedPath: string): boolean {
-	const parts = resolvedPath.split(path.sep)
-	for (const part of parts) {
+function pathHasSensitiveSegment(resolvedPath: string, platform: Platform): boolean {
+	const parts = platform === "win32" ? resolvedPath.split(/[\\/]/) : resolvedPath.split(path.sep)
+	for (const raw of parts) {
+		const part = platform === "win32" ? raw.toLowerCase() : raw
 		if (SENSITIVE_DIR_NAMES.has(part)) return true
 		if (SENSITIVE_FILE_PATTERN.test(part)) return true
 	}
 	return false
 }
 
-export function isSensitivePath(targetPath: string, cwd: string): boolean {
+export function isSensitivePath(targetPath: string, cwd: string, platform: Platform = process.platform): boolean {
 	if (!targetPath) return false
-	const p = expandUserPath(targetPath)
-	const resolved = path.isAbsolute(p)
-		? path.resolve(p)
-		: path.resolve(cwd, p)
-	return pathHasSensitiveSegment(resolved)
+	const P = impl(platform)
+	const p = expandUserPath(targetPath, platform)
+	const resolved = P.isAbsolute(p)
+		? P.resolve(p)
+		: P.resolve(cwd, p)
+	return pathHasSensitiveSegment(resolved, platform)
 }
 
 
@@ -121,19 +140,20 @@ export const CC_DANGEROUS_DIRECTORIES: readonly string[] = [
 	".gnupg",
 ]
 
-export function isCcSafetyPath(targetPath: string, cwd: string): boolean {
+export function isCcSafetyPath(targetPath: string, cwd: string, platform: Platform = process.platform): boolean {
 	if (!targetPath) return false
-	const p = expandUserPath(targetPath)
-	const resolved = path.isAbsolute(p)
-		? path.resolve(p)
-		: path.resolve(cwd, p)
-	if (ccPathHasSensitiveSegment(resolved)) return true
-	const real = realpathNearestExisting(resolved)
-	return real !== resolved && ccPathHasSensitiveSegment(real)
+	const P = impl(platform)
+	const p = expandUserPath(targetPath, platform)
+	const resolved = P.isAbsolute(p)
+		? P.resolve(p)
+		: P.resolve(cwd, p)
+	if (ccPathHasSensitiveSegment(resolved, platform)) return true
+	const real = realpathNearestExisting(resolved, platform)
+	return !samePath(real, resolved, platform) && ccPathHasSensitiveSegment(real, platform)
 }
 
-function ccPathHasSensitiveSegment(resolvedPath: string): boolean {
-	const segments = resolvedPath.split(path.sep)
+function ccPathHasSensitiveSegment(resolvedPath: string, platform: Platform): boolean {
+	const segments = platform === "win32" ? resolvedPath.split(/[\\/]/) : resolvedPath.split(path.sep)
 	const fileName = segments.at(-1) ?? ""
 	const lowerFile = fileName.toLowerCase()
 	for (let i = 0; i < segments.length; i++) {
@@ -151,7 +171,7 @@ function ccPathHasSensitiveSegment(resolvedPath: string): boolean {
 	return false
 }
 
-export function commandReferencesSensitivePath(command: string): boolean {
+export function commandReferencesSensitivePath(command: string, platform: Platform = process.platform): boolean {
 	if (!command.trim()) return false
 	if (/(?:^|[\s;&|('"[(])\.git(?:\/|\s|$|['")\]])/.test(command)) return true
 	if (/(?:^|[\s;&|('"[(])\.env(?:\.|\s|$|['")\]])/.test(command)) return true
@@ -159,6 +179,13 @@ export function commandReferencesSensitivePath(command: string): boolean {
 	if (/\bid_ed25519\b/.test(command)) return true
 	if (/(?:^|[\s;&|()])~\/\.ssh\b/.test(command)) return true
 	if (/(?:^|[\s;&|()])\$HOME\/\.ssh\b/.test(command)) return true
+	if (platform === "win32") {
+		if (/(?:^|[\s;&|('"[(])\.git(?:\\|\s|$|['")\]])/.test(command)) return true
+		if (/(?:^|[\s;&|('"[(])\.env(?:\\|\s|$|['")\]])/.test(command)) return true
+		if (/(?:^|[\s;&|()])~[\\/]\.ssh\b/.test(command)) return true
+		if (/\$env:(?:USERPROFILE|TEMP|TMP|APPDATA|LOCALAPPDATA)[\\/]\.ssh\b/i.test(command)) return true
+		if (/%(?:USERPROFILE|TEMP|TMP|APPDATA|LOCALAPPDATA)%[\\/]\.ssh\b/i.test(command)) return true
+	}
 	return false
 }
 
@@ -213,12 +240,13 @@ export function isInsideProject(
 	targetPath: string,
 	cwd: string,
 	projectRoot?: string | null,
+	platform: Platform = process.platform,
 ): boolean {
 	const root = projectRoot ?? findProjectRoot(cwd);
 	if (!root) return false;
-	const resolved = path.isAbsolute(targetPath)
-		? path.resolve(targetPath)
-		: path.resolve(cwd, targetPath);
-	const rootAbs = path.resolve(root);
-	return resolved.startsWith(rootAbs + path.sep) || resolved === rootAbs;
+	const P = impl(platform)
+	const resolved = P.isAbsolute(targetPath)
+		? P.resolve(targetPath)
+		: P.resolve(cwd, targetPath);
+	return isInsideDir(resolved, P.resolve(root), platform);
 }

@@ -4,6 +4,8 @@ import {
 	checkBashDenyScan,
 	checkBashProtectedWrite,
 	checkBashWriteTargets,
+	commandBase,
+	isNullSink,
 	resolveBashPathChecks,
 } from "./bash-path-check.ts";
 import { isCcSafetyPath } from "./path-safety.ts";
@@ -123,6 +125,39 @@ describe("checkBashDenyHit (W4, all modes)", () => {
 		expect(checkBashDenyHit("cat ./a/.env.local", CWD, star)).toBeNull();
 		const globstar = [denyRule("Read(./**/.env.*)")];
 		expect(checkBashDenyHit("cat ./a/.env.local", CWD, globstar)).toMatchObject({ path: "./a/.env.local" });
+	});
+});
+
+describe("win32 command forms (spec 2026-12-20 X1.3)", () => {
+	const unrelated = [denyRule("Edit(./other)")];
+	const sshRule = [denyRule("Edit(~/.ssh/**)")];
+
+	it("argv[0] with a Windows path and suffix is the bare command", () => {
+		expect(commandBase("C:\\Tools\\rm.exe")).toBe("rm");
+		expect(commandBase('"C:\\Program Files\\Git\\usr\\bin\\cp.exe"')).toBe("cp");
+		expect(commandBase("/usr/bin/rm")).toBe("rm");
+		expect(commandBase("RM.EXE")).toBe("rm");
+		expect(commandBase("rmdir.cmd")).toBe("rmdir");
+		expect(checkBashProtectedWrite("C:\\Tools\\rm.exe ~/.pi/agent/settings.json", CWD)).toMatchObject({ kind: "host-settings-file" });
+		expect(checkBashProtectedWrite('"C:\\Tools\\cp.exe" x ~/.pi/agent/rules/z.md', CWD)).toMatchObject({ kind: "global-rules-dir" });
+		expect(checkBashProtectedWrite("C:\\Tools\\cat.exe ~/.pi/agent/settings.json", CWD)).toBeNull();
+	});
+
+	it("NUL is a null sink like /dev/null", () => {
+		expect(isNullSink("/dev/null")).toBe(true);
+		expect(isNullSink("NUL")).toBe(true);
+		expect(isNullSink("nul")).toBe(true);
+		expect(isNullSink("null")).toBe(false);
+		expect(checkBashProtectedWrite("echo x > NUL", CWD)).toBeNull();
+		expect(checkBashWriteTargets("cat .env > NUL 2> nul", CWD)).toBeNull();
+		expect(checkBashDenyScan("echo secret > NUL", CWD, [denyRule("Edit(./NUL)")]).deny).toBeNull();
+		expect(checkBashDenyScan("echo secret > NUL", CWD, [denyRule("Edit(./.env)")]).deny).toBeNull();
+	});
+
+	it("a remote heredoc is masked with a CRLF body and a Windows ssh path too", () => {
+		expect(checkBashDenyHit("ssh.exe host bash -s <<EOF\nrm ~/.ssh/x\nEOF", CWD, sshRule)).toBeNull();
+		expect(checkBashDenyHit('"C:\\Windows\\System32\\OpenSSH\\ssh.exe" host bash -s <<\'EOF\'\r\nrm ~/.ssh/x\r\nEOF\r\n', CWD, sshRule)).toBeNull();
+		expect(checkBashDenyHit("bash -s <<EOF\r\nrm ~/.ssh/x\r\nEOF\r\n", CWD, sshRule)).toMatchObject({ path: "~/.ssh/x" });
 	});
 });
 

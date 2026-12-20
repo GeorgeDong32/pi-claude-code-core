@@ -1,39 +1,40 @@
 
 import path from "node:path"
-import { homedir } from "node:os"
+import { expandUserPath } from "./path-safety.ts"
 
-function expandUserPath(p: string): string {
-	const home = homedir()
-	if (p === "~") return home
-	if (p.startsWith("~/")) return path.join(home, p.slice(2))
-	return p
+type Platform = NodeJS.Platform
+
+// win32 path arithmetic runs on any host, so the Windows rules are unit-testable on macOS and Linux.
+const impl = (platform: Platform) => (platform === "win32" ? path.win32 : path)
+
+function normalize(p: string, platform: Platform): string {
+	const slashes = p.replace(/\\/g, "/")
+	return platform === "win32" ? slashes.toLowerCase() : slashes
 }
 
-export function resolveRulePath(pattern: string, cwd: string): string {
-	const p = expandUserPath(pattern.trim())
+export function resolveRulePath(pattern: string, cwd: string, platform: Platform = process.platform): string {
+	const P = impl(platform)
+	const p = expandUserPath(pattern.trim(), platform)
 	if (p.startsWith("//")) {
-		return path.resolve(p.slice(1))
+		return P.resolve(p.slice(1))
 	}
-	if (path.isAbsolute(p)) {
-		return path.resolve(p)
+	if (P.isAbsolute(p)) {
+		return P.resolve(p)
 	}
-	if (p.startsWith("./") || p.startsWith(".\\")) {
-		return path.resolve(cwd, p)
-	}
-	return path.resolve(cwd, p)
+	return P.resolve(cwd, p)
 }
 
 function escapeRegex(s: string): string {
 	return s.replace(/[.+*?^${}()|[\]\\]/g, "\\$&")
 }
 
-function globToRegex(globPattern: string): RegExp {
+function globToRegex(globPattern: string, platform: Platform): RegExp {
 	let g = globPattern.replace(/\\/g, "/")
 	g = g.replace(/\*\*/g, "\x00GLOBSTAR\x00")
 	g = escapeRegex(g)
 	g = g.replace(/\x00GLOBSTAR\x00/g, ".*")
 	g = g.replace(/\\\*/g, "[^/]*")
-	return new RegExp(`^${g}$`)
+	return new RegExp(`^${g}$`, platform === "win32" ? "i" : "")
 }
 
 export function pathMatchesRulePattern(
@@ -41,28 +42,20 @@ export function pathMatchesRulePattern(
 	rulePattern: string,
 	cwd: string,
 	targetCwd: string = cwd,
+	platform: Platform = process.platform,
 ): boolean {
 	if (!rulePattern || rulePattern === "*") return true
 
-	const resolvedTarget = path.resolve(
-		path.isAbsolute(expandUserPath(targetPath))
-			? expandUserPath(targetPath)
-			: path.resolve(targetCwd, targetPath),
-	)
+	const P = impl(platform)
+	const expanded = expandUserPath(targetPath, platform)
+	const resolvedTarget = P.resolve(P.isAbsolute(expanded) ? expanded : P.resolve(targetCwd, targetPath))
+	const normalizedTarget = normalize(resolvedTarget, platform)
 
-	const normalizedTarget =
-		process.platform === "win32"
-			? resolvedTarget.replace(/\\/g, "/")
-			: resolvedTarget
-
-	const ruleResolved = resolveRulePath(rulePattern, cwd)
-	const normalizedRule =
-		process.platform === "win32"
-			? ruleResolved.replace(/\\/g, "/")
-			: ruleResolved
+	const ruleResolved = resolveRulePath(rulePattern, cwd, platform)
+	const normalizedRule = normalize(ruleResolved, platform)
 
 	if (rulePattern.includes("*")) {
-		return globToRegex(normalizedRule).test(normalizedTarget)
+		return globToRegex(normalizedRule, platform).test(normalizedTarget)
 	}
 
 	if (normalizedTarget === normalizedRule) return true
@@ -79,22 +72,16 @@ export function suggestPathAllowRule(
 	toolName: "Read" | "Edit" | "Write",
 	targetPath: string,
 	cwd: string,
+	platform: Platform = process.platform,
 ): string {
-	const resolved = path.isAbsolute(expandUserPath(targetPath))
-		? expandUserPath(targetPath)
-		: path.resolve(cwd, targetPath)
+	const P = impl(platform)
+	const expanded = expandUserPath(targetPath, platform)
+	const resolved = P.isAbsolute(expanded) ? expanded : P.resolve(cwd, targetPath)
 
-	const rel = path.relative(cwd, resolved)
-	if (!rel.startsWith("..") && !path.isAbsolute(rel)) {
-		if (rel.includes(path.sep)) {
-			const dir = rel.split(path.sep)[0]
-			return `${toolName}(./${dir}/**)`
-		}
-		return `${toolName}(./${rel})`
-	}
-
-	if (targetPath.startsWith("~/")) {
-		return `${toolName}(${targetPath})`
+	const rel = P.relative(cwd, resolved)
+	if (!rel.startsWith("..") && !P.isAbsolute(rel)) {
+		const dir = rel.split(/[\\/]/)[0]
+		return rel.includes("/") || rel.includes("\\") ? `${toolName}(./${dir}/**)` : `${toolName}(./${rel})`
 	}
 
 	return `${toolName}(${targetPath})`
@@ -106,9 +93,10 @@ export function pathToolMatchesRuleContent(
 	ruleContent: string | undefined,
 	cwd: string,
 	targetCwd: string = cwd,
+	platform: Platform = process.platform,
 ): boolean {
 	if (ruleContent === undefined) {
 		return true
 	}
-	return pathMatchesRulePattern(targetPath, ruleContent, cwd, targetCwd)
+	return pathMatchesRulePattern(targetPath, ruleContent, cwd, targetCwd, platform)
 }

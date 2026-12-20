@@ -53,3 +53,35 @@ describe("[C4] protected paths", () => {
 		expect(reason).toMatch(/bypassPermissions mode does not exempt/);
 	});
 });
+
+describe("[C4] protected paths on win32 (explicit platform)", () => {
+	const win: ProtectedPathsInput = { home: "C:\\Users\\Alice", cwd: "C:\\Work\\Repo", platform: "win32" };
+	const agent = "C:\\Users\\Alice\\.pi\\agent";
+
+	it("single files match across case and separator differences", () => {
+		const saved = process.env.HOME;
+		process.env.HOME = "C:\\Users\\Alice";
+		try {
+			expect(matchProtectedPath("c:\\users\\alice\\.pi\\agent\\SETTINGS.JSON", win)?.kind).toBe("host-settings-file");
+			expect(matchProtectedPath("C:/Users/Alice/.pi/Agent/Permission-Modes.json", win)?.kind).toBe("modes-permissions-file");
+			expect(matchProtectedPath("~\\.pi\\agent\\settings.json", win)?.kind).toBe("host-settings-file");
+			expect(matchProtectedPath("~/.pi/agent/rules/coding.md", win)?.kind).toBe("global-rules-dir");
+		} finally {
+			if (saved === undefined) delete process.env.HOME;
+			else process.env.HOME = saved;
+		}
+	});
+
+	it("rules dirs match case-insensitively and the project dirs use the win32 cwd", () => {
+		expect(matchProtectedPath("c:\\USERS\\alice\\.pi\\agent\\rules\\sub\\note.md", win)?.kind).toBe("global-rules-dir");
+		expect(matchProtectedPath("c:\\work\\repo\\.PI\\rules\\style.md", win)?.kind).toBe("project-rules-dir");
+		expect(matchProtectedPath("c:\\work\\repo\\.claude\\rules\\legacy.md", win)?.kind).toBe("compat-rules-dir");
+	});
+
+	it("siblings and look-alikes do not hit", () => {
+		expect(matchProtectedPath("c:\\users\\alice\\.pi\\agent\\rules-other\\foo.md", win)).toBeNull();
+		expect(matchProtectedPath("c:\\users\\alice\\.pi\\agent\\settings.json.bak", win)).toBeNull();
+		expect(matchProtectedPath("c:\\work\\repo\\src\\main.ts", win)).toBeNull();
+		expect(matchProtectedPath("d:\\users\\alice\\.pi\\agent\\settings.json", win)).toBeNull();
+	});
+});

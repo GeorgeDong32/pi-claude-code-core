@@ -1,5 +1,9 @@
 ## Unreleased
 
+### Added
+
+- **原生 Windows 的路径与安全守卫（跨平台 parity Batch 1）**：自修改守卫 [C4]、CWD 边界、Read/Edit/Write 路径规则与 glob 在 win32 下统一折叠大小写、兼容 `\` 与 `/`（`c:\users\x\.pi\agent\SETTINGS.JSON` 不再绕过）；`~\` 展开；Git Bash 形态的 `HOME`（`/c/Users/…`）在 win32 下回退 `os.homedir()`；bash 命令分析识别 `C:\Tools\rm.exe`、`NUL`、CRLF heredoc 与带引号的 Windows `ssh.exe` 路径；win32 下额外识别盘符路径、`%USERPROFILE%` / `$env:USERPROFILE` 等外逃与敏感路径写法。macOS / Linux 行为不变。
+
 ### Changed
 
 - **依赖**：`@earendil-works/{pi-agent-core,pi-ai,pi-coding-agent,pi-tui}` devDependencies 1.8.0 → 1.10.0（peer 范围不变）；唯一的适配是 modes 测试的 fake host 补 `registerPendingNamespace` / `getPendingNamespaces` 两个 no-op。pi 1.9.0 起 codemode-only 工具的描述不再进 `codemode` 工具描述：系统提示的 `codemode` 段只列工具名，签名经 `api()` 查询（或调大 `codemode.inlineBudget`）；同一 core 树在真实 1.10.0 宿主上每请求的工具面实测少约 1,440 estTok。

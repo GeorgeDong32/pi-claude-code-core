@@ -6,7 +6,7 @@ import {
 } from "./shell-rule-matching.ts"
 import { isCcSafetyPath } from "./path-safety.ts"
 import { loadPermissionModesConfig } from "./config.ts"
-import { resolveBashPathChecks, tokenizeSegment } from "./bash-path-check.ts"
+import { isNullSink, resolveBashPathChecks, tokenizeSegment } from "./bash-path-check.ts"
 
 const SAFE_WRAPPER_PREFIXES = [
 	/^timeout[ \t]+(?:(?:--(?:foreground|preserve-status|verbose)|--(?:kill-after|signal)=[A-Za-z0-9_.+-]+|--(?:kill-after|signal)[ \t]+[A-Za-z0-9_.+-]+|-v|-[ks][ \t]+[A-Za-z0-9_.+-]+|-[ks][A-Za-z0-9_.+-]+)[ \t]+)*(?:--[ \t]+)?\d+(?:\.\d+)?[smhd]?[ \t]+/,
@@ -254,7 +254,7 @@ function redirectTargetsSensitivePath(command: string, cwd: string): boolean {
 			const base = t.replace(/^\d+/, "")
 			if (base !== ">" && base !== ">>" && base !== "&>" && base !== "&>>") continue
 			const dst = tokens[i + 1]
-			if (dst === undefined || dst === "/dev/null" || dst.startsWith("&")) continue
+			if (dst === undefined || isNullSink(dst) || dst.startsWith("&")) continue
 			let candidate = dst
 			if ((dst.startsWith("'") && dst.endsWith("'")) || (dst.startsWith('"') && dst.endsWith('"'))) {
 				const inner = dst.slice(1, -1)

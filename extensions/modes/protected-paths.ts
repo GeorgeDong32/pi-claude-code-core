@@ -1,7 +1,8 @@
 
 import { existsSync, readdirSync, statSync } from "node:fs";
-import { join, resolve } from "node:path";
-import { isInsideDir } from "../../lib/rule-text.ts";
+import { join } from "node:path";
+import path from "node:path";
+import { isInsideDir, samePath } from "../../lib/rule-text.ts";
 import { expandUserPath, realpathNearestExisting } from "./path-safety.ts";
 
 export interface ProtectedPathsInput {
@@ -9,6 +10,8 @@ export interface ProtectedPathsInput {
 	cwd: string;
 	/** Defaults to `<home>/.pi/agent`; the host's agent dir when the caller knows it. */
 	agentDir?: string;
+	/** Path semantics of the platform the paths belong to; defaults to this process. */
+	platform?: NodeJS.Platform;
 }
 
 export interface ProtectedPathMatch {
@@ -52,10 +55,12 @@ export function protectedPathFiles(opts: ProtectedPathsInput): string[] {
 }
 
 export function matchProtectedPath(target: string, opts: ProtectedPathsInput): ProtectedPathMatch | null {
-	const resolvedTarget = realpathNearestExisting(resolve(opts.cwd, expandUserPath(target)));
+	const platform = opts.platform ?? process.platform;
+	const P = platform === "win32" ? path.win32 : path;
+	const resolvedTarget = realpathNearestExisting(P.resolve(opts.cwd, expandUserPath(target, platform)), platform);
 	for (const entry of protectedEntries(opts)) {
-		const entryPath = realpathNearestExisting(entry.path);
-		const hit = entry.dir ? isInsideDir(resolvedTarget, entryPath) : resolvedTarget === entryPath;
+		const entryPath = realpathNearestExisting(entry.path, platform);
+		const hit = entry.dir ? isInsideDir(resolvedTarget, entryPath, platform) : samePath(resolvedTarget, entryPath, platform);
 		if (hit) return { kind: entry.kind, path: entry.path };
 	}
 	return null;

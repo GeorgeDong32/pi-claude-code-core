@@ -2,7 +2,7 @@ import { describe, expect, it, beforeEach, afterEach } from "vitest";
 import { mkdtempSync, writeFileSync, mkdirSync, rmSync, symlinkSync, existsSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
-import { commandReferencesSensitivePath, commandTargetsOutsideCwd, findProjectRoot, getProjectId, hashPath, isCcSafetyPath, isInsideProject, isOutsideCwd, isSensitivePath } from "./path-safety.ts";
+import { commandReferencesSensitivePath, commandTargetsOutsideCwd, findProjectRoot, getProjectId, hashPath, isCcSafetyPath, isInsideProject, isOutsideCwd, isSensitivePath, expandUserPath } from "./path-safety.ts";
 
 describe("isCcSafetyPath", () => {
 	it("sees a sensitive directory through a symlinked ancestor of a file that does not exist yet", () => {
@@ -260,3 +260,59 @@ describe("commandReferencesSensitivePath", () => {
 		expect(commandReferencesSensitivePath("git status")).toBe(false)
 	})
 })
+
+describe("win32 path semantics (explicit platform)", () => {
+	const cwd = "C:\\Work\\Repo";
+
+	it("isOutsideCwd folds case and separators and treats the drive root as containing its drive", () => {
+		expect(isOutsideCwd("c:\\work\\repo\\src\\a.ts", cwd, "win32")).toBe(false);
+		expect(isOutsideCwd("C:/Work/Repo/a.ts", cwd, "win32")).toBe(false);
+		expect(isOutsideCwd("c:\\work\\repo-evil\\a.ts", cwd, "win32")).toBe(true);
+		expect(isOutsideCwd("d:\\x\\a.ts", cwd, "win32")).toBe(true);
+		expect(isOutsideCwd("C:\\x", "C:\\", "win32")).toBe(false);
+		expect(isOutsideCwd("~\\notes\\a.md", cwd, "win32")).toBe(true);
+	});
+
+	it("expandUserPath understands ~\\ only on win32", () => {
+		const saved = process.env.HOME;
+		process.env.HOME = "C:\\Users\\Alice";
+		try {
+			expect(expandUserPath("~\\notes", "win32")).toBe("C:\\Users\\Alice\\notes");
+			expect(expandUserPath("~\\notes", "linux")).toBe("~\\notes");
+			expect(expandUserPath("~/notes", "win32")).toBe("C:\\Users\\Alice\\notes");
+		} finally {
+			if (saved === undefined) delete process.env.HOME;
+			else process.env.HOME = saved;
+		}
+	});
+
+	it("isInsideProject folds case", () => {
+		expect(isInsideProject("c:\\work\\repo\\lib\\x.ts", cwd, "C:\\Work\\Repo", "win32")).toBe(true);
+		expect(isInsideProject("c:\\work\\repo-sibling\\x.ts", cwd, "C:\\Work\\Repo", "win32")).toBe(false);
+	});
+
+	it("commandTargetsOutsideCwd sees drive-letter, %USERPROFILE% and $env: paths only on win32", () => {
+		const drive = "cat C:\\Windows\\System32\\drivers\\etc\\hosts";
+		expect(commandTargetsOutsideCwd(drive, cwd, "win32")).toBe(true);
+		expect(commandTargetsOutsideCwd(drive, cwd, "linux")).toBe(false);
+		expect(commandTargetsOutsideCwd("echo hi > %USERPROFILE%\\.gitconfig", cwd, "win32")).toBe(true);
+		expect(commandTargetsOutsideCwd("copy x $env:USERPROFILE\\y", cwd, "win32")).toBe(true);
+		expect(commandTargetsOutsideCwd("echo https://example.com/x and 10:30/5", cwd, "win32")).toBe(false);
+		expect(commandTargetsOutsideCwd("echo C:\\not-a-path", cwd, "win32")).toBe(true);
+	});
+
+	it("commandReferencesSensitivePath sees backslash .git and ~\\.ssh only on win32", () => {
+		expect(commandReferencesSensitivePath("C:\\Tools\\rm.exe .git\\config", "win32")).toBe(true);
+		expect(commandReferencesSensitivePath("C:\\Tools\\rm.exe .git\\config", "linux")).toBe(false);
+		expect(commandReferencesSensitivePath("type ~\\.ssh\\id_rsa", "win32")).toBe(true);
+		expect(commandReferencesSensitivePath("del $env:USERPROFILE\\.ssh\\id_rsa", "win32")).toBe(true);
+		expect(commandReferencesSensitivePath("echo x > NUL", "win32")).toBe(false);
+		expect(commandReferencesSensitivePath("cat .git/config", "win32")).toBe(true);
+	});
+
+	it("isSensitivePath folds case on win32 only", () => {
+		expect(isSensitivePath(".ENV", cwd, "win32")).toBe(true);
+		expect(isSensitivePath("c:\\work\\repo\\.GIT\\config", cwd, "win32")).toBe(true);
+		expect(isSensitivePath(".ENV", cwd, "linux")).toBe(false);
+	});
+});

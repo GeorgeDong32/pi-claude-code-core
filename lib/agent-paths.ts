@@ -1,8 +1,9 @@
 import { execSync } from "node:child_process";
 import { existsSync, readdirSync, statSync } from "node:fs";
-import { homedir, hostname } from "node:os";
+import { hostname } from "node:os";
 import { basename, join, resolve } from "node:path";
-import { coreAgentDir } from "./agent-dir.ts";
+import { coreAgentDir, userHome } from "./agent-dir.ts";
+import { samePath } from "./rule-text.ts";
 
 const gitRootCache = new Map<string, string | null>();
 
@@ -34,7 +35,7 @@ function gitCanonicalRootUncached(cwd: string): string | null {
 			stdio: ["ignore", "pipe", "pipe"],
 		}).trim();
 		if (!out || out.startsWith("--")) return null;
-		const resolved = out === ".git" ? cwd : (out.match(/^(.*)\/\.git$/) ?? [])[1];
+		const resolved = out === ".git" ? cwd : (out.match(/^(.*)[/\\]\.git$/) ?? [])[1];
 		return resolved && existsSync(resolved) ? resolved : null;
 	} catch {
 		return null;
@@ -61,8 +62,8 @@ export function localHostName(): string {
  * cwd); the home directory itself is the `global-agent-config` project. */
 export function vaultNotesDir(cwd: string, vaultDir: string, host = localHostName()): string {
 	const root = gitCanonicalRoot(cwd) ?? resolve(cwd);
-	const home = process.env.HOME ?? homedir();
-	const project = root === resolve(home) ? "global-agent-config" : basename(root);
+	const home = userHome();
+	const project = samePath(root, resolve(home)) ? "global-agent-config" : basename(root);
 	return join(vaultDir, `${host}-${project}`);
 }
 

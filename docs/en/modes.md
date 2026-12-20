@@ -38,6 +38,27 @@ Steps 3+ (verdict allow/ask, the auto ladder, ask dispatch) are unchanged — fo
 
 **Review fixes (2026-11-08)** — additional gates in the same switch: P0-1 an allow rule never matches a command carrying command substitution (`$()`, backticks, `${}`, process substitution …) outside CC's safe-heredoc form (`git commit -m "$(cat <<'EOF'…EOF)"` stays allowable), nor one whose redirection target lands on a sensitive path — such commands fall back to each mode's default ask logic (replay of 11,251 historical bash calls on two machines: 0 new prompts). P1-1 fusion (`then_run`) commands run the same W3/W4/P1-4 checks as the main bash command. P2 deny/ask matching strips CC's five safe wrappers (timeout/time/nice/stdbuf/nohup incl. bare and `-N` forms) and expands `$()`/backtick subcommands (single-level; `(...)`/`{ ...; }` are a known gap).
 
+**Cross-platform paths (2026-12-20)** — every path primitive takes an optional
+`platform` (default `process.platform`) and uses that platform's path
+arithmetic, so the Windows rules are unit-testable on macOS and Linux.
+`lib/rule-text.ts#isInsideDir` / `samePath` compare on forward slashes and fold
+case on win32 (a drive root contains its whole drive, never `C:drive-relative`);
+`matchProtectedPath` ([C4]), `isOutsideCwd` / `isInsideProject` / `isSensitivePath`
+/ `isCcSafetyPath` and `pathMatchesRulePattern` (glob rules get the `i` flag)
+follow it. `~\` expands on win32 only; `lib/agent-dir.ts#userHome` ignores an
+MSYS2 / Git Bash shaped `HOME` (`/c/Users/x`) on win32 and falls back to
+`os.homedir()`. On win32 only, `commandTargetsOutsideCwd` also reads drive-letter
+paths (`C:\x` at a word boundary, never `https://` or a clock time),
+`%USERPROFILE%` / `%TEMP%` / `$env:USERPROFILE`, and
+`commandReferencesSensitivePath` reads `.git\`, `~\.ssh` and the same
+variables. The bash analyzer strips `.exe` / `.cmd` / `.bat` from `argv[0]`
+taken on either separator (`C:\Tools\rm.exe` is `rm`, lower-cased only when a
+suffix was stripped), treats `NUL` as `/dev/null`, compares heredoc delimiters
+without a trailing `\r`, and reads the remote-heredoc command from the raw,
+quote-aware prefix so `"C:\Program Files\…\ssh.exe"` is still `ssh`. POSIX
+behavior is unchanged apart from those suffix / null-sink niceties, which only
+add checks.
+
 **Path-rule glob semantics (BH-S1, 2026-11-14)** — in `Read/Edit/Write(path)` rules a single `*` is a within-segment glob (`./.env.*` matches `./.env.local`, not `./a/.env.local`); `**` keeps its cross-segment semantics; all other regex metacharacters are matched literally. The fix activates previously dead single-star rules (e.g. the common `Read(./.env.*)` deny) across deny, ask and allow — and through the W4 bash deny reuse.
 
 **Backtest hardening (BH-R3/R6/R7/E4, 2026-11-14)** — replay-found robustness fixes:

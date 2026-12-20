@@ -57,3 +57,30 @@ describe("BH-S1: single-star glob semantics", () => {
 		expect(pathMatchesRulePattern(".gitconfig", "./.git/**", cwd)).toBe(false)
 	})
 })
+
+describe("pathMatchesRulePattern on win32 (explicit platform)", () => {
+	const cwd = "C:\\Work\\Repo";
+
+	it("folds case and separators for literal rules", () => {
+		expect(pathMatchesRulePattern("c:\\work\\repo\\.ENV", "./.env", cwd, cwd, "win32")).toBe(true);
+		expect(pathMatchesRulePattern("C:/Work/Repo/src/a.ts", "./src", cwd, cwd, "win32")).toBe(true);
+		expect(pathMatchesRulePattern("c:\\work\\repo\\.env.local", "./.env", cwd, cwd, "win32")).toBe(false);
+		expect(pathMatchesRulePattern("c:\\work\\repo-evil\\.env", "./.env", cwd, cwd, "win32")).toBe(false);
+	});
+
+	it("globs are case-insensitive on win32 and stay case-sensitive on posix", () => {
+		expect(pathMatchesRulePattern("c:\\work\\repo\\SRC\\Deep\\a.ts", "./src/**", cwd, cwd, "win32")).toBe(true);
+		expect(pathMatchesRulePattern("/work/repo/SRC/a.ts", "./src/**", "/work/repo", "/work/repo", "linux")).toBe(false);
+		expect(pathMatchesRulePattern("/work/repo/src/a.ts", "./src/**", "/work/repo", "/work/repo", "linux")).toBe(true);
+	});
+
+	it("home-relative rules accept ~\\ on win32", () => {
+		process.env.HOME = "C:\\Users\\Alice";
+		try {
+			expect(pathMatchesRulePattern("c:\\users\\alice\\.ssh\\id_rsa", "~/.ssh/**", cwd, cwd, "win32")).toBe(true);
+			expect(pathMatchesRulePattern("c:\\users\\alice\\.ssh\\id_rsa", "~\\.ssh\\**", cwd, cwd, "win32")).toBe(true);
+		} finally {
+			delete process.env.HOME;
+		}
+	});
+});

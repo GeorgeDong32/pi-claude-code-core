@@ -112,6 +112,21 @@ function isRedirectOp(token: string): boolean {
 	return base === ">" || base === ">>" || base === "&>" || base === "&>>"
 }
 
+/** The command name of an argv[0]: the last path segment on either separator,
+ * without a Windows `.exe` / `.cmd` / `.bat` suffix, so `C:\Tools\rm.exe` and
+ * `/usr/bin/rm` are both `rm`. */
+export function commandBase(argv0: string): string {
+	const bare = argv0.replace(/^(['"])(.*)\1$/, "$2");
+	const name = bare.slice(Math.max(bare.lastIndexOf("/"), bare.lastIndexOf("\\")) + 1);
+	const stripped = name.replace(/\.(exe|cmd|bat)$/i, "");
+	return stripped === name ? stripped : stripped.toLowerCase();
+}
+
+/** `/dev/null` on POSIX; `NUL` names the same sink under Git Bash and cmd. */
+export function isNullSink(token: string): boolean {
+	return token === "/dev/null" || /^nul$/i.test(token);
+}
+
 function parseSegment(segment: string): ParsedSegment | null {
 	const tokens = tokenizeSegment(segment)
 	let first = 0
@@ -147,7 +162,7 @@ function parseSegment(segment: string): ParsedSegment | null {
 		if (resolved !== null) args.push(resolved)
 	}
 	return {
-		base: argv0.slice(argv0.lastIndexOf("/") + 1),
+		base: commandBase(argv0),
 		args,
 		operands,
 		redirects,
@@ -282,7 +297,7 @@ function w3SegmentCheck(segment: string, cwd: string): BashPathTarget | null {
 		const t = rawTokens[i]!
 		if (!isRedirectOp(t)) continue
 		const dst = rawTokens[i + 1]
-		if (dst === undefined || dst === "/dev/null" || dst.startsWith("&")) continue
+		if (dst === undefined || isNullSink(dst) || dst.startsWith("&")) continue
 		const resolved = resolveToken(dst)
 		if (resolved === null) continue
 		if (isCcSafetyPath(resolved, cwd)) return { path: resolved, kind: "redirect" }
@@ -344,7 +359,7 @@ export function checkBashProtectedWrite(
 		for (let i = 0; i < rawTokens.length; i++) {
 			if (!isRedirectOp(rawTokens[i]!)) continue
 			const dst = rawTokens[i + 1]
-			if (dst === undefined || dst === "/dev/null" || dst.startsWith("&")) continue
+			if (dst === undefined || isNullSink(dst) || dst.startsWith("&")) continue
 			const resolved = resolveToken(dst)
 			if (resolved === null) continue
 			const match = matchProtectedPath(resolveAbs(resolved, cwdFor), { home, agentDir: coreAgentDir(), cwd: cwdFor })
@@ -535,7 +550,7 @@ function analyzeMoveCp(parsed: ParsedSegment): MoveCpAnalysis {
 interface HeredocOpener {
 	delimiter: string
 	isDash: boolean
-	prefixMaskedSource: string
+	prefixRaw: string
 	opIndex: number
 }
 
@@ -580,20 +595,33 @@ function findHeredocOpener(line: string): HeredocOpener | null {
 			if (m) delimiter = m[0]
 		}
 		if (delimiter !== null && delimiter.length > 0) {
-			return { delimiter, isDash, prefixMaskedSource: masked, opIndex: i }
+			return { delimiter, isDash, prefixRaw: line.slice(0, i), opIndex: i }
 		}
 	}
 	return null
 }
 
+// segment boundaries are read off the quote-masked text, the words off the raw one
+function splitMasked(segment: string): string[] {
+	const masked = maskQuotedSpans(segment)
+	const pieces: string[] = []
+	let start = 0
+	for (const m of masked.matchAll(/&&|\|\||[|;]/g)) {
+		pieces.push(segment.slice(start, m.index))
+		start = m.index + m[0].length
+	}
+	pieces.push(segment.slice(start))
+	return pieces
+}
+
 function remoteBoundHeredoc(prefix: string): boolean {
-	const pieces = prefix.split(/&&|\|\||[|;]/)
-	const last = (pieces[pieces.length - 1] ?? "").trim()
-	const tokens = last.split(/[ \t]+/).filter(Boolean)
+	const pieces = splitMasked(prefix)
+	const last = pieces[pieces.length - 1] ?? ""
+	const tokens = tokenizeSegment(last)
 	while (tokens.length > 0 && /^\w+=/.test(tokens[0]!)) tokens.shift()
 	const cmd = tokens[0]
 	if (!cmd) return false
-	return cmd.slice(cmd.lastIndexOf("/") + 1) === "ssh"
+	return commandBase(cmd) === "ssh"
 }
 
 // a heredoc body piped to `ssh host …` executes on the REMOTE host — its lines are not local commands
@@ -614,7 +642,7 @@ function stripRemoteHeredocBodies(command: string): string {
 		let close = -1
 		for (let j = i + 1; j < lines.length; j++) {
 			const raw = lines[j]!
-			const candidate = opener.isDash ? raw.replace(/^\t+/, "") : raw
+			const candidate = (opener.isDash ? raw.replace(/^\t+/, "") : raw).replace(/\r$/, "")
 			if (candidate === opener.delimiter) {
 				close = j
 				break
@@ -624,7 +652,7 @@ function stripRemoteHeredocBodies(command: string): string {
 			i++
 			continue
 		}
-		if (!remoteBoundHeredoc(opener.prefixMaskedSource.slice(0, opener.opIndex))) {
+		if (!remoteBoundHeredoc(opener.prefixRaw)) {
 			for (let j = i + 1; j <= close; j++) out.push(lines[j]!)
 		}
 		i = close + 1
@@ -666,7 +694,7 @@ function scanBashDeny(
 		for (let i = 0; i < rawTokens.length; i++) {
 			if (!isRedirectOp(rawTokens[i]!)) continue
 			const dst = rawTokens[i + 1]
-			if (dst === undefined || dst === "/dev/null" || dst.startsWith("&")) continue
+			if (dst === undefined || isNullSink(dst) || dst.startsWith("&")) continue
 			const resolved = resolveToken(dst)
 			if (resolved === null) continue
 			const hit = matchRules([resolved], "Edit", rules, cwd, cwdFor)
