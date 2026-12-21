@@ -27,61 +27,61 @@ afterEach(() => {
 });
 after(cleanup);
 
-describe("completion follow-up while the agent is busy", () => {
-	it("appends the status row at once, holds the message, and sends it on agent_settled", async () => {
+describe("completion follow-up is steered into the running turn", () => {
+	it("busy: the message goes out on the poller tick as a steer, with its row; settle adds nothing", async () => {
 		const s = session();
 		await s.fire("agent_start", {});
 		const id = await start(s, "echo hi");
 		procs.of(id).exit(0);
-		await clock.until(() => s.entries.length > 0);
-		assert.equal(s.entries.length, 1);
-		assert.equal(s.entries[0]!.type, "cc-core-bg-shell-task");
-		assert.equal(s.sent.length, 0, "no follow-up while the run is active");
-		await clock.tick(3);
-		assert.equal(s.sent.length, 0, "still held after more poller ticks");
-		await s.fire("agent_settled", {});
-		assert.equal(s.sent.length, 1);
+		await clock.until(() => s.sent.length > 0);
+		assert.equal(s.sent.length, 1, "steered at once: the model sees the end before it wraps up the run");
 		assert.equal(s.sent[0]!.message.customType, "cc-core-bg-shell");
-		assert.equal((s.sent[0]!.options as { triggerTurn?: boolean }).triggerTurn, true);
+		assert.deepEqual(s.sent[0]!.options, { deliverAs: "steer", triggerTurn: true });
 		assert.equal(s.entries.length, 1, "one row, one message");
+		await clock.tick(3);
+		await s.fire("agent_settled", {});
+		assert.equal(s.sent.length, 1, "nothing held, so nothing is re-sent at settle");
+		assert.equal(s.entries.length, 1);
 	});
 
-	it("drops the held message when the model read the end through TaskOutput first", async () => {
+	it("a task the model read through TaskOutput before the tick sends nothing: the model already knows", async () => {
 		const s = session();
 		await s.fire("agent_start", {});
 		const id = await start(s, "echo hi");
 		procs.of(id).exit(0);
-		await clock.until(() => s.entries.length > 0);
-		const out = text(await s.toolCall("TaskOutput", { id }));
+		const out = text(await s.toolCall("TaskOutput", { id, block: true }));
 		assert.match(out, /exited \(code 0\)/);
-		await s.fire("agent_settled", {});
-		assert.equal(s.sent.length, 0, "the model already knows: no wake-up turn");
-		assert.equal(s.entries.length, 1, "and no second row for the read");
+		await clock.tick(3);
+		assert.equal(s.sent.length, 0, "no wake-up for information the model has");
+		assert.equal(s.entries.length, 1, "one row, for the read");
 	});
 
-	it("a held send that throws stays held and goes out on the next settle", async () => {
+	it("a steer send that throws stays pending and goes out on the next tick; the row follows the send", async () => {
 		const s = session();
 		await s.fire("agent_start", {});
 		const id = await start(s, "echo hi");
-		procs.of(id).exit(0);
-		await clock.until(() => s.entries.length > 0);
 		s.faults.failSend = true;
-		await s.fire("agent_settled", {});
+		procs.of(id).exit(0);
+		await clock.until(() => s.faults.sendAttempts >= 1);
 		assert.equal(s.sent.length, 0);
+		assert.equal(s.entries.length, 0, "no row without a delivered message");
 		s.faults.failSend = false;
-		await s.fire("agent_start", {});
-		await s.fire("agent_settled", {});
+		await clock.until(() => s.sent.length === 1);
+		await clock.tick(3);
 		assert.equal(s.sent.length, 1);
 		assert.equal(s.entries.length, 1, "the row was never repeated");
 	});
 
-	it("shutdown drops what was held: no message leaks into the next session", async () => {
+	it("shutdown drops what is pending: no message leaks into the next session", async () => {
 		const s = session();
 		await s.fire("agent_start", {});
 		const id = await start(s, "echo hi");
+		s.faults.failSend = true;
 		procs.of(id).exit(0);
-		await clock.until(() => s.entries.length > 0);
+		await clock.until(() => s.faults.sendAttempts >= 1);
 		await s.shutdown("quit");
+		s.faults.failSend = false;
+		await clock.tick(3);
 		await s.fire("agent_settled", {});
 		assert.equal(s.sent.length, 0);
 	});
@@ -94,7 +94,7 @@ describe("completion follow-up while the agent is busy", () => {
 		assert.equal(s.sent.length, 1);
 		assert.equal(s.entries.length, 1);
 		await s.fire("agent_settled", {});
-		assert.equal(s.sent.length, 1, "nothing held, nothing re-sent");
+		assert.equal(s.sent.length, 1, "nothing pending, nothing re-sent");
 	});
 });
 
@@ -131,7 +131,7 @@ describe("completion batching", () => {
 			],
 			batch: true,
 		});
-		assert.equal((options as { deliverAs?: string }).deliverAs, "followUp");
+		assert.equal((options as { deliverAs?: string }).deliverAs, "steer");
 		assert.equal((options as { triggerTurn?: boolean }).triggerTurn, true);
 		assert.equal(s.entries.length, 3, "one row per task, appended after the successful send");
 	});
@@ -151,27 +151,27 @@ describe("completion batching", () => {
 		assert.match(s.sent[0]!.message.content, /^Background task bg-1 finished: exited \(code 0\), ran [\d.]+s\./);
 	});
 
-	it("busy: three exits during the run → one batch message on settle", async () => {
+	it("busy: three exits during the run → one batch message on the tick", async () => {
 		const s = session();
 		await s.fire("agent_start", {});
 		const ids = [await start(s, "echo a"), await start(s, "echo b"), await start(s, "echo c")];
 		exits(ids);
-		await clock.until(() => s.entries.length === 3);
-		assert.equal(s.sent.length, 0, "held while the run is active");
-		await s.fire("agent_settled", {});
+		await clock.until(() => s.sent.length > 0);
 		assert.equal(s.sent.length, 1);
 		assert.match(s.sent[0]!.message.content, /^Background tasks finished \(3\):/);
-		assert.equal(s.entries.length, 3, "rows were already out; the flush adds none");
+		assert.equal((s.sent[0]!.options as { deliverAs?: string }).deliverAs, "steer");
+		assert.equal(s.entries.length, 3);
+		await s.fire("agent_settled", {});
+		assert.equal(s.sent.length, 1);
 	});
 
-	it("busy: a task the model read before settle leaves the batch", async () => {
+	it("busy: a task the model read before the tick leaves the batch", async () => {
 		const s = session();
 		await s.fire("agent_start", {});
 		const ids = [await start(s, "echo a"), await start(s, "echo b"), await start(s, "echo c")];
 		exits(ids);
-		await clock.until(() => s.entries.length === 3);
 		await s.toolCall("TaskOutput", { id: ids[1] });
-		await s.fire("agent_settled", {});
+		await clock.until(() => s.sent.length > 0);
 		assert.equal(s.sent.length, 1);
 		assert.deepEqual((s.sent[0]!.message.details as { ids: string[] }).ids, [ids[0], ids[2]]);
 	});

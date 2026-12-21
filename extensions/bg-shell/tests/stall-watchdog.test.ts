@@ -46,7 +46,7 @@ describe("stall watchdog", () => {
 		assert.equal(message.details?.state, "running");
 		assert.equal(message.details?.stall, true);
 		assert.equal("exitCode" in (message.details ?? {}) && message.details?.exitCode !== undefined, false);
-		assert.equal((options as { deliverAs?: string }).deliverAs, "followUp");
+		assert.equal((options as { deliverAs?: string }).deliverAs, "steer");
 		assert.equal((options as { triggerTurn?: boolean }).triggerTurn, true);
 		assert.equal(s.entries.length, 0, "a nudge appends no row: rows are for ends");
 	});
@@ -96,45 +96,48 @@ describe("stall watchdog", () => {
 		assert.equal(s.entries.length, 1);
 	});
 
-	it("busy: the nudge is held until agent_settled and never marks the task notified", async () => {
+	it("busy: the nudge is steered into the run at once and never marks the task notified", async () => {
 		const s = session();
 		await s.fire("agent_start", {});
 		const id = await start(s, "sh setup");
 		procs.of(id).write("Continue?\n");
 		await clock.tick(STALL_TICKS);
-		assert.equal(s.sent.length, 0, "held while the run is active");
+		assert.equal(s.sent.length, 1, "steered while the run is active");
+		assert.equal((s.sent[0]!.options as { deliverAs?: string }).deliverAs, "steer");
 		assert.equal(getRegistry().tasks.get(id)?.notified, false);
-		await s.fire("agent_settled", {});
-		assert.equal(s.sent.length, 1);
 		assert.match(s.sent[0]!.message.content, /waiting for interactive input/);
 		procs.of(id).exit(0);
 		await clock.until(() => s.sent.length > 1);
 		assert.match(s.sent[1]!.message.content, /^Background task bg-1 finished: exited \(code 0\)/);
 	});
 
-	it("ended before the nudge flushes: the nudge is dropped and only the completion goes out", async () => {
+	it("a nudge whose send failed is dropped when the task ends before the retry: only the completion goes out", async () => {
 		const s = session();
 		await s.fire("agent_start", {});
 		const id = await start(s, "sh setup");
+		s.faults.failSend = true;
 		procs.of(id).write("Continue?\n");
 		await clock.tick(STALL_TICKS);
+		assert.equal(s.faults.sendAttempts, 1);
+		assert.equal(s.sent.length, 0);
 		procs.of(id).exit(0);
+		s.faults.failSend = false;
 		await clock.until(() => s.entries.length === 1);
-		await s.fire("agent_settled", {});
+		await clock.tick(3);
 		assert.equal(s.sent.length, 1);
 		assert.match(s.sent[0]!.message.content, /^Background task bg-1 finished: exited \(code 0\)/);
 	});
 
-	it("one flush carries a stall and a completion for different tasks: the nudge first, the batch second", async () => {
+	it("a stall and a completion for different tasks both go out on their ticks: the nudge first, the batch second", async () => {
 		const s = session();
 		await s.fire("agent_start", {});
 		const stuck = await start(s, "sh setup");
 		const quick = await start(s, "echo done");
 		procs.of(stuck).write("Continue?\n");
 		await clock.tick(STALL_TICKS);
+		assert.equal(s.sent.length, 1);
 		procs.of(quick).exit(0);
-		await clock.until(() => s.entries.length === 1);
-		await s.fire("agent_settled", {});
+		await clock.until(() => s.sent.length > 1);
 		assert.equal(s.sent.length, 2);
 		assert.match(s.sent[0]!.message.content, /^Background task bg-1 appears to be waiting for interactive input/);
 		assert.match(s.sent[1]!.message.content, /^Background task bg-2 finished: exited \(code 0\)/);

@@ -49,9 +49,8 @@ export type Task = {
 	notified: boolean;
 	readFailures: number;
 	waiting?: number;
-	held?: boolean;
 	ready?: boolean;
-	stallPending?: "ready" | "held";
+	stallPending?: boolean;
 	stallNotified?: boolean;
 	logSize?: number;
 	grewAt?: number;
@@ -68,7 +67,6 @@ type Registry = {
 	emptyGroups: Set<number>;
 	launching: Set<Promise<void>>;
 	foreground: Set<ForegroundRun>;
-	agentBusy: boolean;
 	polling: boolean;
 };
 
@@ -83,10 +81,8 @@ export function getRegistry(): Registry {
 		emptyGroups: new Set(),
 		launching: new Set(),
 		foreground: new Set(),
-		agentBusy: false,
 		polling: false,
 	});
-	registry.agentBusy ??= false;
 	registry.polling ??= false;
 	registry.groups ??= new Set();
 	registry.emptyGroups ??= new Set();
@@ -121,7 +117,6 @@ export async function endSession(): Promise<void> {
 	const tasks = [...registry.tasks.values()];
 	for (const task of tasks) {
 		task.notified = true;
-		task.held = false;
 		task.ready = false;
 		task.stallPending = undefined;
 	}
@@ -283,7 +278,7 @@ function checkLogLimits(registry: Registry): void {
 
 function hasPending(registry: Registry): boolean {
 	return [...registry.tasks.values()].some(
-		(task) => task.state === "running" || !task.notified || task.held === true || task.ready === true || task.stallPending !== undefined,
+		(task) => task.state === "running" || !task.notified || task.ready === true || task.stallPending === true,
 	);
 }
 
@@ -475,28 +470,16 @@ function gzipIfGone(task: Task): void {
 function notifyOnce(registry: Registry, task: Task): void {
 	if ((task.waiting ?? 0) > 0) return;
 	if (task.notified || registry.pi === undefined) return;
-	if (registry.agentBusy) {
-		task.notified = true;
-		task.held = true;
-		appendStatusEntry(registry.pi, task);
-		gzipIfGone(task);
-		return;
-	}
 	task.ready = true;
 	if (!registry.polling) flushPending();
-}
-
-export function setAgentBusy(busy: boolean): void {
-	getRegistry().agentBusy = busy;
 }
 
 export function flushPending(): void {
 	const registry = getRegistry();
 	const tasks = [...registry.tasks.values()];
-	const sendHeld = !registry.agentBusy;
 	if (registry.pi !== undefined) {
 		for (const task of tasks) {
-			if (task.stallPending === undefined || (task.stallPending === "held" && !sendHeld)) continue;
+			if (task.stallPending !== true) continue;
 			if (task.state !== "running") {
 				task.stallPending = undefined;
 				continue;
@@ -509,7 +492,7 @@ export function flushPending(): void {
 			}
 		}
 	}
-	const batch = tasks.filter((task) => pendingCompletion(task, sendHeld));
+	const batch = tasks.filter((task) => pendingCompletion(task));
 	if (batch.length === 0 || registry.pi === undefined) return;
 	try {
 		sendCompletions(registry.pi, batch);
@@ -524,12 +507,10 @@ export function flushPending(): void {
 			gzipIfGone(task);
 		}
 		task.ready = false;
-		task.held = false;
 	}
 }
 
-function pendingCompletion(task: Task, sendHeld: boolean): boolean {
-	if (task.held) return sendHeld;
+function pendingCompletion(task: Task): boolean {
 	return task.ready === true && !task.notified;
 }
 
@@ -553,7 +534,7 @@ function checkStall(registry: Registry, task: Task): void {
 		return;
 	}
 	task.stallNotified = true;
-	task.stallPending = registry.agentBusy ? "held" : "ready";
+	task.stallPending = true;
 	debug("stall", { ...taskFields(task), tail: tail.length });
 }
 
@@ -588,15 +569,11 @@ export async function awaitTaskEnd(task: Task, ms: number, signal: AbortSignal):
 }
 
 export function claimCompletion(task: Task): void {
-	if (task.notified && !task.held) return;
+	if (task.notified) return;
 	const registry = getRegistry();
 	if (task.state === "running" && task.killing === undefined) refresh(registry, task);
 	if (task.state === "running" || registry.pi === undefined) return;
 	task.ready = false;
-	if (task.held) {
-		task.held = false;
-		return;
-	}
 	task.notified = true;
 	appendStatusEntry(registry.pi, task);
 	gzipIfGone(task);

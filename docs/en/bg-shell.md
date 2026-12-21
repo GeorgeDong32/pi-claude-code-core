@@ -17,12 +17,13 @@ appends stdout+stderr to a session log, and returns a task id at once:
 ```
 
 When the command exits, the agent receives **one completion message**
-(customType `cc-core-bg-shell`, `deliverAs: "followUp"`, `triggerTurn: true`,
+(customType `cc-core-bg-shell`, `deliverAs: "steer"`, `triggerTurn: true`,
 `display: false`) carrying exit status, runtime and a pointer to the output — never the
 output itself (CC `<task_notification>` parity: the notification has a
 summary only, so the agent reads the output with `TaskOutput` and the read
-renders as a tool-call row in the TUI) — it starts a turn if the agent is
-idle, so the model never sleeps-and-polls. The notification is agent-side only (CC
+renders as a tool-call row in the TUI) — it is injected into the running
+turn when the agent is busy and starts a turn when it is idle, so the model
+never sleeps-and-polls. The notification is agent-side only (CC
 `task_notification` parity): the TUI renders no `[cc-core-bg-shell]` block.
 The user-visible face is the status row (BG-ENTRY-03): every completion
 and every user kill appends a display-only session entry (`pi.appendEntry`
@@ -93,31 +94,38 @@ the threshold still hard-caps the foreground run.
   placeholder `waitFor` values drowned the agent in it); the `waitFor`
   parameter itself has since been removed
 
-## Pending follow-ups: held while busy, flushed in batches (cc-core addition, 2026-11-24)
+## Completion delivery: steered into the run, batched per tick (cc-core addition, 2026-11-24; steer since 2026-12-21)
 
-A `followUp` is only delivered once the current run settles, and in 30 days
-of session logs the model often read the result itself meanwhile
-(`TaskOutput`), so the queued message woke it for nothing — an extra turn and
-a second `TaskOutput` row. Two rules now govern the completion message
-(`registry.ts` `notifyOnce` / `flushPending`, CC drain parity):
+The completion message used to be a `followUp` held while the agent was
+busy and flushed at `agent_settled` with `triggerTurn: true`. A run that had
+already worked around the pending task (re-ran it, read its log file) was
+then woken for a second run that only acknowledged the message: a second
+`agent_end`, and for hook-driven UIs a second Stop notification seconds
+after the first. CC avoids this by attaching task notifications to the
+current turn — `query.ts` drains `next`-priority commands right after the
+tool results, "so Claude can respond to them in the current turn"; only what
+arrives while idle goes through the between-turns drain. pi's
+`deliverAs: "steer"` is that injection point: the message is delivered after
+the current assistant turn's tool calls, before the next LLM request, and
+the agent loop keeps going while steering messages are pending, so it stays
+one run and one `agent_end`. Rules (`registry.ts` `notifyOnce` /
+`flushPending`):
 
-- **Idle**: the task is marked `ready`; the flush at the end of the poll tick
-  sends everything that came due in that tick as ONE message (a single task
-  keeps the frozen BG-MSG-02 text and `details`; several go as
+- The task is marked `ready`; the flush at the end of the poll tick sends
+  everything that came due in that tick as ONE message with
+  `{ deliverAs: "steer", triggerTurn: true }` (a single task keeps the frozen
+  BG-MSG-02 text and `details`; several go as
   `Background tasks finished (N):` with one `- <id> (<desc>) · <state> · ran
   <runtime> · <command>` line each and `details {id, ids, tasks[], batch:
   true}`), and only a successful send appends the status rows (CH-6: no row
   without a delivered message). A kill path outside the poll flushes at once.
-- **Busy** (`registry.agentBusy`, `agent_start` … `agent_settled`): the row
-  goes out the moment the poller sees the exit, the message is `held` and
-  `agent_settled` flushes all held items as one message.
-- Either way, a model that read the end itself (`claimCompletion`) clears the
-  pending message on the spot, so nothing wakes it for information it has.
-- A send that throws leaves the items pending for the next flush (tick or
-  settle); `endSession` drops everything pending; `hasPending` keeps the
-  poller alive while anything is pending.
+- A model that read the end itself (`claimCompletion`) before the tick clears
+  the pending message on the spot, so nothing is sent for information it has.
+- A send that throws leaves the items pending for the next tick; `endSession`
+  drops everything pending; `hasPending` keeps the poller alive while
+  anything is pending.
 
-Tests: `tests/held-followup.test.ts`.
+Tests: `tests/steer-followup.test.ts`.
 
 ## Stall watchdog (cc-core addition, 2026-11-24, CC LocalShellTask parity)
 
@@ -127,7 +135,7 @@ deadline. On every poll tick, a running task whose log has not grown for 45 s
 read: if the LAST line looks like a prompt (`(y/n)`, `[y/n]`, `(yes/no)`,
 `Do you|Would you|Shall I|Are you sure|Ready to …?`, `Press any key|Enter`,
 `Continue?`, `Overwrite?`), one nudge per task goes out on its own channel
-(`stallPending`, same hold-while-busy rule): `Background task bg-N (desc)
+(`stallPending`, delivered the same steer way): `Background task bg-N (desc)
 appears to be waiting for interactive input (no output for 45s).` + the tail
 + `Stop it with TaskStop … re-run with piped input … TaskOutput reads more.`,
 with `details {id, state: "running", stall: true}` under the same

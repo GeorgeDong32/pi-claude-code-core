@@ -78,7 +78,7 @@ describe("bash with background: true", () => {
 		await clock.tick(3);
 		assert.equal(s.sent.length, 1);
 		const { message, options } = s.sent[0];
-		assert.deepEqual(options, { deliverAs: "followUp", triggerTurn: true });
+		assert.deepEqual(options, { deliverAs: "steer", triggerTurn: true });
 		assert.equal(message.display, false); // agent-side only — the TUI renders no notification block
 		assert.equal(
 			message.content,

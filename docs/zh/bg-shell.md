@@ -17,11 +17,11 @@
 ```
 
 命令退出时 agent 收到**一条完成消息**（customType `cc-core-bg-shell`，
-`deliverAs: "followUp"`，`triggerTurn: true`，`display: false`），携带退出
+`deliverAs: "steer"`，`triggerTurn: true`，`display: false`），携带退出
 状态、运行时长与输出指针——**不含输出本身**（对齐 CC
 `<task_notification>`：通知只有摘要，模型自己用 `TaskOutput` 读输出，
-于是 TUI 里出现工具调用行）——agent 空闲时自动开 turn，
-模型因此永远不需要 sleep 轮询。通知仅模型侧可见（对齐 CC
+于是 TUI 里出现工具调用行）——agent 忙碌时注入当前 run、
+空闲时自动开 turn，模型因此永远不需要 sleep 轮询。通知仅模型侧可见（对齐 CC
 `task_notification`）：TUI 不渲染 `[cc-core-bg-shell]` 块。用户侧可见面是
 状态行（BG-ENTRY-03）：每次完成与每次用户 kill 都追加一条 display-only
 的 session entry（`pi.appendEntry`——不进 LLM）。CH E5：对已结束的任务
@@ -75,28 +75,31 @@ RPC 降级 `ui.select`；无 UI 打印列表）。`ctrl+shift+b` 把前台运行
   报错两条路径不再追加（模型传占位 waitFor 值时该提示泛滥），且
   `waitFor` 参数此后已整体删除
 
-## 待发 followUp：忙时暂缓、按批冲刷（cc-core 新增，2026-11-24）
+## 完成消息投递：steer 注入当前 run、按 tick 合批（cc-core 新增，2026-11-24；2026-12-21 起改 steer）
 
-`followUp` 要等当前 run 结束才投递；30 天会话日志里模型经常在这期间自己
-读了结果（`TaskOutput`），排队的那条消息于是白白唤醒它一轮、多出一行
-`TaskOutput`。完成消息现在两条规则（`registry.ts` `notifyOnce` /
-`flushPending`，对齐 CC 的 drain 批量）：
+完成消息以前是 `followUp`：agent 忙碌时 held，`agent_settled` 再带
+`triggerTurn: true` flush。如果这一轮早已绕过了那个任务（重跑了一遍、直接
+读了日志文件），settle 后就会为一条只需确认的消息再唤醒一轮——多出一个
+`agent_end`，对靠 hook 驱动的 UI（CodeIsland）就是几秒内第二个 Stop 通知。
+CC 的做法是把任务通知挂进当前轮：`query.ts` 在收完 tool results 后立刻
+drain `next` 优先级的命令，"so Claude can respond to them in the current
+turn"；只有空闲期间到达的才走轮间 drain。pi 的 `deliverAs: "steer"` 就是这个
+注入点：消息在当前 assistant turn 的 tool calls 跑完后、下一次 LLM 请求前
+送达，且有待处理 steering 消息时 agent loop 继续转，所以仍是同一个 run、
+同一个 `agent_end`。规则（`registry.ts` `notifyOnce` / `flushPending`）：
 
-- **空闲**：任务置 `ready`，poll tick 末尾的 flush 把这个 tick 内到期的全部
-  完成合成**一条**消息（单任务保持冻结的 BG-MSG-02 文本与 `details`；多任务
-  为 `Background tasks finished (N):` + 每任务一行 `- <id> (<desc>) ·
-  <state> · ran <runtime> · <command>`，`details {id, ids, tasks[], batch:
-  true}`），且**发送成功才追加状态行**（CH-6：没有消息就没有行）。poll 外
-  的 kill 路径立即 flush。
-- **忙碌**（`registry.agentBusy`，`agent_start` … `agent_settled`）：poller
-  看到退出即追加状态行，消息置 `held`，`agent_settled` 把全部 held 项合成
-  一条发出。
-- 无论哪条，模型自己读到了终态（`claimCompletion`）就当场清掉待发消息，
-  不会再为已知信息被唤醒。
-- 发送抛错则保持待发，下一次 flush（tick 或 settle）重试；`endSession`
-  丢弃全部待发；`hasPending` 让 poller 在有待发项时不停。
+- 任务置 `ready`，poll tick 末尾的 flush 把这个 tick 内到期的全部完成合成
+  **一条**消息，`{ deliverAs: "steer", triggerTurn: true }`（单任务保持冻结的
+  BG-MSG-02 文本与 `details`；多任务为 `Background tasks finished (N):` +
+  每任务一行 `- <id> (<desc>) · <state> · ran <runtime> · <command>`，
+  `details {id, ids, tasks[], batch: true}`），且**发送成功才追加状态行**
+  （CH-6：没有消息就没有行）。poll 外的 kill 路径立即 flush。
+- 模型在 tick 前自己读到了终态（`claimCompletion`）就当场清掉待发消息，
+  不会再为已知信息发消息。
+- 发送抛错则保持待发，下一个 tick 重试；`endSession` 丢弃全部待发；
+  `hasPending` 让 poller 在有待发项时不停。
 
-测试：`tests/held-followup.test.ts`。
+测试：`tests/steer-followup.test.ts`。
 
 ## stall 看门狗（cc-core 新增，2026-11-24，对齐 CC LocalShellTask）
 
@@ -105,7 +108,7 @@ RPC 降级 `ui.select`；无 UI 打印列表）。`ctrl+shift+b` 把前台运行
 计时）→ 读末尾 1 KiB，**末行**像提示（`(y/n)`、`[y/n]`、`(yes/no)`、
 `Do you|Would you|Shall I|Are you sure|Ready to …?`、`Press any key|Enter`、
 `Continue?`、`Overwrite?`）→ 每任务只发一次提醒，走独立通道
-（`stallPending`，同样忙时暂缓）：`Background task bg-N (desc) appears to be
+（`stallPending`，同样以 steer 投递）：`Background task bg-N (desc) appears to be
 waiting for interactive input (no output for 45s).` + tail + `Stop it with
 TaskStop … re-run with piped input … TaskOutput reads more.`，`details
 {id, state: "running", stall: true}`，同一 customType。末行不像提示只重置 45 秒

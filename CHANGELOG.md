@@ -7,6 +7,7 @@
 
 ### Changed
 
+- **bg-shell 完成消息 / stall 提醒改为 `steer` 注入当前 run，不再 held 到 `agent_settled`**：此前模型忙碌时任务完成的消息被压到 run 结束才以 `followUp + triggerTurn` 发出，若这一轮早已绕过该任务（重跑、读日志），settle 后会为一条只需确认的消息再跑一轮——多一个 `agent_end`，CodeIsland 等 hook 驱动的 UI 在几秒内出第二个 Stop 通知。对齐 CC 的轮内 drain（`query.ts` 在 tool results 后挂入 `next` 优先级通知）：完成与 stall 消息统一 `{ deliverAs: "steer", triggerTurn: true }`，忙碌时在下一次 LLM 请求前注入、空闲时开 run；`agentBusy` / `held` 状态与 `agent_start` / `agent_settled` 处理器删除，忙碌与空闲同一条路径（行仍只在发送成功后追加，模型先读到终态仍不发）。
 - **依赖**：`@earendil-works/{pi-agent-core,pi-ai,pi-coding-agent,pi-tui}` devDependencies 1.8.0 → 1.10.0（peer 范围不变）；唯一的适配是 modes 测试的 fake host 补 `registerPendingNamespace` / `getPendingNamespaces` 两个 no-op。pi 1.9.0 起 codemode-only 工具的描述不再进 `codemode` 工具描述：系统提示的 `codemode` 段只列工具名，签名经 `api()` 查询（或调大 `codemode.inlineBudget`）；同一 core 树在真实 1.10.0 宿主上每请求的工具面实测少约 1,440 estTok。
 
 ### Fixed

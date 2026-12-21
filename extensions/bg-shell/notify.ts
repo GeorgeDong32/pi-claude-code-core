@@ -104,7 +104,7 @@ export function sendCompletion(pi: ExtensionAPI, task: Task): void {
 			display: false,
 			details: { id: task.id, exitCode: task.exitCode, state: task.state },
 		},
-		{ deliverAs: "followUp", triggerTurn: true },
+		{ deliverAs: "steer", triggerTurn: true },
 	);
 }
 
@@ -134,7 +134,7 @@ export function sendCompletions(pi: ExtensionAPI, tasks: Task[]): void {
 				batch: true,
 			},
 		},
-		{ deliverAs: "followUp", triggerTurn: true },
+		{ deliverAs: "steer", triggerTurn: true },
 	);
 }
 
@@ -160,6 +160,6 @@ export function sendStall(pi: ExtensionAPI, task: Task, tail: string): void {
 			display: false,
 			details: { id: task.id, exitCode: undefined, state: task.state, stall: true },
 		},
-		{ deliverAs: "followUp", triggerTurn: true },
+		{ deliverAs: "steer", triggerTurn: true },
 	);
 }
