@@ -155,7 +155,7 @@ ael.Decision("windows_uses_taskkill_tree_kill") {
         "send_sigterm_then_sigkill": "Windows 控制台进程收不到 SIGTERM，两步等于一步还要多等。",
         "kill_by_pid_only": "cmd.exe 起的子进程会活下来，继续往日志里写。",
     }
-    governs = [ref.component("bg_shell_kill").operation("stop_task"), ref.component("review_run_cmd").operation("run_reviewer_cmd"), ref.component("bg_shell_launch").operation("launch_task")]
+    governs = [ref.component("bg_shell_core").operation("stop_task"), ref.component("bg_shell_kill").operation("kill_group"), ref.component("review_run_cmd").operation("run_reviewer_cmd"), ref.component("bg_shell_launch").operation("launch_task")]
     assumes = [ref.assumption("taskkill_is_available_on_windows")]
 }
 
@@ -221,7 +221,7 @@ ael.Tradeoff("precompute_vs_token_spend") {
     via = [ref.component("compaction_controller").operation("precompute"), ref.component("compaction_controller").config("mode")]
     sides = [
         ael.TradeoffSide { item = ref.requirement("compaction_ledger_survives_summary"), direction = "improves", explanation = "到应用点时候选已经在手，压缩不用阻塞回合。", measures = [ref.measure("context_tokens_ratio")] }
-        ael.TradeoffSide { item = ref.requirement("context_is_spent_wisely"), direction = "degrades", explanation = "每次预计算都是一次完整的摘要模型调用，与经济层省 token 的目标相反。" }
+        ael.TradeoffSide { item = ref.requirement("context_is_spent_wisely"), direction = "degrades", explanation = "每次预计算都是一次完整的摘要模型调用，与经济层控制上下文占用的目标相反。" }
     ]
     assumes = [ref.assumption("summary_model_is_cheaper_than_the_main_model")]
 }

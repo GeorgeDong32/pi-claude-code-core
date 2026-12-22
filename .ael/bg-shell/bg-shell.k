@@ -144,10 +144,6 @@ ael.Operation(ref.component("bg_shell_core"), "start_task") {
     title = "启动后台任务"
     statement = "bash 带 background 时先打开日志文件再起子进程，任务登记进 registry 并由轮询器盯着；不带 background 时在前台跑，超过 120 秒自动转后台。"
     description = "超时 timeout 缺省 30 秒、最长 600 秒；转后台后给模型一行提示去 TaskOutput 读；tool_result 上把任务 id 与状态回报。"
-    calls = [
-        ref.component("bg_shell_launch").operation("launch_task"), ref.component("bg_shell_core").operation("poll"),
-        ref.component("bg_shell_core").operation("wait_for_task"), ref.component("bg_shell_logs").operation("open_log"),
-    ]
     pre = ["命令非空，cwd 存在且可进入"]
     post = ["返回任务 id（后台）或最终输出（前台）；注册表里有一条 running 的任务"]
     errors = {
@@ -157,6 +153,10 @@ ael.Operation(ref.component("bg_shell_core"), "start_task") {
     writes = [ref.component("bg_shell_core").state("task")]
     satisfies = [ref.requirement("background_shell_without_polling"), ref.requirement("native_windows_parity")]
     preserves = [ref.invariant("completion_wakes_one_run")]
+    calls = [
+        ref.component("bg_shell_launch").operation("launch_task"), ref.component("bg_shell_core").operation("poll"), ref.component("bg_shell_core").operation("wait_for_task"),
+    ]
+
 }
 
 ael.Operation(ref.component("bg_shell_launch"), "launch_task") {
@@ -173,6 +173,14 @@ ael.Operation(ref.component("bg_shell_launch"), "launch_task") {
     }
     effects = { has = ["io"], forbids = [] }
     satisfies = [ref.requirement("native_windows_parity")]
+}
+
+ael.Operation(ref.component("bg_shell_launch"), "discard_open_log") {
+    title = "丢弃没用的日志文件"
+    statement = "launchRunner 起子进程失败时先 closeFd 关掉日志句柄，再删掉刚建的空日志，把原始错误抛回模型。"
+    pre = ["日志文件已创建，子进程没起来"]
+    post = ["句柄已关，空日志已删"]
+    effects = { has = ["io"], forbids = [] }
 }
 
 ael.Operation(ref.component("bg_shell_core"), "wait_for_task") {
@@ -225,10 +233,10 @@ ael.Operation(ref.component("bg_shell_core"), "append_status_entry") {
     preserves = [ref.invariant("system_prompt_is_session_static")]
 }
 
-ael.Operation(ref.component("bg_shell_kill"), "stop_task") {
+ael.Operation(ref.component("bg_shell_core"), "stop_task") {
     title = "停止任务"
-    statement = "TaskStop 结束整个进程树：POSIX 先 SIGTERM 等 3 秒再 SIGKILL 等 1 秒，原生 Windows 用 taskkill /T /F。"
-    description = "结束后再等一秒确认日志标记；三种结局 gone、stopped、stuck 由核心写进状态行；deadline 到了也走这里。"
+    statement = "registry.ts 的 killTask 是 TaskStop 的处理器：结束整个进程树，等一秒确认日志标记，再写 killed 状态行并归档日志；超时与会话结束也走这里。"
+    description = "结束进程树交给 bg_shell_kill；三种结局 gone、stopped、stuck 写进状态行；deadline 到了也走这里。"
     pre = ["任务处于 running 且 pid 大于 1"]
     post = ["任务改为 killed，状态行写 killed by user 或 timed out"]
     errors = {
@@ -238,14 +246,28 @@ ael.Operation(ref.component("bg_shell_kill"), "stop_task") {
     effects = { has = ["io"], forbids = [] }
     writes = [ref.component("bg_shell_core").state("task")]
     satisfies = [ref.requirement("native_windows_parity")]
+    calls = [ref.component("bg_shell_kill").operation("kill_group"), ref.component("bg_shell_core").operation("append_status_entry"), ref.component("bg_shell_logs").operation("gzip_and_cleanup")]
 }
 
-ael.Operation(ref.component("bg_shell_kill"), "kill_all_tasks") {
+ael.Operation(ref.component("bg_shell_core"), "kill_all_tasks") {
     title = "会话结束时清理任务"
     statement = "killShellTasks 在会话 shutdown 时结束所有仍在跑的任务并写 killed 状态，后台进程不比会话活得久。"
     description = "session_shutdown 的 reload 除外；startTask 失败路径的 finally 也会调它。"
-    calls = [ref.component("bg_shell_kill").operation("stop_task")]
+    calls = [ref.component("bg_shell_core").operation("stop_task")]
     effects = { has = ["io"], forbids = [] }
+}
+
+ael.Operation(ref.component("bg_shell_kill"), "kill_group") {
+    title = "结束进程树"
+    statement = "killGroup 对进程组先 SIGTERM 等 3 秒（CC_CORE_BG_GRACE_MS 可调）再 SIGKILL 等 1 秒，killGroupNow 跳过宽限；原生 Windows 一律 taskkill /T /F。"
+    description = "每 100 ms 看一次进程组是否还在；返回 gone、stopped 或 stuck，pid 不大于 1 的拒绝发信号。"
+    pre = ["pid 是大于 1 的整数"]
+    post = ["gone、stopped 或 stuck 三种结局之一"]
+    errors = {
+        "stuck": "SIGKILL 后进程组仍存活：记 stuck 并停止等待",
+    }
+    effects = { has = ["io"], forbids = [] }
+    satisfies = [ref.requirement("native_windows_parity")]
 }
 
 ael.Operation(ref.component("bg_shell_notify"), "report_completion") {
@@ -333,7 +355,7 @@ ael.State(ref.component("bg_shell_core"), "task") {
         ael.Transition {
             from = "running"
             to = "killed"
-            via = [ref.component("bg_shell_kill").operation("stop_task"), ref.component("bg_shell_kill").operation("kill_all_tasks")]
+            via = [ref.component("bg_shell_core").operation("stop_task"), ref.component("bg_shell_core").operation("kill_all_tasks")]
             condition = "用户 TaskStop、超过 timeout 或会话结束；进程树结束后再等一秒确认"
         }
         ael.Transition {
@@ -389,63 +411,62 @@ ael.State(ref.component("bg_shell_logs"), "task_log") {
 
 # ---------- 流程 ----------
 
-ael.Flow("bg_shell_task_and_stall_to_steer") {
+ael.Flow("bg_shell_task_launch") {
     mode = "pipeline"
     trigger = ref.component("bg_shell_core").operation("start_task")
-    title = "后台命令从启动到回到模型"
-    statement = "一条后台命令从启动、被轮询、到退出后以一条 steer 消息回到当前 run，模型不必轮询。"
+    title = "后台命令的启动"
+    statement = "bash 带 background 时，startTask 先独占创建日志文件再起子进程，登记进任务表并交给轮询器；之后的退出检测与通知是另一条执行，见 bg_shell_completion_to_steer。"
     steps = [
-        ael.Step(ref.component("bg_shell_core").operation("start_task")) {
-            action = "bash 带 background 就建任务，不带就前台跑并在 120 秒后自动转后台。"
-        }
-        ael.Step(ref.component("bg_shell_logs").operation("open_log")) {
-            action = "独占创建 bg-<n>.log，目录 0700、文件 0600，写 owner.pid 标记。"
-            on_error = ref.component("bg_shell_launch").operation("launch_task")
-        }
         ael.Step(ref.component("bg_shell_launch").operation("launch_task")) {
-            action = "POSIX 直接 spawn 并设进程组；原生 Windows 经 win32 runner 用 argv、stdin 或 env 传输命令。"
-            on_error = ref.component("bg_shell_logs").operation("gzip_and_cleanup")
+            action = "先独占创建 bg-<n>.log（目录 0700、文件 0600，写 owner.pid 标记），再 POSIX 直接 spawn 并设进程组；原生 Windows 经 win32 runner 用 argv、stdin 或 env 传输命令。"
+            on_error = ref.component("bg_shell_launch").operation("discard_open_log")
         }
         ael.Step(ref.component("bg_shell_core").operation("poll")) {
-            action = "每两秒看一次进程与日志：退出了就登记终态，45 秒没有输出增长且末行像提示就发一次 stall 提醒。"
+            action = "轮询器开始盯着进程存活与日志标记；没有 running 或待发任务时它不转。"
+        }
+        "不带 background 时走前台等待：超过 120 秒自动转后台并提示 ctrl+shift+b，超时上限 600 秒。"
+    ]
+    satisfies = [ref.requirement("background_shell_without_polling"), ref.requirement("native_windows_parity")]
+    preserves = [ref.invariant("completion_wakes_one_run")]
+}
+
+ael.Flow("bg_shell_completion_to_steer") {
+    mode = "pipeline"
+    trigger = ref.component("bg_shell_core").operation("poll")
+    title = "后台命令退出后回到模型"
+    statement = "轮询器的每一次 tick 看进程与日志：还在跑但 45 秒没输出增长且末行像提示，就发一次 stall 提醒；退出了就把完成消息合成一条 steer 注入当前 run，模型不必轮询。"
+    steps = [
+        ael.Step(ref.component("bg_shell_notify").operation("stall_watchdog")) {
+            action = "读日志末尾，像交互提示就发一次提醒，不置 notified、不追加状态行。"
         }
         ael.Step(ref.component("bg_shell_notify").operation("report_completion")) {
-            action = "tick 末尾把到期的完成合成一条 cc-core-bg-shell 消息，deliverAs 为 steer、triggerTurn 为真；发送成功才追加状态行。"
-            on_error = ref.component("bg_shell_core").operation("read_output")
+            action = "tick 末尾把到期的完成合成一条 cc-core-bg-shell 消息，deliverAs 为 steer、triggerTurn 为真；发送成功才追加状态行并 gzip 日志。"
+            on_error = ref.component("lib_platform").operation("append_diag")
         }
-        "模型正忙时消息在下一次模型请求前注入，同一个 run 里就能读到；空闲时开一轮。"
-        ael.Step(ref.component("bg_shell_core").operation("read_output")) {
-            action = "模型用 TaskOutput 读输出，读到终态就认领完成消息；若在 tick 前已读到，这条完成消息根本不会发。"
-        }
+        "模型正忙时消息在下一次模型请求前注入，同一个 run 里就能读到；空闲时开一轮。模型若抢先用 TaskOutput 读到终态，claimCompletion 认领这条完成消息，它就不再发。"
     ]
     satisfies = [ref.requirement("background_shell_without_polling")]
     preserves = [ref.invariant("completion_wakes_one_run")]
 }
 
-ael.Flow("stall_watchdog_and_stop") {
+ael.Flow("task_stop_cleanup") {
     mode = "recovery"
-    trigger = ref.component("bg_shell_notify").operation("stall_watchdog")
-    title = "卡住的任务：提醒与结束"
-    statement = "任务卡在交互提示上时先收到一次 stall 提醒，模型或用户用 TaskStop 结束它，进程树被结束并写 killed 状态行。"
-    watches = [ref.component("bg_shell_core").state("task"), ref.component("bg_shell_logs").state("task_log")]
+    trigger = ref.component("bg_shell_core").operation("stop_task")
+    title = "停止后台任务"
+    statement = "用户或模型用 TaskStop 结束任务（超时与会话结束也走这里）：结束整棵进程树，写 killed 状态行，再把日志 gzip 归档。"
+    watches = [ref.component("bg_shell_core").state("task")]
     recovers = [ref.component("bg_shell_core").state("task")]
     steps = [
-        ael.Step(ref.component("bg_shell_logs").operation("read_tail")) {
-            action = "读末尾 1 KiB，末行像提示才算 stall。"
-        }
-        ael.Step(ref.component("bg_shell_notify").operation("stall_watchdog")) {
-            action = "每任务只提醒一次，不置 notified，不追加状态行。"
-        }
-        ael.Step(ref.component("bg_shell_kill").operation("stop_task")) {
-            action = "SIGTERM 等 3 秒、SIGKILL 等 1 秒，或 Windows 上 taskkill /T /F；再等一秒确认标记。"
-            on_error = ref.component("bg_shell_core").operation("append_status_entry")
+        ael.Step(ref.component("bg_shell_kill").operation("kill_group")) {
+            action = "POSIX 先 SIGTERM 等 3 秒再 SIGKILL 等 1 秒，原生 Windows 用 taskkill /T /F；结局 gone、stopped 或 stuck。"
         }
         ael.Step(ref.component("bg_shell_core").operation("append_status_entry")) {
-            action = "写 killed 状态行；stuck 也如实记录。"
+            action = "写 killed 状态行：killed by user 或 timed out；stuck 也如实记录。"
         }
         ael.Step(ref.component("bg_shell_logs").operation("gzip_and_cleanup")) {
-            action = "日志 gzip，过期日志按 7 天清理。"
+            action = "任务结束后 gzip 日志，过期日志按 7 天清理。"
         }
     ]
+    satisfies = [ref.requirement("native_windows_parity")]
     preserves = [ref.invariant("completion_wakes_one_run")]
 }

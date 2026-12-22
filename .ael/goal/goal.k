@@ -63,7 +63,6 @@ ael.Component("goal_surface") {
     ]
 }
 
-
 ael.Component("goal_audit") {
     parent = ref.component("goal")
     visibility = "internal"
@@ -524,28 +523,16 @@ ael.State(ref.component("goal_storage"), "goal_ledger") {
 
 ael.Flow("goal_complete_audit_flow") {
     mode = "pipeline"
-    trigger = ref.component("goal_surface").operation("create_goal")
-    title = "目标从起草到完成"
-    statement = "目标经问卷起草、激活、自动续跑，代理声明完成时交独立审计，通过才落盘为 complete。"
+    trigger = ref.component("goal_core").operation("complete")
+    title = "目标完成要过独立审计"
+    statement = "代理声明目标完成时，complete 先把待确认挂起，交独立的 goal-auditor 审计；通过才把记录改成 complete、写 ledger 并经总线与 pi-goal-event 通告，否则目标停在原状态。"
     steps = [
-        ael.Step(ref.component("goal_surface").operation("create_goal")) {
-            action = "propose_goal_draft 或 /goal 发起，必要时先经 goal_questionnaire 向用户提问，记录以 drafting 落盘并聚焦。"
-        }
-        ael.Step(ref.component("goal_core").operation("activate_goal")) {
-            action = "起草完成即激活，发出 [PI GOAL ACTIVE] 追加消息。"
-        }
-        ael.Step(ref.component("goal_core").operation("dispatch_continuation")) {
-            action = "每个回合结束后，会话空闲且没有待处理消息就派发下一条续跑消息。"
-        }
-        ael.Step(ref.component("goal_core").operation("complete")) {
-            action = "代理声明完成，先挂进待确认槽。"
-        }
         ael.Step(ref.component("goal_audit").operation("run_completion_audit")) {
-            action = "独立模型复核证据；通过则 complete，否则打回并附阻塞项。"
-            on_error = ref.component("goal_core").operation("pause_goal")
+            action = "goal-auditor 在独立子代理里核对目标条件；通过、拒绝或不可用都会写一条 ledger 事件。"
         }
-        ael.Step(ref.component("goal_storage").operation("append_ledger_event")) {
-            action = "每一步都追加一条 ledger 事件，compaction 的 ledger 从这里重建。"
+        "审计通过：记录改为 complete 并发出 [PI GOAL COMPLETE]；审计拒绝或不可用：保持原状态并附拒绝理由。"
+        ael.Step(ref.component("bus").operation("publish")) {
+            action = "目标状态与状态行经总线发布给终端。"
         }
     ]
     satisfies = [ref.requirement("goal_mode_keeps_going")]
@@ -555,16 +542,15 @@ ael.Flow("goal_complete_audit_flow") {
 ael.Flow("auto_continue_until_settled") {
     mode = "loop"
     trigger = ref.component("goal_core").operation("dispatch_continuation")
-    watches = [ref.component("goal_core").state("continuation"), ref.component("goal_core").state("goal_record")]
-    title = "回合结束后的自动续跑"
-    statement = "每次 agent_before_settle 武装续跑定时器，探测到会话空闲且没有待处理消息就派发；目标不再 runnable 时解除武装。"
+    title = "目标模式的自动续跑"
+    statement = "只要目标 active，每次 agent_before_settle 武装续跑定时器，探测到会话空闲且没有待处理消息就派发下一轮；目标不再 runnable 时解除武装。"
+    watches = [ref.component("goal_core").state("goal_record"), ref.component("goal_core").state("continuation")]
     steps = [
-        ael.Step(ref.component("goal_core").operation("dispatch_continuation")) {
-            action = "每 50 ms 探测一次 isIdle 与 hasPendingMessages，两者都满足才派发。"
+        ael.Step(ref.component("bus").operation("publish")) {
+            action = "续跑状态经总线发布。"
         }
-        ael.Step(ref.component("goal_core").operation("announce")) {
-            action = "状态变化以 pi-goal-event 追加消息进入模型上下文，system prompt 不动。"
-        }
+        "下一轮开始时 announce 以 pi-goal-event 追加 [PI GOAL ACTIVE] 与完成条件，system prompt 不动；目标完成、暂停或被中止后循环停止。"
     ]
     preserves = [ref.invariant("system_prompt_is_session_static")]
 }
+

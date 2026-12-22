@@ -324,25 +324,20 @@ ael.Flow("rules_and_notes_prompt_injection") {
     mode = "pipeline"
     trigger = ref.component("rules").operation("scan_project_rules")
     title = "规则与笔记索引的注入"
-    statement = "会话开始时先扫项目规则、渲染规则块，再扫笔记目录、渲染索引块，两者都作为会话级静态配置注入 system prompt 并按预算截断；任何一步出错都只是不注入，不阻塞 turn。"
+    statement = "会话开始构建 system prompt 时，rules 扫项目规则并渲染规则块，notes 扫笔记目录并渲染索引块；两者都作为会话级静态配置注入并按预算截断，任何一步出错都只是不注入，不阻塞 turn。"
     steps = [
-        ael.Step(ref.component("rules").operation("scan_project_rules")) {
-            action = "找项目规则文件，解析 frontmatter 与 include，激活命中的规则。"
-            on_error = ref.component("notes").operation("inject_index")
-        }
         ael.Step(ref.component("rules").operation("render_rules")) {
-            action = "把生效规则渲染成不超过 RULES_MAX 40 000 字符的规则块。"
+            action = "把生效规则渲染成不超过 RULES_MAX 40 000 字符的规则块；frontmatter 畸形或 include 缺失的文件跳过并告警。"
+            on_error = ref.component("lib_platform").operation("append_diag")
         }
-        ael.Step(ref.component("notes").operation("scan_notes_dir")) {
-            action = "按目录 mtime 缓存扫描，列出每条笔记的标题与路径。"
-            on_error = ref.component("notes").operation("inject_index")
+        ael.Step(ref.component("bus").operation("publish")) {
+            action = "生效规则列表与激活状态经总线发布。"
         }
         ael.Step(ref.component("notes").operation("inject_index")) {
-            action = "buildIndexBlock 渲染索引，超过 25 000 字符截断，放进 system prompt 的会话级静态配置。"
+            action = "按目录 mtime 缓存扫描笔记目录，buildIndexBlock 渲染索引，超过 25 000 字符截断；出错只记日志。"
+            on_error = ref.component("lib_platform").operation("append_diag")
         }
-        ael.Step(ref.component("notes").operation("session_recall")) {
-            action = "模型需要细节时用 session_recall 检索历史会话，索引只负责指路。"
-        }
+        "之后模型需要细节时用 session_recall 检索历史会话，索引只负责指路。"
     ]
     preserves = [ref.invariant("context_budgets_hold"), ref.invariant("fail_open_projections"), ref.invariant("system_prompt_is_session_static")]
 }
@@ -351,17 +346,15 @@ ael.Flow("protected_write_guard") {
     mode = "pipeline"
     trigger = ref.component("protected_writes").operation("take_baseline")
     title = "自修改边界的守卫"
-    statement = "会话开始记基线，每次 write / edit 过 matchProtectedPath，回合结束比对基线并在守卫外被改时警告。"
+    statement = "同一个守卫在三个事件上各做一件事：session_start 记下受保护文件的 sha256 基线，每次 write / edit 过 matchProtectedPath，agent_end 比对基线并在守卫外被改时警告。"
     steps = [
-        ael.Step(ref.component("protected_writes").operation("take_baseline")) {
-            action = "对 protectedPathFiles 列出的文件逐个算 sha256。"
-        }
         ael.Step(ref.component("protected_writes").operation("guard_protected_write")) {
-            action = "write / edit 的目标命中受保护路径就 block。"
+            action = "write / edit 的目标命中受保护路径就 block，原因点名文件。"
         }
         ael.Step(ref.component("protected_writes").operation("audit_after_turn")) {
-            action = "agent_end 重新算 sha256，与基线不同的向用户发警告。"
+            action = "重新算 sha256，与基线不同的向用户发警告。"
         }
     ]
     preserves = [ref.invariant("permission_gate_is_never_skipped"), ref.invariant("user_data_stays_readable")]
 }
+

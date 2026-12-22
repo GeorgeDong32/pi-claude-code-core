@@ -105,8 +105,6 @@ ael.Component("modes_approval") {
     consumes = [ref.interface("pi_extension_api")]
 }
 
-
-
 ael.Component("modes_loop_guard") {
     parent = ref.component("modes")
     visibility = "internal"
@@ -259,7 +257,6 @@ ael.Component("family_mcp") {
     consumes = [ref.interface("settings_json")]
 }
 
-
 ael.Component("rule_families") {
     parent = ref.component("modes")
     runtime = "pi 进程内的扩展工厂，由装配入口注册"
@@ -267,8 +264,6 @@ ael.Component("rule_families") {
     statement = "extensions/modes/families 提供随包发布的三族规则，按 core-internal、web、mcp 的顺序注册进 modes 的规则族接缝。"
     description = "四个子模块：接缝（rule-families.ts 与 families/index.ts）、core-internal 族、web 族、mcp 族。族只能依赖接缝类型与 lib；裁决器反过来 import 族的注册入口。"
 }
-
-
 
 impl.Bind(ref.component("modes_adjudicator")) {
     owns = [
@@ -375,7 +370,6 @@ impl.Bind(ref.component("family_mcp")) {
     ]
 }
 
-
 ael.Operation(ref.component("modes_bash_path"), "check_bash_path") {
     title = "解析 bash 命令里的路径"
     statement = "bash 路径检查把命令里的重定向目标、写参数与敏感路径解析成绝对路径，再交给规则匹配。"
@@ -419,10 +413,6 @@ ael.Operation(ref.component("modes_approval"), "gate_tool_call") {
     title = "tool_call 裁决门"
     statement = "index.ts 的 tool_call 处理器是每次工具调用的唯一入口：先过循环熔断，再调裁决器，按裁决结果放行、拦截、弹窗或交 classifier 复核。"
     description = "处理器把裁决器的 Block 翻译成 pi 的事件动作：block 直接返回原因；prompt 走 approval-flow 的弹窗；classify 调 auto 档引擎；plan 的硬限制与子会话的转发请求也在这里分流。"
-    calls = [
-        ref.component("modes_loop_guard").operation("check_loop"), ref.component("modes_adjudicator").operation("adjudicate_call"), ref.component("modes_permissions").operation("resolve_rules"),
-        ref.component("modes_auto").operation("classify_tier3"), ref.component("modes_plan").operation("hard_block_writes"), ref.component("modes_approval").operation("forward_permission_ask"),
-    ]
     pre = ["事件来自 pi 的 tool_call，带 toolName 与 input", "当前会话的模式已解析（含子会话继承）"]
     post = ["返回一个 Block：放行、拦截并附原因、或请求弹窗", "被拒绝的调用不会到达工具执行"]
     errors = {
@@ -434,17 +424,20 @@ ael.Operation(ref.component("modes_approval"), "gate_tool_call") {
     reads = [ref.component("modes_permissions").state("permission_mode"), ref.component("rule_family_seam").state("session_grants")]
     preserves = [ref.invariant("permission_gate_is_never_skipped"), ref.invariant("web_family_before_mcp_order")]
     satisfies = [ref.requirement("cc_style_permission_modes"), ref.requirement("native_windows_parity")]
+    calls = [ref.component("modes_loop_guard").operation("check_loop"), ref.component("modes_adjudicator").operation("adjudicate_call"), ref.component("modes_auto").operation("classify_tier3"), ref.component("modes_ui").operation("confirm_choice"), ref.component("modes_approval").operation("forward_permission_ask")]
+
 }
 
 ael.Operation(ref.component("modes_adjudicator"), "adjudicate_call") {
     title = "裁决一次调用"
     statement = "createPermissionAdjudicator 收齐 bash 路径、规则与规则族三类事实，按当前模式给出 allow、deny、prompt、firstSeen 或 classify。"
     description = "adjudicate.ts 的顺序是：硬拦截（规则 deny、bash 路径 deny）→ bypass 档在规则之后放行 → plan 硬限制 → 规则 allow → 规则族 firstSeen → auto 档 classify 或 allow → ask 规则 → 兜底 prompt。"
-    calls = [ref.component("modes_bash_path").operation("check_bash_path"), ref.component("rule_family_seam").operation("match_family"), ref.component("modes_adjudicator").operation("strip_dangerous_rules")]
     pre = ["工具名、参数与当前模式已知"]
     post = ["一个带原因的裁决，不含任何弹窗或 UI 动作"]
     reads = [ref.component("modes_permissions").state("permission_mode"), ref.component("rule_family_seam").state("session_grants")]
     preserves = [ref.invariant("permission_gate_is_never_skipped"), ref.invariant("web_family_before_mcp_order")]
+    calls = [ref.component("modes_bash_path").operation("check_bash_path"), ref.component("modes_permissions").operation("resolve_rules"), ref.component("rule_family_seam").operation("match_family"), ref.component("modes_plan").operation("hard_block_writes"), ref.component("modes_auto").operation("check_auto_risk")]
+
 }
 
 ael.Operation(ref.component("modes_permissions"), "apply_mode_profile") {
@@ -540,7 +533,6 @@ ael.Operation(ref.component("modes_auto"), "classify_tier3") {
     title = "classifier 复核高风险调用"
     statement = "approveTier3 对 tier-3 调用跑 classifier：带转录与 AGENTS.md 构造提示词，按 attempts × timeoutMs 重试，解析 XML 裁决。"
     description = "裁决允许就放行，拒绝就拦；classifier 不可用时按 classifier_fail_closed 决定拒绝还是退回弹窗；连续拒绝后 shouldFallbackToPrompting 让后续调用直接弹窗。"
-    calls = [ref.component("modes_auto").operation("check_auto_risk")]
     pre = ["auto 档且 classifier_enabled", "调用被 checkAutoRisk 判为 tier-3"]
     post = ["放行、拒绝或退回弹窗三者之一，并记录拒绝计数"]
     errors = {
@@ -552,6 +544,8 @@ ael.Operation(ref.component("modes_auto"), "classify_tier3") {
     writes = [ref.component("modes_auto").state("denial_tracking")]
     effects = { has = ["blocking"], forbids = [] }
     preserves = [ref.invariant("permission_gate_is_never_skipped")]
+    calls = [ref.component("modes_auto").operation("project_transcript"), ref.component("modes_auto").operation("call_classifier_with_retry"), ref.component("modes_auto").operation("parse_classifier_verdict")]
+
 }
 
 ael.Operation(ref.component("modes_auto"), "check_auto_risk") {
@@ -636,8 +630,9 @@ ael.Operation(ref.component("modes_plan"), "track_plan_progress") {
     title = "跟踪 plan 进度"
     statement = "turn_end 时从助手消息里抽取待办项与已完成的步骤，推进 exploring、refining、executing 三阶段并更新 plan 部件。"
     description = "isCompletionSignal 判断计划是否写完；extractTodoItems 解析编号列表；plan 文件内容变化时重算 hash。"
-    calls = [ref.component("modes_ui").operation("update_plan_widget")]
     writes = [ref.component("modes_plan").state("plan_session"), ref.component("modes_plan").state("plan_file")]
+    calls = [ref.component("modes_ui").operation("update_plan_widget"), ref.component("modes_ui").operation("run_plan_approval_dialog")]
+
 }
 
 ael.Operation(ref.component("modes_ui"), "run_plan_approval_dialog") {
@@ -666,6 +661,49 @@ ael.Operation(ref.component("modes_stats"), "accumulate_working_stats") {
     description = "accumulateBranchStats 是纯函数；会话分支被切换时按 entry id 重新对齐。"
     calls = [ref.component("bus").operation("publish")]
     writes = [ref.component("modes_stats").state("working_stats")]
+}
+
+ael.Operation(ref.component("modes_approval"), "fail_closed") {
+    title = "裁决失败即拦截"
+    statement = "tool_call 处理器捕到裁决器抛出的错误时返回 block 并写明 permission check failed，同时把错误写进诊断日志；不放行。"
+    calls = [ref.component("lib_platform").operation("append_diag")]
+    post = ["一个带原因的 block，调用不会到达工具执行"]
+    preserves = [ref.invariant("permission_gate_is_never_skipped")]
+}
+
+ael.Operation(ref.component("modes_auto"), "project_transcript") {
+    title = "投影并脱敏转录"
+    statement = "buildTranscriptForClassifier 从当前分支构造转录条目，compactTranscriptEntry 逐条压缩，redactForClassifier 脱敏并限长，再拼上 AGENTS.md 与分类器系统提示词。"
+    post = ["一份带限制长度的分类器输入"]
+    preserves = [ref.invariant("system_prompt_is_session_static")]
+}
+
+ael.Operation(ref.component("modes_auto"), "call_classifier_with_retry") {
+    title = "带重试地调 classifier"
+    statement = "classifyToolCall 按 classifier 阶段配置调模型，runClassifierAttempts 负责重试与时钟；同一调用的 verdict 有缓存，缓存随会话树变化失效。"
+    calls = [ref.component("modes_auto").operation("parse_classifier_verdict")]
+    pre = ["classifier 已配置且模型可解析"]
+    post = ["一次 verdict，或重试耗尽"]
+    errors = {
+        "model_failed": "模型调用失败或输出不是合法 XML：重试耗尽后抛错",
+    }
+    effects = { has = ["io", "blocking", "allocates"], forbids = [] }
+}
+
+ael.Operation(ref.component("modes_auto"), "parse_classifier_verdict") {
+    title = "解析 classifier 裁决"
+    statement = "parseClassifierVerdict 解析 XML verdict：allow 直接放行，其余理由回到裁决器变成 prompt 或 deny。"
+    post = ["allow，或带理由的拒绝"]
+    errors = {
+        "bad_xml": "输出不是合法 verdict：视为失败",
+    }
+}
+
+ael.Operation(ref.component("modes_auto"), "record_unavailable") {
+    title = "记下 classifier 不可用"
+    statement = "classifier 不可用或重试耗尽时生成 buildClassifierUnavailableMessage，并按 classifier_fail_closed 决定拦截还是退回弹窗。"
+    post = ["拦截，或一次普通弹窗"]
+    preserves = [ref.invariant("permission_gate_is_never_skipped")]
 }
 
 # ---------- 状态 ----------
@@ -844,12 +882,37 @@ ael.Flow("tool_call_permission_gate") {
     mode = "pipeline"
     trigger = ref.component("modes_approval").operation("gate_tool_call")
     title = "一次工具调用的裁决"
-    statement = "每次工具调用先过循环熔断，再收集事实、匹配规则与规则族，最后按裁决放行、拦截、弹窗或交 classifier 复核。"
+    statement = "index.ts 的 tool_call 处理器先过循环熔断，再把调用交给裁决器，最后按裁决结果走其中一条分支：放行、拦截、弹窗、交 classifier 复核，或在子会话里把请求转发给父会话。"
     steps = [
         ael.Step(ref.component("modes_loop_guard").operation("check_loop")) {
-            action = "同一批里重复的 toolCallId 直接拦；子调用在重复同一个动作时由父循环熔断拦下。"
-            on_error = ref.component("modes_approval").operation("gate_tool_call")
+            action = "同一批里重复的 toolCallId 直接拦；子调用重复同一个动作时由父循环熔断拦下。"
+            on_error = ref.component("lib_platform").operation("append_diag")
         }
+        ael.Step(ref.component("modes_adjudicator").operation("adjudicate_call")) {
+            action = "收齐 bash 路径、规则、规则族、plan 与 auto 档的事实并按当前模式裁决；裁决器内部的顺序见 adjudication_facts_and_verdict。"
+            on_error = ref.component("modes_approval").operation("fail_closed")
+        }
+        ael.Step(ref.component("modes_auto").operation("classify_tier3")) {
+            action = "裁决为 classify 时交 classifier 复核，复核的内部步骤见 auto_mode_classifier_review。"
+        }
+        ael.Step(ref.component("modes_ui").operation("confirm_choice")) {
+            action = "裁决为 prompt、firstSeen 或 editWrite 时弹窗让用户选；选「始终允许」写进会话授权。"
+        }
+        ael.Step(ref.component("modes_approval").operation("forward_permission_ask")) {
+            action = "子会话里没有终端可弹窗：把请求转发给父会话，见 subagent_ask_forwarding。"
+        }
+        "裁决门自身出错时返回 block 并写明原因，不 fail-open；被拒绝的调用不会到达工具执行。"
+    ]
+    satisfies = [ref.requirement("cc_style_permission_modes"), ref.requirement("native_windows_parity")]
+    preserves = [ref.invariant("permission_gate_is_never_skipped"), ref.invariant("web_family_before_mcp_order")]
+}
+
+ael.Flow("adjudication_facts_and_verdict") {
+    mode = "pipeline"
+    trigger = ref.component("modes_adjudicator").operation("adjudicate_call")
+    title = "裁决器内部：事实与裁决"
+    statement = "createPermissionAdjudicator 先一次性收齐五类事实，再由纯函数 decide 按固定顺序裁决；这里只发生一次调用内的计算，不弹窗也不调模型。"
+    steps = [
         ael.Step(ref.component("modes_bash_path").operation("check_bash_path")) {
             action = "bash 命令里的重定向目标、写参数与敏感路径解析成绝对路径，带引号的 Windows 路径按字面量算。"
         }
@@ -859,64 +922,68 @@ ael.Flow("tool_call_permission_gate") {
         ael.Step(ref.component("rule_family_seam").operation("match_family")) {
             action = "按 core-internal、web、mcp 的顺序问三族规则：带 URL 的调用先命中域名规则，再看是否 MCP 形态。"
         }
-        "裁决是 allow、deny、prompt、firstSeen 或 classify 之一；bypass 档在 deny 规则之后直接放行，plan 档硬拦写操作。"
-        ael.Step(ref.component("modes_auto").operation("classify_tier3")) {
-            action = "auto 档的 tier-3 调用交 classifier 复核；不可用时按 failClosed 决定拒绝或退回弹窗。"
-            on_error = ref.component("modes_ui").operation("confirm_choice")
+        ael.Step(ref.component("modes_plan").operation("hard_block_writes")) {
+            action = "plan 档下算出写操作的硬拦截原因，交给 decide 最先处理。"
         }
-        ael.Step(ref.component("modes_ui").operation("confirm_choice")) {
-            action = "prompt 交给用户选；选「始终允许」就写进会话授权。"
+        ael.Step(ref.component("modes_auto").operation("check_auto_risk")) {
+            action = "auto 档下给命令分档，并给出 tier-3 复核的标签。"
         }
-        ael.Step(ref.component("bus").operation("publish")) {
-            action = "工作统计与模式状态经总线发布给终端；裁决门自身出错时返回 block，不 fail-open。"
-        }
+        "decide 的顺序：规则 deny 与 bash 路径 deny → plan 硬拦截 → bypass 档在 deny 之后放行 → 规则 allow → 规则族 firstSeen → auto 档 classify 或 allow → ask 规则 → 兜底 prompt。"
     ]
-    satisfies = [ref.requirement("cc_style_permission_modes")]
-    preserves = [ref.invariant("permission_gate_is_never_skipped"), ref.invariant("bus_snapshot_is_pure_data")]
+    preserves = [ref.invariant("permission_gate_is_never_skipped"), ref.invariant("web_family_before_mcp_order")]
 }
 
 ael.Flow("plan_mode_gate_and_transition") {
     mode = "pipeline"
-    trigger = ref.component("modes_approval").operation("set_mode")
-    title = "plan 模式的一生"
-    statement = "进入 plan 模式后模型只能读与写 plan 文件，计划写完经审批弹窗放行后才切到执行档。"
+    trigger = ref.component("modes_plan").operation("track_plan_progress")
+    title = "plan 模式的推进与放行"
+    statement = "plan 档里每次 turn_end 抽取 plan 文件的待办项并推进阶段；计划出现实质版本时弹审批框，用户选执行才切到 auto 开始执行。"
     steps = [
-        ael.Step(ref.component("modes_plan").operation("reset_on_mode_switch")) {
-            action = "切入 plan 时从 exploring 起步，确保 plan 文件存在。"
-        }
-        ael.Step(ref.component("modes_plan").operation("hard_block_writes")) {
-            action = "每次工具调用都过 plan 硬限制，写操作与 codemode 本体被拦，不弹窗。"
-        }
-        ael.Step(ref.component("modes_plan").operation("track_plan_progress")) {
-            action = "turn_end 抽取待办项，推进到 refining，再在计划写完时准备审批。"
+        ael.Step(ref.component("modes_ui").operation("update_plan_widget")) {
+            action = "待办项有变化就刷新终端里的 plan 部件，阶段从 exploring 推进到 refining。"
         }
         ael.Step(ref.component("modes_ui").operation("run_plan_approval_dialog")) {
-            action = "把 plan 渲染成可滚动审批框，用户选执行才切到 auto。"
-            on_error = ref.component("modes_plan").operation("reset_on_mode_switch")
+            action = "plan 内容的 hash 一变就把全文渲染成可滚动审批框，等用户选执行、留在 plan 或修改。"
+        }
+        "选执行：以 raw 方式把模式切成 auto、发 modes-execute 消息并解除只读限制；选修改：提示模型继续完善 plan。plan 档期间写操作的硬拦截见 adjudication_facts_and_verdict。"
+    ]
+    preserves = [ref.invariant("permission_gate_is_never_skipped"), ref.invariant("system_prompt_is_session_static")]
+}
+
+ael.Flow("mode_switch_takes_effect") {
+    mode = "pipeline"
+    trigger = ref.component("modes_approval").operation("set_mode")
+    title = "一次模式切换生效"
+    statement = "用户用 /permission-mode 或终端选择器切换模式时，index.ts 依次重置 plan 会话、处理 auto 档的危险规则、应用模型 profile，再把新模式发布到总线。"
+    steps = [
+        ael.Step(ref.component("modes_plan").operation("reset_on_mode_switch")) {
+            action = "切入 plan 时从 exploring 起步并确保 plan 文件存在；切出时清掉执行态。"
+        }
+        ael.Step(ref.component("modes_adjudicator").operation("strip_dangerous_rules")) {
+            action = "切进 auto 档时剥离过宽的 allow 规则，切出时放回。"
+        }
+        ael.Step(ref.component("modes_permissions").operation("apply_mode_profile")) {
+            action = "按 profile 改思考档位等宿主设置。"
+        }
+        ael.Step(ref.component("bus").operation("publish")) {
+            action = "新模式与 plan 阶段整快照发布给终端。"
         }
     ]
-    preserves = [ref.invariant("permission_gate_is_never_skipped")]
+    preserves = [ref.invariant("bus_snapshot_is_pure_data")]
 }
 
 ael.Flow("subagent_ask_forwarding") {
     mode = "recovery"
     trigger = ref.component("modes_approval").operation("forward_permission_ask")
     title = "子会话权限请求的转发"
-    statement = "子会话把裁决不了的权限请求写进转发目录，父会话轮询、弹窗、写回裁决，子会话拿到后应用；超时则退回自己的裁决。"
+    statement = "子会话把裁决不了的权限请求原子写进转发目录并每 250 ms 看一次响应；父会话的 poller 发现请求、收集用户裁决、写回并删除请求；子会话拿到响应后按裁决放行或拦截。"
     watches = [ref.component("modes_approval").state("forwarded_request")]
     recovers = [ref.component("modes_approval").state("forwarded_request")]
     steps = [
-        ael.Step(ref.component("modes_approval").operation("forward_permission_ask")) {
-            action = "writeForwardedRequest 原子写入请求文件，然后每 250 ms 看一次响应。"
-        }
         ael.Step(ref.component("modes_approval").operation("answer_forwarded_ask")) {
-            action = "父会话的 poller 发现请求，弹窗收集用户裁决，writeForwardedResponse 写回并删除请求。"
-            on_error = ref.component("modes_approval").operation("forward_permission_ask")
+            action = "父会话侧：poller 发现请求文件，经 approval-flow 收集用户裁决，writeForwardedResponse 写回并删除请求。"
         }
-        ael.Step(ref.component("modes_approval").operation("gate_tool_call")) {
-            action = "子会话拿到 allow / allow_always_* / block 后按裁决放行或拦截。"
-        }
-        "600 秒内没有响应就退回子会话自己的裁决，请求文件留在目录里直到被清理。"
+        "子会话拿到 allow / allow_always_* / block 后在自己的 tool_call 处理器里应用；600 秒内没有响应就退回子会话自己的裁决，请求文件留在目录里直到被清理。"
     ]
     satisfies = [ref.requirement("subagent_asks_forwarded")]
     preserves = [ref.invariant("permission_gate_is_never_skipped")]
@@ -924,23 +991,18 @@ ael.Flow("subagent_ask_forwarding") {
 
 ael.Flow("auto_mode_classifier_review") {
     mode = "pipeline"
-    trigger = ref.component("modes_auto").operation("check_auto_risk")
+    trigger = ref.component("modes_auto").operation("classify_tier3")
     title = "auto 档的高风险复核"
-    statement = "auto 档里被判为高风险的命令不直接放行也不直接弹窗，而是带着脱敏后的转录交 classifier 复核：通过则放行，不通过或 classifier 不可用则弹窗或拦截。"
+    statement = "auto 档里被判为 tier-3 的调用不直接放行也不直接弹窗，而是由 approveTier3 带着脱敏后的转录交 classifier 复核：通过则放行，不通过则回到裁决器变成弹窗或拦截，classifier 不可用时按 classifier_fail_closed 决定。"
     steps = [
-        ael.Step(ref.component("modes_bash_path").operation("check_bash_path")) {
-            action = "先把命令解析成事实：分档、重定向目标、写参数与敏感路径。"
+        ael.Step(ref.component("modes_auto").operation("project_transcript")) {
+            action = "从当前分支构造转录条目，逐条压缩并脱敏，再拼上 AGENTS.md 与分类器系统提示词。"
         }
-        ael.Step(ref.component("modes_auto").operation("check_auto_risk")) {
-            action = "低风险与白名单脚本直接放行，高风险进入复核。"
+        ael.Step(ref.component("modes_auto").operation("call_classifier_with_retry")) {
+            action = "runClassifierAttempts 包着 classifyToolCall：按 classifier 阶段配置调模型并解析 XML verdict，输出不合法就重试；同一调用的 verdict 有缓存。"
+            on_error = ref.component("modes_auto").operation("record_unavailable")
         }
-        ael.Step(ref.component("modes_auto").operation("classify_tier3")) {
-            action = "带重试与脱敏地调 classifier，结果以 classify_result 工具的形式回到裁决。"
-            on_error = ref.component("modes_approval").operation("forward_permission_ask")
-        }
-        ael.Step(ref.component("modes_adjudicator").operation("adjudicate_call")) {
-            action = "classifier 通过则 allow，否则 prompt；classifier 不可用时按 classifier_fail_closed 决定拦截还是弹窗。"
-        }
+        "verdict 为 allow 直接放行；其余理由回到裁决器变成 prompt 或 deny。"
     ]
     preserves = [ref.invariant("permission_gate_is_never_skipped")]
     satisfies = [ref.requirement("cc_style_permission_modes")]

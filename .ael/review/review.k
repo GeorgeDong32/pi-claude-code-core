@@ -336,37 +336,39 @@ ael.State(ref.component("review_core"), "run_manifest") {
 ael.Flow("review_fanout_and_gate") {
     mode = "pipeline"
     trigger = ref.component("review_core").operation("prepare_review_run")
-    title = "一次评审从取 diff 到报告"
-    statement = "/review 取 diff、写 manifest、按变更画像选评审者、经 pi-subagents 扇出、门禁裁决、汇总报告，最后把结论交回模型。"
+    title = "一次评审的扇出"
+    statement = "/review 取 diff、写 manifest、按变更画像选评审者，生成 pi-subagents 工作流脚本并跑评审者子进程；评审者跑完后模型用 report 工具汇总，那是另一条执行，见 review_report_and_gate。"
     steps = [
-        ael.Step(ref.component("review_core").operation("prepare_review_run")) {
-            action = "解析参数与 PR 引用，取本地或 PR 的 diff，写下 manifest，按 routing_mode 决定评审者。"
-            on_error = ref.component("review_core").operation("emit_review_directive")
-        }
-        ael.Step(ref.component("review_core").operation("allocate_target_workspace")) {
-            action = "为评审者建临时工作区并放入基线。"
+        ael.Step(ref.component("review_report").operation("open_run_dir")) {
+            action = "建运行目录，写入 manifest 与 diff；旧的运行目录按保留数修剪。"
         }
         ael.Step(ref.component("review_gate").operation("build_workflow_script")) {
             action = "生成 pi-subagents 工作流脚本：每个评审者一个子代理，带 cwd、outputSchema 与预算。"
         }
         ael.Step(ref.component("review_run_cmd").operation("run_reviewer_cmd")) {
-            action = "跑评审者子进程，收集结构化输出；失败或取消时结束进程树。"
-            on_error = ref.component("review_report").operation("build_report")
+            action = "跑评审者子进程，收集结构化输出；失败或取消时结束进程树并记为该评审者失败。"
         }
-        ael.Step(ref.component("review_gate").operation("enforce_gate")) {
-            action = "gate 代理的问题按阈值与裁决策略算成 approve 或 block，并给每条问题处置。"
-            on_error = ref.component("review_report").operation("build_report")
-        }
-        ael.Step(ref.component("review_report").operation("build_report")) {
-            action = "合成报告：verdict、问题列表、处置与总账。"
-        }
-        ael.Step(ref.component("review_report").operation("render_report_card")) {
-            action = "终端渲染报告卡片；模型也可以用 report 工具拉取。"
-        }
-        ael.Step(ref.component("review_core").operation("emit_review_directive")) {
-            action = "结论压成 review directive custom 消息，agent_end 后模型据此继续。"
+        ael.Step(ref.component("bus").operation("publish")) {
+            action = "评审状态 running 经总线发布给终端。"
         }
     ]
     satisfies = [ref.requirement("review_fans_out_and_gates")]
-    preserves = [ref.invariant("review_gate_verdict_is_enforced"), ref.invariant("system_prompt_is_session_static")]
+    preserves = [ref.invariant("system_prompt_is_session_static")]
 }
+
+ael.Flow("review_report_and_gate") {
+    mode = "pipeline"
+    trigger = ref.component("review_report").operation("build_report")
+    title = "评审报告与门禁"
+    statement = "模型用 report 工具拉取报告时，runReportTool 先让 gate 代理的问题按阈值与裁决策略算成 approve 或 block，再合成报告并渲染卡片；gate 的裁决决定报告结论。"
+    steps = [
+        ael.Step(ref.component("review_gate").operation("enforce_gate")) {
+            action = "gate 代理的问题按阈值与 verdictPolicy 算成 approve 或 block，并给每条问题处置。"
+        }
+        ael.Step(ref.component("review_report").operation("render_report_card")) {
+            action = "终端渲染报告卡片；模型同时拿到结构化的 verdict、问题列表与处置。"
+        }
+    ]
+    preserves = [ref.invariant("review_gate_verdict_is_enforced")]
+}
+

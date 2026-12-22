@@ -86,7 +86,6 @@ ael.Component("compaction_summarizer") {
     ]
 }
 
-
 impl.Bind(ref.component("compaction_controller")) {
     owns = [
         impl.glob("extensions/compaction/index.ts", "扩展工厂与事件接线")
@@ -109,7 +108,6 @@ impl.Bind(ref.component("compaction_summarizer")) {
         impl.glob("extensions/compaction/host-settings.ts", "宿主压缩设置")
     ]
 }
-
 
 impl.Bind(ref.component("compaction_ledger")) {
     owns = [impl.glob("extensions/compaction/ledger/**", "ledger 渲染、自检与各来源的 directive")]
@@ -144,10 +142,6 @@ ael.Operation(ref.component("compaction_controller"), "on_boundary") {
     title = "turn 边界裁决"
     statement = "每个 turn_end 与 agent_before_settle 边界 SessionRuntime 调一次纯函数 evaluate，决定开始预计算、提议压缩、继续等还是放弃。"
     description = "裁决输入是当前阶段、上下文比例 P、可行性窗口与冷却计数；输出是阶段迁移与一个动作：none、start-computing、propose 或 mark-infeasible。"
-    calls = [
-        ref.component("compaction_signals").operation("observe_signals"), ref.component("compaction_controller").operation("precompute"),
-        ref.component("compaction_controller").operation("propose"), ref.component("compaction_controller").operation("reconcile"),
-    ]
     pre = ["会话有持久目录，否则整个控制器不启用"]
     post = ["阶段机处在 idle、computing、ready、proposed、refused 或 infeasible-window 之一"]
     errors = {
@@ -158,13 +152,14 @@ ael.Operation(ref.component("compaction_controller"), "on_boundary") {
     when = [ael.ConfigGate { config = ref.component("compaction_controller").config("mode"), any_of = ["shadow", "on"] }]
     preserves = [ref.invariant("context_budgets_hold")]
     satisfies = [ref.requirement("smart_compaction_without_blocking")]
+    calls = [ref.component("compaction_signals").operation("observe_signals"), ref.component("compaction_controller").operation("precompute")]
+
 }
 
 ael.Operation(ref.component("compaction_controller"), "precompute") {
     title = "预计算压缩"
     statement = "裁决通过就用摘要模型算一份候选压缩，算完进入 ready 等阈值到来。"
     description = "summarizer 经 pi-ai/compat 调用摘要模型；compute-ok 时核对快照 generation 仍是当前这一代；失败按 fallbackDeadlineMs 内重试，耗尽记 refused 并进入冷却。"
-    calls = [ref.component("compaction_ledger").operation("render_ledger"), ref.component("compaction_controller").operation("validate_proposal"), ref.component("compaction_controller").operation("write_metrics")]
     pre = ["mode 为 shadow 或 on，summaryModel 非空", "阶段为 idle 且冷却与间隔计数都已归零"]
     post = ["候选摘要与 ledger 就绪（ready），或 refused 并写 fallback-start / fallback-end 指标"]
     errors = {
@@ -175,6 +170,8 @@ ael.Operation(ref.component("compaction_controller"), "precompute") {
     writes = [ref.component("compaction_controller").state("controller"), ref.component("compaction_controller").state("proposal")]
     when = [ael.ConfigGate { config = ref.component("compaction_controller").config("mode"), any_of = ["shadow", "on"] }]
     preserves = [ref.invariant("compaction_never_blocks_turn"), ref.invariant("context_budgets_hold")]
+    calls = [ref.component("compaction_summarizer").operation("summarize_window"), ref.component("compaction_ledger").operation("render_ledger"), ref.component("compaction_controller").operation("validate_proposal"), ref.component("compaction_controller").operation("write_metrics")]
+
 }
 
 ael.Operation(ref.component("compaction_controller"), "propose") {
@@ -216,6 +213,14 @@ ael.Operation(ref.component("compaction_controller"), "validate_proposal") {
         "v_check_failed": "第 n 项校验不过：提议作废，原因进指标",
     }
     calls = [ref.component("compaction_controller").operation("cut_fallback")]
+}
+
+ael.Operation(ref.component("compaction_controller"), "refuse_candidate") {
+    title = "候选作废"
+    statement = "预计算或校验失败时把候选记为 refused 并写明原因，进入 refused 冷却；回合照常继续，下一次到比例再算。"
+    calls = [ref.component("compaction_controller").operation("write_metrics")]
+    writes = [ref.component("compaction_controller").state("proposal"), ref.component("compaction_controller").state("controller")]
+    preserves = [ref.invariant("compaction_never_blocks_turn")]
 }
 
 ael.Operation(ref.component("compaction_controller"), "cut_fallback") {
@@ -436,59 +441,60 @@ ael.State(ref.component("compaction_signals"), "session_shape") {
 ael.Flow("turn_boundary_compaction") {
     mode = "reconcile"
     trigger = ref.component("compaction_controller").operation("on_boundary")
-    watches = [ref.component("compaction_controller").state("controller")]
-    title = "turn 边界的压缩决策"
-    statement = "每个 turn 边界压缩控制器看一眼上下文占用，决定预计算、提议压缩还是继续等，并把结局记账。"
+    title = "回合边界的压缩预计算"
+    statement = "每次 turn_end 或 agent_before_settle，onBoundary 看上下文占用比例：到预计算比例就提前算好一份候选，到提议比例且候选就绪就等宿主下一次压缩时提议；预计算失败只是候选作废，不影响回合。"
+    watches = [ref.component("compaction_controller").state("controller"), ref.component("compaction_controller").state("metrics")]
     steps = [
         ael.Step(ref.component("compaction_signals").operation("observe_signals")) {
-            action = "先看会话形态与最佳切点信号，算出这个边界的权重。"
-        }
-        ael.Step(ref.component("compaction_controller").operation("on_boundary")) {
-            action = "纯函数 evaluate 根据当前阶段、上下文比例与间隔做裁决，阶段机随之推进。"
+            action = "识别长任务会话与 rex-flow 会话，选出 bestBoundarySignal 与权重。"
         }
         ael.Step(ref.component("compaction_controller").operation("precompute")) {
-            action = "到了预计算比例就用摘要模型算一份候选；算失败重试耗尽记 refused 并回退。"
-            on_error = ref.component("compaction_controller").operation("cut_fallback")
+            action = "到预计算比例时算好一份候选并存为 ready；摘要、ledger 与校验的内部步骤见 precompute_candidate。"
+            on_error = ref.component("compaction_controller").operation("refuse_candidate")
+        }
+        "候选就绪后，宿主在下一次压缩前的 session_before_compact 里拿到提议，那是另一条执行，见 proposal_apply_or_fallback。"
+    ]
+    satisfies = [ref.requirement("smart_compaction_without_blocking")]
+    preserves = [ref.invariant("compaction_never_blocks_turn")]
+}
+
+ael.Flow("precompute_candidate") {
+    mode = "pipeline"
+    trigger = ref.component("compaction_controller").operation("precompute")
+    title = "预算一份压缩候选"
+    statement = "precompute 在 turn 边界把候选算好：摘要器折叠窗口，ledger 渲染并自检，控制器跑校验；任何一步失败都只是这份候选作废。"
+    steps = [
+        ael.Step(ref.component("compaction_summarizer").operation("summarize_window")) {
+            action = "先折叠子代理调用，再用摘要模型把切好的窗口折叠成摘要。"
         }
         ael.Step(ref.component("compaction_ledger").operation("render_ledger")) {
-            action = "goal 与 flow 的 directive 渲染进 ledger 随摘要保留；超限走降级阶梯，自检只核对已渲染的行。"
+            action = "渲染 ledger 并自检：目标状态、flow 派单、后台任务、文件活动；超限按级降级。"
         }
-        ael.Step(ref.component("compaction_controller").operation("propose")) {
-            action = "到了应用比例就提议压缩：V1–V10 校验通过才发 draft。"
-            on_error = ref.component("compaction_controller").operation("cut_fallback")
-        }
-        ael.Step(ref.component("compaction_controller").operation("reconcile")) {
-            action = "被采纳记 applied，被别的压缩抢先记 served，丢弃记 discarded，窗口不够记 infeasible。"
-        }
-        ael.Step(ref.component("compaction_controller").operation("write_metrics")) {
-            action = "结局写进 cc-core-compaction-metrics，拒绝与降级行带自检细节。"
+        ael.Step(ref.component("compaction_controller").operation("validate_proposal")) {
+            action = "跑 V1–V10 校验，通过的候选存为 ready 并记指标。"
         }
     ]
-    satisfies = [ref.requirement("smart_compaction_without_blocking"), ref.requirement("compaction_ledger_survives_summary")]
-    preserves = [ref.invariant("context_budgets_hold"), ref.invariant("compaction_never_blocks_turn"), ref.invariant("compaction_ledger_survives_apply")]
+    preserves = [ref.invariant("compaction_ledger_survives_apply"), ref.invariant("ledger_self_check_only_rendered")]
 }
 
 ael.Flow("proposal_apply_or_fallback") {
     mode = "recovery"
     trigger = ref.component("compaction_controller").operation("propose")
-    title = "提议之后的对账与回退"
-    statement = "提议发出后宿主可能采纳、抢先或忽略；对账确认结局，任何不采纳的路径都回退到宿主原生压缩而不阻塞回合。"
+    title = "提议压缩：应用或回退"
+    statement = "宿主准备压缩时（session_before_compact）控制器提交就绪的候选：再校验一次，不通过就让宿主走原生压缩并记 fallback；通过则宿主应用，随后 session_compact 时 reconcile 记 applied 并落指标。"
     watches = [ref.component("compaction_controller").state("proposal")]
-    recovers = [ref.component("compaction_controller").state("controller")]
+    recovers = [ref.component("compaction_controller").state("proposal")]
     steps = [
-        ael.Step(ref.component("compaction_controller").operation("propose")) {
-            action = "draft 带对账 nonce 落盘，阶段进入 proposed。"
+        ael.Step(ref.component("compaction_ledger").operation("render_ledger")) {
+            action = "被打断的压缩从上一份 ledger 块接续，重新渲染并自检。"
         }
-        ael.Step(ref.component("compaction_controller").operation("reconcile")) {
-            action = "nonce 扫描确认压缩是否真的发生：reconcile-committed 记 applied，reconcile-lost 记 discarded。"
+        ael.Step(ref.component("compaction_controller").operation("validate_proposal")) {
+            action = "提交前再跑一遍校验。"
             on_error = ref.component("compaction_controller").operation("cut_fallback")
         }
-        ael.Step(ref.component("compaction_controller").operation("cut_fallback")) {
-            action = "候选不可用时让宿主走原生压缩，记 fallback-start / fallback-end。"
-        }
-        ael.Step(ref.component("compaction_controller").operation("write_metrics")) {
-            action = "无论哪条路都落一条指标，阶段回到 idle。"
-        }
+        "宿主应用后 session_compact 触发 reconcile：标记 applied、写指标、阶段回到 idle；session_compact_failed 则走 cut_fallback 让原生压缩接管。"
     ]
-    preserves = [ref.invariant("compaction_never_blocks_turn")]
+    satisfies = [ref.requirement("smart_compaction_without_blocking"), ref.requirement("compaction_ledger_survives_summary")]
+    preserves = [ref.invariant("compaction_never_blocks_turn"), ref.invariant("compaction_ledger_survives_apply")]
 }
+

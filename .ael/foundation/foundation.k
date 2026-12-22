@@ -80,7 +80,6 @@ ael.Component("lib_utils") {
     ]
 }
 
-
 ael.Component("bus") {
     parent = ref.component("foundation")
     runtime = "同一个进程里的 globalThis 快照"
@@ -176,6 +175,32 @@ ael.Operation(ref.component("bus"), "publish") {
     }
     writes = [ref.component("bus").state("snapshot")]
     preserves = [ref.invariant("bus_snapshot_is_pure_data")]
+    calls = [ref.component("bus").operation("derive_legacy_keys"), ref.component("bus").operation("notify_listeners")]
+
+}
+
+ael.Operation(ref.component("bus"), "init") {
+    title = "初始化总线"
+    statement = "initCoreBus 建立初始快照（revision 0、version 2）并挂到 globalThis，是装配入口调用的第一个工厂。"
+    post = ["globalThis.__piClaudeCodeCore 指向初始冻结快照"]
+    preserves = [ref.invariant("bus_snapshot_is_pure_data")]
+}
+
+ael.Operation(ref.component("bus"), "derive_legacy_keys") {
+    title = "派生 legacy 键"
+    statement = "deriveLegacy 从当前快照派生 v1 留下的 __piPermissionModes 与 __pmWorkingStats，每次 publish 在同一同步批次里调用。"
+    writes = [ref.component("bus").state("legacy_keys")]
+    preserves = [ref.invariant("bus_snapshot_is_pure_data")]
+}
+
+ael.Operation(ref.component("bus"), "notify_listeners") {
+    title = "通知监听器"
+    statement = "publish 末尾逐个调用 onChange 监听器；监听器抛错只记 diag 警告，发布本身仍然成功。"
+    calls = [ref.component("lib_platform").operation("append_diag")]
+    errors = {
+        "listener_failed": "某个监听器抛错：记警告，继续下一个",
+    }
+    preserves = [ref.invariant("bus_snapshot_is_pure_data")]
 }
 
 ael.Operation(ref.component("bus"), "handle_command") {
@@ -206,7 +231,6 @@ ael.Operation(ref.component("ui"), "render_fallback") {
     title = "缺省渲染"
     statement = "createFallbackAdapter 在没有 pi-claude-code-tui 时提供 noop 适配与最基本的行渲染。"
 }
-
 
 ael.Operation(ref.component("lib_contracts"), "match_mcp_shape") {
     title = "判断是否 MCP 形态工具"
@@ -333,16 +357,17 @@ ael.Flow("bus_publish_snapshot") {
     mode = "pipeline"
     trigger = ref.component("bus").operation("publish")
     title = "一次总线发布"
-    statement = "模块在事件处理器里调 publish，补丁合并、整份冻结、替换全局、派生 legacy 键、通知监听器，全程同步。"
+    statement = "模块在事件处理器里调 publish：补丁合并进当前快照、revision 加一、deepFreeze 后替换 globalThis，再派生 legacy 键、通知监听器，全程同步没有 await。"
     steps = [
-        ael.Step(ref.component("bus").operation("publish")) {
-            action = "把补丁浅合并进当前快照，revision 加一，deepFreeze 后替换 globalThis.__piClaudeCodeCore。"
+        "publish 自己完成合并、冻结与替换：读者拿到的永远是一份完整的冻结快照，两个 legacy 键与快照同代。"
+        ael.Step(ref.component("bus").operation("derive_legacy_keys")) {
+            action = "deriveLegacy 在同一同步批次里重算 __piPermissionModes 与 __pmWorkingStats。"
         }
-        "deriveLegacy 在同一批次里重算 __piPermissionModes 与 __pmWorkingStats，读者不会看到两代数据。"
-        ael.Step(ref.component("ui").operation("notify")) {
-            action = "监听器（TUI 的通知适配、面板）按 revision 判断新鲜度后读取快照；监听器抛错只记警告。"
-            on_error = ref.component("ui").operation("render_fallback")
+        ael.Step(ref.component("bus").operation("notify_listeners")) {
+            action = "逐个调用 onChange 监听器（TUI 的通知适配、面板）；监听器只是读者，不是事件系统。"
+            on_error = ref.component("lib_platform").operation("append_diag")
         }
     ]
     preserves = [ref.invariant("bus_snapshot_is_pure_data")]
 }
+

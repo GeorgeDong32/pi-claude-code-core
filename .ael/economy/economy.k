@@ -178,9 +178,6 @@ ael.Operation(ref.component("action_fusion"), "interpret_outcome") {
 ael.Operation(ref.component("observation_pack"), "project_context") {
     title = "投影上下文"
     statement = "observation-pack 在 context 事件里把过大的工具结果换成指针，只改投影层；没有持久会话目录、探针不通过或投影失败都只记警告并原样放行。"
-    calls = [
-        ref.component("observation_pack").operation("create_observation"), ref.component("observation_pack").operation("prune_projection"), ref.component("lib_platform").operation("probe_pi_compat"),
-    ]
     pre = ["observation_pack 开关为 true", "会话有持久目录"]
     post = ["发给模型的 context 里，超阈值的结果自第三次起是指针与摘录；历史条目不变"]
     errors = {
@@ -191,6 +188,8 @@ ael.Operation(ref.component("observation_pack"), "project_context") {
     writes = [ref.component("observation_pack").state("projection")]
     preserves = [ref.invariant("observation_pack_never_edits_history"), ref.invariant("fail_open_projections")]
     satisfies = [ref.requirement("context_is_spent_wisely")]
+    calls = [ref.component("observation_pack").operation("create_observation"), ref.component("observation_pack").operation("prune_projection")]
+
 }
 
 ael.Operation(ref.component("observation_pack"), "create_observation") {
@@ -284,25 +283,16 @@ ael.Flow("observation_pack_context_projection") {
     mode = "pipeline"
     trigger = ref.component("observation_pack").operation("project_context")
     title = "大结果的投影与召回"
-    statement = "context 事件到来时，超过 10 KiB 的纯文本结果从第三次起被换成指针与摘录，原文落盘，模型需要时用 obs_recall 读回；任何失败都原样放行。"
+    statement = "context 事件到来时，projectContext 遍历要发给模型的消息，对超过 10 KiB 的纯文本结果决定发原文还是占位，再修剪投影状态；transcript 与会话条目一条不改。"
     steps = [
-        ael.Step(ref.component("lib_platform").operation("probe_pi_compat")) {
-            action = "启动时探测宿主能力，不通过就带警告返回 noop，整个流程不启用。"
-        }
-        ael.Step(ref.component("observation_pack").operation("project_context")) {
-            action = "遍历要发给模型的消息，只看工具结果，不改任何条目。"
-            on_error = ref.component("observation_pack").operation("prune_projection")
-        }
         ael.Step(ref.component("observation_pack").operation("create_observation")) {
-            action = "超过阈值的纯文本结果：算 hash、写对象文件、记打包账；前两次仍发原文。"
-        }
-        ael.Step(ref.component("observation_pack").operation("record_packed")) {
-            action = "打包统计经总线发布。"
+            action = "超过阈值的纯文本结果：算 hash、写对象文件、记打包账；同一观察前两次仍发原文，之后换成带 1 KiB 摘录与 obs_recall 指引的占位。"
+            on_error = ref.component("lib_platform").operation("append_diag")
         }
         ael.Step(ref.component("observation_pack").operation("prune_projection")) {
             action = "丢掉不在当前分支里的观察，控制投影状态的大小。"
         }
-        "被替换的结果在模型需要时经 obs_recall 读回，最多 16 KiB、400 行。"
+        "投影失败只记警告并让该条消息原样放行；被替换的原文留在会话目录里，模型用 obs_recall 读回（最多 16 KiB、400 行）。"
     ]
     satisfies = [ref.requirement("context_is_spent_wisely"), ref.requirement("tool_results_stay_reachable")]
     preserves = [ref.invariant("observation_pack_never_edits_history"), ref.invariant("fail_open_projections")]
@@ -312,21 +302,16 @@ ael.Flow("action_fusion_then_run") {
     mode = "pipeline"
     trigger = ref.component("action_fusion").operation("execute_mutation_then_run")
     title = "一次 edit 带一条验证命令"
-    statement = "模型在一次 edit 调用里附上 then_run：edit 先落盘，断言文件未变后在同一调用里跑命令，结果一起返回。"
+    statement = "then_run 参数由 register_then_run 在装配时注入 edit 工具；模型在一次 edit 调用里附上它，edit 先按文件队列落盘，断言文件未被别人改过后在同一调用里跑命令，结果一起返回。"
     steps = [
-        ael.Step(ref.component("action_fusion").operation("register_then_run")) {
-            action = "探针通过后给 edit 注入 then_run 参数。"
-        }
         ael.Step(ref.component("action_fusion").operation("fuse_file_queue")) {
             action = "同一文件的写排成尾链，避免并发 edit 互相覆盖。"
         }
-        ael.Step(ref.component("action_fusion").operation("execute_mutation_then_run")) {
-            action = "edit 失败则 skipped；成功则断言文件未变后跑命令，缺省 600 秒超时。"
-            on_error = ref.component("action_fusion").operation("interpret_outcome")
-        }
+        "edit 失败则跳过命令（skipped）；成功则 assertUnchangedBeforeCommand 断言目标文件在改与跑之间没被改过，再跑命令，缺省 600 秒超时。"
         ael.Step(ref.component("action_fusion").operation("interpret_outcome")) {
-            action = "合成结构化结果并渲染成 succeeded / failed / skipped。"
+            action = "把 edit 与命令的结果合成结构化结果并渲染成 succeeded / failed / skipped。"
         }
     ]
     satisfies = [ref.requirement("context_is_spent_wisely")]
 }
+

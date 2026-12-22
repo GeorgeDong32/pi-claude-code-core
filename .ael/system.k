@@ -323,14 +323,13 @@ ael.Operation(ref.component("assembly"), "assemble") {
     title = "装配模块"
     statement = "coreExtension 依次调用十三个模块工厂，每个工厂拿到同一个 ExtensionAPI。"
     description = "工厂列表是模块级常量，顺序固定；任何一个工厂抛错都会让后面的工厂不再装配。"
-    calls = [
-        ref.component("rule_family_seam").operation("register_builtin"), ref.component("ui").operation("register_cc_panels"), ref.component("economy_entry").operation("assemble"),
-    ]
     post = ["总线上有初始快照，所有工具、命令与事件处理器都已注册"]
     errors = {
         "factory_failed": "某个工厂抛错：后续工厂不再装配，错误进 diag",
     }
     satisfies = [ref.requirement("one_package_one_entry")]
+    calls = [ref.component("bus").operation("init"), ref.component("rule_family_seam").operation("register_builtin"), ref.component("ui").operation("register_cc_panels"), ref.component("economy_entry").operation("assemble")]
+
 }
 
 ael.Operation(ref.component("tooling"), "run_gates") {
@@ -362,28 +361,25 @@ ael.Operation(ref.component("tooling"), "replay_compaction") {
 
 # ---------- 顶层流程 ----------
 
-ael.Flow("assembly_and_bus_publish") {
+ael.Flow("assembly_order") {
     mode = "pipeline"
     trigger = ref.component("assembly").operation("assemble")
-    title = "装配与状态发布"
-    statement = "pi 加载包时入口按固定顺序装配十三个模块，之后各模块只在事件处理器里同步发布总线快照。"
+    title = "装配顺序"
+    statement = "pi 加载包时入口按固定顺序用同一个 ExtensionAPI 调用十三个模块工厂；下面只列带跨模块调用的四处，其余工厂各自注册自己的事件与命令，互不 import。"
     steps = [
-        ael.Step(ref.component("assembly").operation("assemble")) {
-            action = "先装总线，再装各功能模块，内建规则族在 modes 之后、bg-shell 之前，最后是 cc 面板与 economy。"
+        ael.Step(ref.component("bus").operation("init")) {
+            action = "第一个工厂 initCoreBus：建初始快照并挂到 globalThis。"
         }
         ael.Step(ref.component("rule_family_seam").operation("register_builtin")) {
-            action = "三族规则按 core-internal、web、mcp 的顺序注册进接缝。"
+            action = "modes 之后、bg-shell 之前：三族规则按 core-internal、web、mcp 的顺序注册进接缝。"
         }
         ael.Step(ref.component("ui").operation("register_cc_panels")) {
-            action = "把面板形状函数注册到 pi-claude-code-tui；没有它就什么都不注册。"
+            action = "倒数第二个：把面板形状函数注册到 pi-claude-code-tui；没有它就什么都不注册。"
         }
         ael.Step(ref.component("economy_entry").operation("assemble")) {
-            action = "按 core-economy.json 装上经济层的两个子模块。"
-        }
-        ael.Step(ref.component("bus").operation("publish")) {
-            action = "之后状态变化时整快照替换、revision 加一、派生 legacy 键；没有定时器也没有轮询。"
+            action = "最后一个：按 core-economy.json 装上经济层的两个子模块。"
         }
     ]
     satisfies = [ref.requirement("one_package_one_entry")]
-    preserves = [ref.invariant("bus_snapshot_is_pure_data")]
 }
+
