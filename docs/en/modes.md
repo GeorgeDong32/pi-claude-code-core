@@ -41,7 +41,7 @@ Steps 3+ (verdict allow/ask, the auto ladder, ask dispatch) are unchanged — fo
 **Cross-platform paths (2026-12-20)** — every path primitive takes an optional
 `platform` (default `process.platform`) and uses that platform's path
 arithmetic, so the Windows rules are unit-testable on macOS and Linux.
-`lib/rule-text.ts#isInsideDir` / `samePath` compare on forward slashes and fold
+`lib/path-compare.ts#isInsideDir` / `samePath` compare on forward slashes and fold
 case on win32 (a drive root contains its whole drive, never `C:drive-relative`);
 `matchProtectedPath` ([C4]), `isOutsideCwd` / `isInsideProject` / `isSensitivePath`
 / `isCcSafetyPath` and `pathMatchesRulePattern` (glob rules get the `i` flag)

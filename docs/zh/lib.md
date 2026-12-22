@@ -11,6 +11,7 @@
 | `overlay.ts` | Overlay 选择器骨架(P0-LB-03) | 把 `ctx.ui.custom` + `overlayOptions` 包成带选中态的竖排列表;非 TUI 环境降级为 `ctx.ui.select`,headless 返回 null。消费方:effort 选择器、plan 审批对话框、goal 对话框。 |
 | `model-id.ts` | `"provider/model[:effort]"` 解析器(P0-LB-02) | 与 pm 2.8.0 的解析器逐字节等价;尾部 `:` 视为无 effort;坏输入返回 null、不抛错。用于 modes profiles 与 review 模型解析。 |
 | `rule-text.ts` | 权限规则文本助手 | `ruleValueText` / `ruleMatchesId` —— ruleValue→文本与通配匹配的唯一深点(此前 4 + 2 份拷贝)。调用方:modes/rule-families、mcp-gov、web-gov。刻意自包含(结构化 `RuleLike`,无反向依赖)。 |
+| `path-compare.ts` | 跨平台路径比较原语 | `normalizePathForCompare` / `samePath` / `isInsideDir`:统一成正斜杠,win32 下折叠大小写(默认不区分大小写的文件系统);每个原语都接受可选的 `platform`(默认 `process.platform`),Windows 规则因此能在 macOS / Linux 上单测。纯函数、零 import,所以位于平台层与契约层之下。调用方:modes/path-safety、modes/protected-paths、agent-paths。 |
 | `effort-owner.ts` | 思考档位所有权链(P1-EF-05) | 同时拥有档位词表:`ALL_LEVELS`、`EffortLevel`、`getAvailableThinkingLevels`、`clampToSupported`(effort 再导出;modes 的 profile apply 从这里引)。单一所有者:① `PI_CORE_EFFORT` env 钉死 > ② 会话显式选择(/effort、picker、alt+t)> ③ 模式 profile `:effort` > ④ 模型默认。**core 中唯一的 `pi.setThinkingLevel` 调用点**(P1-EF-07 源码扫描强制)。 |
 | `context-budget.ts` | 静态注入预算切分(P3-RU-10) | `RULES_MAX` 40 000 / `MEMORY_INDEX_MAX` 25 000 / `DYNAMIC_STEER_MAX` 8 000 字符;以只读 `contextBudget` 通道发布到总线。是常量不是分配器——两个生产方场景下够用。 |
 | `core-economy.ts` | economy 功能开关(SPEC DEC-02) | `~/.pi/agent/core-economy.json` → `{ version: 1, actionFusion, observationPack, notesIndex: { enabled, vaultDir, dir } }`,布尔缺省 true,路径缺省未设;文件畸形时降级为默认值并警告一次(刻意不同于上游 SoL-Pi 的 fail-fast)。 |

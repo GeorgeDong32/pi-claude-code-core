@@ -52,6 +52,9 @@ contract table), published types in `types/`, architecture docs per module in
 3. **Capability bus discipline** (`extensions/bus.ts`):
    - `globalThis.__piClaudeCodeCore` is a **frozen pure-data snapshot** — no
      functions (except the v2 data-carried `onChange` field).
+   - `globalThis.__piClaudeCodeCoreCmd` is the one function-valued key: the
+     command entry that routes a `CoreCommand` to `handleCommand`. It is set
+     and removed together with the snapshot, never on its own.
    - Publish only inside pi event handlers, with no `await` gaps; whole-
      snapshot replace + monotonic revision; legacy keys (`__piPermissionModes`,
      `__pmWorkingStats`) are derived in the same synchronous batch.
@@ -66,7 +69,8 @@ contract table), published types in `types/`, architecture docs per module in
    plan gate (arch B1); consume the authority or the lib core, never
    write a second shape test.
 5. **Context budget** (`lib/context-budget.ts`): rules 40K / memory index 25K /
-   dynamic steer 8K characters. Producers must clamp to these.
+   dynamic steer 8K / compaction ledger 12K characters. Producers must clamp
+   to these.
 6. **Contract suite protocol**: every cross-package surface change must be
    registered in the `test/contracts/README.md` table (contract → spec ID →
    consumer → removal condition) BEFORE the test is written. A test that can't

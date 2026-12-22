@@ -42,6 +42,8 @@ pi 对每个 manifest 条目只加载一个工厂(见 `package.json` 的 `pi` �
 3. **能力总线纪律**(`extensions/bus.ts`):
    - `globalThis.__piClaudeCodeCore` 是**冻结的纯数据快照**——不含函数
      (v2 的数据式 `onChange` 字段除外)。
+   - `globalThis.__piClaudeCodeCoreCmd` 是唯一带函数的键:命令入口,把
+     `CoreCommand` 转给 `handleCommand`。它与快照同进同出,从不单独挂载。
    - 只在 pi 事件处理器内发布,中间不得有 `await` 断点;整快照替换 +
      单调递增 revision;legacy 键(`__piPermissionModes`、`__pmWorkingStats`)
      在同一同步批次内派生。
@@ -53,7 +55,7 @@ pi 对每个 manifest 条目只加载一个工厂(见 `package.json` 的 `pi` �
    `lib/mcp-shape.ts`,与 modes 的 plan 门禁共用(arch B1);用权威函数或
    lib 核心,不要再写第二份形态测试。
 5. **上下文预算**(`lib/context-budget.ts`):rules 40K / memory index 25K /
-   dynamic steer 8K 字符。生产方必须按此钳制。
+   dynamic steer 8K / compaction ledger 12K 字符。生产方必须按此钳制。
 6. **契约套件规程**:任何跨包表面变更,先在 `test/contracts/README.md`
    契约表登记(契约 → spec ID → 消费方 → 移除条件),再写测试。跑不通的
    用例用 `test.todo` 并标注去向 Phase 编号——禁止静默丢弃。
