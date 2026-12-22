@@ -3,7 +3,7 @@ import { existsSync, readdirSync, statSync } from "node:fs";
 import { hostname } from "node:os";
 import { basename, join, resolve } from "node:path";
 import { coreAgentDir, userHome } from "./agent-dir.ts";
-import { samePath } from "./rule-text.ts";
+import { samePath } from "./path-compare.ts";
 
 const gitRootCache = new Map<string, string | null>();
 

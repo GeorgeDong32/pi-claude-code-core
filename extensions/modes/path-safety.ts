@@ -3,7 +3,7 @@ import { remember } from "../../lib/bounded-map.ts"
 import { createHash } from "node:crypto"
 import path from "node:path"
 import { userHome } from "../../lib/agent-dir.ts"
-import { isInsideDir, samePath } from "../../lib/rule-text.ts"
+import { isInsideDir, samePath } from "../../lib/path-compare.ts"
 
 type Platform = NodeJS.Platform
 

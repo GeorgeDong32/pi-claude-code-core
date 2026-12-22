@@ -2,7 +2,7 @@
 import { existsSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 import path from "node:path";
-import { isInsideDir, samePath } from "../../lib/rule-text.ts";
+import { isInsideDir, samePath } from "../../lib/path-compare.ts";
 import { expandUserPath, realpathNearestExisting } from "./path-safety.ts";
 
 export interface ProtectedPathsInput {

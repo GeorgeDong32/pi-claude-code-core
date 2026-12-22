@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isInsideDir, normalizePathForCompare } from "../../lib/rule-text.ts";
+import { isInsideDir, normalizePathForCompare } from "../../lib/path-compare.ts";
 
 describe("isInsideDir", () => {
 	it("posix stays separator- and case-sensitive", () => {
