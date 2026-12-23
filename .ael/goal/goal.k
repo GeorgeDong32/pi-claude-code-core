@@ -16,7 +16,10 @@ ael.Component("goal") {
         ael.Forbid(ref.component("review")) { per = [ref.decision("modules_couple_through_the_bus")] }
         ael.Forbid(ref.component("bg_shell")) { per = [ref.decision("modules_couple_through_the_bus")] }
         ael.Forbid(ref.component("economy")) { per = [ref.decision("modules_couple_through_the_bus")] }
-        ael.Forbid(ref.component("small_modules")) { per = [ref.decision("modules_couple_through_the_bus")] }
+        ael.Forbid(ref.component("effort")) { per = [ref.decision("modules_couple_through_the_bus")] }
+        ael.Forbid(ref.component("rules")) { per = [ref.decision("modules_couple_through_the_bus")] }
+        ael.Forbid(ref.component("notes")) { per = [ref.decision("modules_couple_through_the_bus")] }
+        ael.Forbid(ref.component("protected_writes")) { per = [ref.decision("modules_couple_through_the_bus")] }
         ael.Forbid(ref.component("assembly")) { per = [ref.decision("modules_couple_through_the_bus")] }
         ael.Forbid(ref.component("tooling")) { per = [ref.decision("modules_couple_through_the_bus")] }
     ]

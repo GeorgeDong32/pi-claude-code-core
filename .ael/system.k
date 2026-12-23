@@ -28,7 +28,7 @@ ael.Component("typebox") {
     description = "modes、goal、review、notes、bg-shell、economy 六个模块直接 import typebox。"
 }
 
-# ---------- 顶层：装配入口与仓库脚本 ----------
+# ---------- 顶层：装配入口 ----------
 
 ael.Component("assembly") {
     runtime = "包的默认导出，pi 每次加载扩展时调用一次"
@@ -55,26 +55,8 @@ ael.Component("assembly") {
     implements = [ref.interface("pi_extension_api")]
 }
 
-ael.Component("tooling") {
-    runtime = "开发者手动运行的 .mjs 脚本，运行时不被 import"
-    title = "门禁与分析脚本 scripts/"
-    statement = "scripts 是门禁与分析脚本：check、run-tests、两条 lint，以及压缩回放、指标统计与用量审计。"
-    description = "门禁脚本用 node 直接跑 typescript、vitest、tsx 的 JS 入口而不是 .cmd，所以原生 Windows 上也能执行。回放与指标脚本 import 装配入口、compaction 控制器与 signals；运行时代码从不 import 脚本。"
-    uses = [
-        ael.Use(ref.component("assembly")) { purpose = "import 依赖" }
-        ael.Use(ref.component("compaction_controller")) { purpose = "回放与指标脚本读控制器与 ledger 的函数", parts = [ref.component("compaction_controller").operation("write_metrics")] }
-        ael.Use(ref.component("compaction_signals")) { purpose = "import 依赖" }
-        ael.Use(ref.component("node_runtime")) { purpose = "进程、文件、路径与压缩" }
-        ael.Use(ref.component("pi_host")) { purpose = "ExtensionAPI、事件、pi-tui 与模型能力" }
-    ]
-}
-
 impl.Bind(ref.component("assembly")) {
     owns = [impl.glob("extensions/index.ts", "包的唯一入口")]
-}
-
-impl.Bind(ref.component("tooling")) {
-    owns = [impl.glob("scripts/**", "门禁与分析脚本")]
 }
 
 impl.Bind(ref.component("pi_host")) {
@@ -112,6 +94,14 @@ ael.Interface("capability_bus_v2") {
     title = "能力总线 v2"
     statement = "其他扩展（例如 pi-claude-code-tui）通过 globalThis 上冻结的快照读取模式、工作统计等状态，并用命令入口发命令。"
     description = "整快照替换、revision 单调递增；legacy 键 __piPermissionModes 与 __pmWorkingStats 由同一份快照派生；订阅用数据携带的 onChange，不是事件系统。"
+}
+
+ael.Interface("cc_tui_presence") {
+    mechanism = "format"
+    compatibility = "P0-CT-02 / XPKG-01：优先读 __piCcTui.{active,notificationsConsumer}，旧键 __ccTuiActive 暂留兼容更早的 CCTUI"
+    delivery = "globalThis.__piCcTui / __ccTuiActive 在场声明标记，在 publish、notify 与 fallback 时动态读取"
+    title = "CCTUI 在场契约"
+    statement = "pi-claude-code-tui 通过 globalThis 声明在场与通知消费权，决定 core 是否写 __pmWorkingStats、直调 ctx.ui.notify 或由 fallback 接管显示。"
 }
 
 ael.Interface("bg_shell_log_protocol") {
@@ -332,33 +322,6 @@ ael.Operation(ref.component("assembly"), "assemble") {
 
 }
 
-ael.Operation(ref.component("tooling"), "run_gates") {
-    title = "跑三道门禁"
-    statement = "check 跑 lint 与两遍 tsc，run-tests 按框架跑单元测试，contracts 跑跨包契约套件，三者都要退出码 0。"
-    description = "scripts/run-tests.mjs 用 process.execPath 跑 typescript、vitest、tsx 的 JS 入口，node:test 的 preload 以 file URL 传入；pid 1 的用例在 win32 上跳过。"
-    effects = { has = ["io", "blocking"], forbids = [] }
-    post = ["三道门禁的退出码都是 0"]
-    errors = {
-        "gate_failed": "任一失败：非零退出码，输出不截断",
-    }
-    satisfies = [ref.requirement("native_windows_parity")]
-}
-
-ael.Operation(ref.component("tooling"), "lint_sources") {
-    title = "lint 注释与 console"
-    statement = "lint-comments 拒绝横幅、日期、说教标记与注释掉的代码，lint-console 拒绝 extensions/ 与 lib/ 里的 console.*。"
-    description = "两条 lint 把仓库的约定变成确定性守卫，而不是靠提示词。"
-    effects = { has = ["io"], forbids = [] }
-}
-
-ael.Operation(ref.component("tooling"), "replay_compaction") {
-    title = "回放压缩"
-    statement = "compaction-replay 系列脚本用真实的会话日志回放 compaction 的裁决，统计拒绝率、降级分布与经济性。"
-    description = "回放 import 控制器、ledger 与 signals 的纯函数，不起 pi。"
-    calls = [ref.component("compaction_controller").operation("on_boundary"), ref.component("compaction_signals").operation("observe_signals")]
-    effects = { has = ["io"], forbids = [] }
-}
-
 # ---------- 顶层流程 ----------
 
 ael.Flow("assembly_order") {
@@ -368,18 +331,39 @@ ael.Flow("assembly_order") {
     statement = "pi 加载包时入口按固定顺序用同一个 ExtensionAPI 调用十三个模块工厂；下面只列带跨模块调用的四处，其余工厂各自注册自己的事件与命令，互不 import。"
     steps = [
         ael.Step(ref.component("bus").operation("init")) {
-            action = "第一个工厂 initCoreBus：建初始快照并挂到 globalThis。"
+            action = "第一个工厂 initCoreBus：建初始冻结快照（version 1、revision 0）；首次 publish 才升为 version 2 并挂到 globalThis。"
         }
         ael.Step(ref.component("rule_family_seam").operation("register_builtin")) {
             action = "modes 之后、bg-shell 之前：三族规则按 core-internal、web、mcp 的顺序注册进接缝。"
         }
         ael.Step(ref.component("ui").operation("register_cc_panels")) {
-            action = "倒数第二个：把面板形状函数注册到 pi-claude-code-tui；没有它就什么都不注册。"
+            action = "倒数第二个：无条件向 pi 注册 8 个 customType 消息渲染器（不探测 pi-claude-code-tui）。"
         }
         ael.Step(ref.component("economy_entry").operation("assemble")) {
             action = "最后一个：按 core-economy.json 装上经济层的两个子模块。"
         }
     ]
     satisfies = [ref.requirement("one_package_one_entry")]
+}
+
+ael.Flow("rules_and_notes_prompt_injection") {
+    mode = "pipeline"
+    trigger = ref.component("rules").operation("scan_project_rules")
+    title = "规则与笔记索引的注入"
+    statement = "会话开始构建 system prompt 时，rules 扫规则目录并渲染 ## Rules 块追加进 systemPrompt，notes 扫笔记目录并渲染索引块；两者都按预算截断（rules 仅吞目录与文件读取错误；notes 在 hasUI 时用 uiNotify 告警一次且不阻塞 turn）。"
+    steps = [
+        ael.Step(ref.component("rules").operation("render_rules")) {
+            action = "在 modes 与 goal 骨架之后、notes 索引之前追加不超过 RULES_MAX 40 000 字符的 ## Rules 块；坏 frontmatter 静默计入 HTML 注释，缺失 include 静默跳过。"
+        }
+        ael.Step(ref.component("bus").operation("publish")) {
+            action = "session_start 时经总线发布一次 contextBudget 快照（不发布规则列表或激活状态）。"
+        }
+        ael.Step(ref.component("notes").operation("inject_index")) {
+            action = "按文件指纹缓存扫描笔记目录，buildIndexBlock 渲染 pinned 与索引（上限 25 000 字节），结果按 (dirs, compactions) 缓存；抛错只在 hasUI 时调 uiNotify 告警一次。"
+            on_error = ref.component("ui").operation("notify")
+        }
+        "之后笔记正文用 rg/read 按需读取，历史会话用 session_recall 检索。"
+    ]
+    preserves = [ref.invariant("context_budgets_hold"), ref.invariant("fail_open_projections"), ref.invariant("system_prompt_is_session_static")]
 }
 

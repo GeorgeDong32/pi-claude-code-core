@@ -20,12 +20,12 @@ ael.Decision("modules_couple_through_the_bus") {
     title = "模块之间只经总线耦合"
     statement = "十三个模块工厂各自独立装配，彼此不 import，跨模块的状态只通过能力总线的快照流动。"
     rationale = "pi 只给包一个入口，模块之间的编译期依赖一旦出现，装配顺序和测试隔离都会被拖住；总线是唯一被允许的横向通道。"
-    description = "目前只有三条跨模块 import 被明示允许：compaction 的 ledger 读 goal 的记录与事件、protected-writes 读 modes 的裁决事实、economy 的入口装配两个子模块。其余组合都在 forbids 里。"
+    description = "目前只有两条顶层跨模块 import 被明示允许：compaction 的 ledger 读 goal 的记录与事件、protected-writes 读 modes 的裁决事实（economy 入口装配两个子模块属于 economy 内部）。其余组合都在 forbids 里。"
     rejected_alternatives = {
         "let_modules_import_each_other": "模块间出现环后，任何一个模块的改动都要重跑全部模块的测试。",
         "event_emitter_between_modules": "总线纪律禁止事件系统；订阅用数据携带的 onChange，读方按 revision 判断新鲜度。",
     }
-    governs = [ref.component("modes"), ref.component("goal"), ref.component("compaction"), ref.component("review"), ref.component("bg_shell"), ref.component("economy"), ref.component("small_modules"), ref.component("assembly")]
+    governs = [ref.component("bus"), ref.component("ui"), ref.component("modes"), ref.component("goal"), ref.component("compaction"), ref.component("review"), ref.component("bg_shell"), ref.component("economy"), ref.component("effort"), ref.component("rules"), ref.component("notes"), ref.component("protected_writes"), ref.component("assembly")]
 }
 
 ael.Decision("completion_steer_not_hold") {
