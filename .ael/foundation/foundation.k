@@ -53,7 +53,6 @@ ael.Component("lib_platform") {
     uses = [
         ael.Use(ref.component("node_runtime")) { purpose = "进程、文件、路径与压缩" }
     ]
-    implements = [ref.interface("pi_extension_api")]
 }
 
 ael.Component("lib_contracts") {
