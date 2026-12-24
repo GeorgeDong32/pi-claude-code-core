@@ -86,16 +86,49 @@ export function ownerPid(dir: string): number | undefined {
  * unsets the variable before the command runs). */
 export type CommandTransport = "argv" | "stdin" | "env";
 
+export type ShellConfig = { shell: string; args: string[]; commandTransport?: CommandTransport };
+
 export type Shell = { shell: string; args: string[]; env: NodeJS.ProcessEnv; commandTransport?: CommandTransport };
+
+// pi's existsSync uses stat, which rejects runnable Windows Store aliases (nodejs/node#36790).
+function shellPathExists(path: string): boolean {
+	try {
+		accessSync(path, constants.F_OK);
+		return true;
+	} catch {
+		return false;
+	}
+}
+
+// pi 1.11's cacheShellConfig is not exported from the package root; on win32, getShellConfig spawns where.exe/git synchronously.
+export function createShellConfigResolver(
+	resolve: () => ShellConfig | undefined,
+	opts: { platform?: NodeJS.Platform; exists?: (path: string) => boolean } = {},
+): () => ShellConfig | undefined {
+	const exists = opts.exists ?? shellPathExists;
+	let cached: ShellConfig | undefined;
+	return () => {
+		if ((opts.platform ?? process.platform) !== "win32") return resolve();
+		if (!cached || !exists(cached.shell)) {
+			cached = undefined;
+			cached = resolve();
+		}
+		return cached;
+	};
+}
+
+const piApi = pi as unknown as Record<string, ((...args: never[]) => unknown) | undefined>;
+const resolveCachedShellConfig = createShellConfigResolver(
+	() => piApi.getShellConfig?.() as ShellConfig | undefined,
+);
 
 // pi's getShellConfig/getShellEnv exports vary across pi versions and can throw — resolveShell must degrade (missing → `sh -c` / process.env + <agent dir>/bin).
 export function resolveShell(): Shell {
-	const api = pi as unknown as Record<string, ((...args: never[]) => unknown) | undefined>;
 	let shell = "sh";
 	let args = ["-c"];
 	let commandTransport: CommandTransport = "argv";
 	try {
-		const config = api.getShellConfig?.() as { shell: string; args: string[]; commandTransport?: CommandTransport } | undefined;
+		const config = resolveCachedShellConfig();
 		if (config !== undefined) {
 			({ shell, args } = config);
 			if (config.commandTransport === "stdin" || config.commandTransport === "env") commandTransport = config.commandTransport;
@@ -105,14 +138,14 @@ export function resolveShell(): Shell {
 	}
 	let env: NodeJS.ProcessEnv | undefined;
 	try {
-		env = api.getShellEnv?.() as NodeJS.ProcessEnv | undefined;
+		env = piApi.getShellEnv?.() as NodeJS.ProcessEnv | undefined;
 	} catch (error) {
 		debugError("shell-env", error);
 	}
 	if (env === undefined) {
 		env = { ...process.env };
 		try {
-			const bin = join(api.getAgentDir?.() as string, "bin");
+			const bin = join(piApi.getAgentDir?.() as string, "bin");
 			const key = Object.keys(env).find((k) => k.toLowerCase() === "path") ?? "PATH";
 			const current = env[key] ?? "";
 			if (!current.split(delimiter).includes(bin)) env[key] = [bin, current].filter(Boolean).join(delimiter);
