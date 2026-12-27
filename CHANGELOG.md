@@ -13,6 +13,7 @@
 
 ### Fixed
 
+- **smart compaction 文件清单（spec `2026-12-26-context-economics.md` P1）**：连续压缩时之前改过的文件不再丢——摘要末尾的 `<read-files>` / `<modified-files>` 现在合并上一次压缩的清单（SC 自己提交的 `details.ccCore` 压缩也算，此前只有 pi 写的才被继承），最新的在前，上限改过 100 / 读过 50。单周期提取仍与 pi 一致（SUM-02）。
 - **smart compaction 台账（spec `2026-12-26-context-economics.md` P1）**：`## Directives (verbatim)` 不再分类、编号、跨压缩累积——只保留本次被压缩区间里最近的用户消息原文（≤ 5K 字符，最新的在前），其余收成一行会话文件路径并提示优先用 `session_recall`；rex-flow 派单文本与贴入的模板被过滤；摘要要求新增「原样引用用户最近的请求并写明做到哪一步」。格式版本 `v1` 与标题不变，旧会话照常可读。本机 59 个压缩点回放：台账中位 4,092 → 2,135 字符，2,765 行指令（其中 2,111 行只剩编号）→ 576 行原文、0 行只剩编号。
 - **smart compaction 切点（spec `2026-12-26-context-economics.md` P1）**：8 种切点信号里 6 种因权重键名对不上从未生效（信号叫 `git-commit`，设置键是 `gitCommit`），现在经设置键查找；用户边界改为切在用户消息**之前**，最新请求不再被压进摘要；`git-commit` / `verified` / `tool-turn` 改在该次调用最后一条工具结果之后触发（一次调用多个工具也行，提交或测试失败不算）；`goal-step` 只认 `complete` / `aborted`；补全 `git -C … commit` / `jj commit` / `pnpm test` / `pnpm run check` / `tsc` / `then_run` 识别。本机 59 个历史压缩点回放：切断对话 36 → 5，最新请求被压掉 29 → 14（剩余的都是尾部窗口内没有回合边界、无法避免）。
 - **带引号的 Windows 反斜杠路径不再绕过 bash 路径检查（parity 复审）**：`unquoteLiteral` 原先遇到任何 `\` 就把 token 当作不可解析而跳过，`echo x > "C:\Users\Alice\.pi\agent\settings.json"`、`rm "C:\Work\My Repo\.git\config"`、`cat 'C:\Users\Alice\.ssh\id_rsa'` 因此绕过受保护写检测、W3 敏感路径与 W4 deny 规则。现在单引号内一切按字面量，双引号内只在存在真正的 shell 转义（`\\`、`\"`、`\$`、`` \` ``）或变量展开时保持不透明；`cd "C:\…"` 也进入 cd 跟踪；`bash-permission-match` 的重定向目标共用同一套去引号。这些函数都接受可选 `platform`，macOS 上即可回归 Windows 场景。

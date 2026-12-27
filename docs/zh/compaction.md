@@ -56,6 +56,11 @@ JSON 报告包含预压耗时/提前 token 量的 p50/p90、触发 threshold 兜
   每次摘要调用都写进会话的 `usage` entry(`kind: compaction`),页脚成本计入(pi ≥ 1.8)。
 - **提议**（`apply.ts`）：V1–V10 前置校验（V10=避让不丢弃）、带对账 nonce 的 draft、
   分支扫描对账 → committed/lost、提交后冲突编辑审计。
+- **文件清单**（`preparation.ts`）：摘要末尾的 `<read-files>` / `<modified-files>` 先列本周期
+  动过的文件（最新的在前），再接上一次压缩记下的清单——pi 写的（有 `details`、无 `fromHook`）
+  和 SC 自己写的（`details.ccCore`）都算——改过的最多 100 个、读过的最多 50 个。2026-12-27 之前
+  SC 跳过自己提交的压缩，每次都从头统计，之前改过的文件会丢。单周期的提取逻辑仍是 pi 的
+  （SUM-02 差分测试）；合并后的尾巴在 `compact()` 返回后替换 pi 追加的那一段。
 - **台账**（`ledger/`）：确定性、落盘时重生成、12 000 字符预算 + 六级降级阶梯 +
   Tier A/B 自检。2026-12-27（spec `2026-12-26-context-economics` §3.3）起
   `## Directives (verbatim)` 只列本次被压缩区间里用户自己说过的话：最新的在前、原文、

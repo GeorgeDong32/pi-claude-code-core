@@ -98,6 +98,14 @@ results below have not been recalibrated by adding instrumentation.
 - **Apply** (`apply.ts`): V1–V10 prechecks (V10 = hold), draft with a
   reconciliation nonce, branch-scan reconcile → committed/lost, post-commit
   conflict-edit audit.
+- **File lists** (`preparation.ts`): the `<read-files>` / `<modified-files>`
+  tail lists this cycle's files newest first, then whatever the previous
+  compaction recorded — whether pi wrote it (`details`, no `fromHook`) or SC
+  did (`details.ccCore`) — capped at 100 modified / 50 read. Before
+  2026-12-27 SC skipped its own commits when seeding, so every compaction
+  restarted the lists from scratch. The per-cycle extraction itself is still
+  pi's (SUM-02 differential test); the merged tail replaces pi's appended
+  one after `compact()` returns.
 - **Ledger** (`ledger/`): deterministic, regenerated at apply time, budget
   12 000 chars with a six-step degradation ladder and a Tier A/B self-check.
   Since 2026-12-27 (spec `2026-12-26-context-economics` §3.3) the
