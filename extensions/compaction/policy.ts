@@ -4,6 +4,7 @@ import type {
 } from "@earendil-works/pi-agent-core";
 import type {
 	ApplyPointSafety,
+	CommitReason,
 	ControllerMode,
 	ControllerState,
 	DiscardReason,
@@ -342,4 +343,61 @@ export function evaluate(
 				action: { type: "none" },
 			};
 	}
+}
+
+/** Single-turn growth p99 leaves this much room before the force line. */
+export const FORCE_MARGIN_TOKENS = 12_000;
+export const COMMIT_WINDOW_TOKENS = 45_000;
+export const COMMIT_WINDOW_RATIO = 0.12;
+/** Growth during a summary call before this session has three samples of its own. */
+export const DEFAULT_COMPUTE_GROWTH_TOKENS = 17_000;
+export const MIN_GROWTH_SAMPLES = 3;
+
+export interface CommitWindowPlan {
+	startTokens: number;
+	forceTokens: number;
+	windowTokens: number;
+	growthTokens: number;
+}
+
+export function percentile90(values: readonly number[]): number | undefined {
+	const sorted = values.filter(Number.isFinite).sort((a, b) => a - b);
+	if (sorted.length === 0) return undefined;
+	return sorted[Math.max(0, Math.ceil(sorted.length * 0.9) - 1)]!;
+}
+
+/** Start point, window and force line in tokens (spec §2.2), or undefined when
+ * POL-09 cannot fit them — the static ratios apply then. */
+export function commitWindowPlan(
+	tn: number,
+	growthSamples: readonly number[],
+	fit: { keepRecentTokens: number; summaryTokenEstimate: number; lastSummaryTokens?: number; targetPostRatio: number },
+): CommitWindowPlan | undefined {
+	if (!(tn > FORCE_MARGIN_TOKENS)) return undefined;
+	const forceTokens = tn - FORCE_MARGIN_TOKENS;
+	const windowTokens = Math.min(COMMIT_WINDOW_TOKENS, COMMIT_WINDOW_RATIO * tn);
+	const measured = growthSamples.length >= MIN_GROWTH_SAMPLES ? percentile90(growthSamples) : undefined;
+	const growthTokens = Math.max(0, measured ?? DEFAULT_COMPUTE_GROWTH_TOKENS);
+	const startTokens = forceTokens - windowTokens - growthTokens;
+	if (!(startTokens > 0)) return undefined;
+	const feasibility = jointFeasibility({
+		tn,
+		keepRecentTokens: fit.keepRecentTokens,
+		summaryTokenEstimate: fit.summaryTokenEstimate,
+		...(fit.lastSummaryTokens !== undefined ? { lastSummaryTokens: fit.lastSummaryTokens } : {}),
+		precomputeRatio: startTokens / tn,
+		applyRatio: forceTokens / tn,
+		targetPostRatio: fit.targetPostRatio,
+	});
+	return feasibility.feasible ? { startTokens, forceTokens, windowTokens, growthTokens } : undefined;
+}
+
+/** Inside the window a ready summary waits for a natural stop: task / run / goal
+ * end and a successful commit in the first half, a passed test from the second
+ * half on; the force line commits at once (spec §3.2). */
+export function windowCommitDecision(grownTokens: number, windowTokens: number, position: CommitReason, atForceLine: boolean): "commit" | "wait" {
+	if (atForceLine) return "commit";
+	if (position === "forced") return "wait";
+	if (position === "verified") return grownTokens > windowTokens / 2 ? "commit" : "wait";
+	return "commit";
 }

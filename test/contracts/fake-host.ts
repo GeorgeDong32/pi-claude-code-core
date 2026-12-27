@@ -170,8 +170,12 @@ export class FakeHost {
 			sendUserMessage(text: string, opts?: unknown) {
 				host.userMessages.push({ text, opts });
 			},
-			// pi's default: every registered tool is active when no allowlist narrows the set.
-			getActiveTools: () => ["read", "edit", "write", "bash", "grep", "find", ...host.tools.keys()],
+			// pi's default: every registered tool is active when no allowlist narrows the set,
+			// except codemode-exposed ones, which pi keeps out of the declared set.
+			getActiveTools: () => [
+				"read", "edit", "write", "bash", "grep", "find",
+				...[...host.tools.values()].filter((tool) => (tool as { exposure?: string }).exposure !== "codemode").map((tool) => tool.name),
+			],
 			getAllTools: () => {
 				// Same-name registration wins, mirroring pi's definitionRegistry override semantics.
 				const registered = new Map(

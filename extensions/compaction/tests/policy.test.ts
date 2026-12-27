@@ -4,6 +4,11 @@ import type { ControllerPhase } from "../types.ts";
 
 import {
 	applyPointSafe,
+	commitWindowPlan,
+	windowCommitDecision,
+	COMMIT_WINDOW_TOKENS,
+	DEFAULT_COMPUTE_GROWTH_TOKENS,
+	FORCE_MARGIN_TOKENS,
 	lastAssistantStopReason,
 	effectiveThreshold,
 	estimatePost,
@@ -414,4 +419,47 @@ test("§2.1: a successful commit clears the refusal count; only consecutive refu
 	state = evaluate(state, { type: "compute-failed", retryExhausted: true, P: 0.65 }, SETTINGS).state;
 	assert.equal(state.refusals, 1, "counted from zero again after the commit");
 	assert.equal(state.degraded, false);
+});
+
+test("§2.2 commit window plan: start point = force line − window − growth p90, gated by POL-09", () => {
+	const fit = { keepRecentTokens: 100, summaryTokenEstimate: 200, targetPostRatio: 0.5 };
+	const large = commitWindowPlan(500_000, [], { ...fit, keepRecentTokens: 20_000, summaryTokenEstimate: 12_000, targetPostRatio: 0.45 });
+	assert.ok(large);
+	assert.equal(large.forceTokens, 500_000 - FORCE_MARGIN_TOKENS);
+	assert.equal(large.windowTokens, COMMIT_WINDOW_TOKENS);
+	assert.equal(large.growthTokens, DEFAULT_COMPUTE_GROWTH_TOKENS);
+	assert.equal(large.startTokens, large.forceTokens - large.windowTokens - DEFAULT_COMPUTE_GROWTH_TOKENS);
+
+	// Fewer than three samples: the default growth; three or more: their p90.
+	assert.equal(commitWindowPlan(58_000, [1, 2], fit)?.growthTokens, DEFAULT_COMPUTE_GROWTH_TOKENS);
+	const small = commitWindowPlan(58_000, [1_000, 2_000, 3_000, 4_000, 9_000], fit);
+	assert.ok(small);
+	assert.equal(small.windowTokens, 0.12 * 58_000);
+	assert.equal(small.growthTokens, 9_000, "p90 of five samples is the fifth");
+	// A growth p90 that leaves no room before the force line is infeasible too.
+	assert.equal(commitWindowPlan(58_000, [1_000, 2_000, 3_000, 4_000, 50_000], fit), undefined);
+	const mid = commitWindowPlan(58_000, [1_000, 2_000, 3_000], fit);
+	assert.ok(mid);
+	assert.equal(mid.growthTokens, 3_000, "p90 of three samples is the third");
+
+	// The spec's worked example: 242K Tn, no samples → window 29K, force 230K, start 184K.
+	const gpt = commitWindowPlan(242_000, [], fit);
+	assert.ok(gpt);
+	assert.deepEqual([Math.round(gpt.windowTokens / 1000), Math.round(gpt.forceTokens / 1000), Math.round(gpt.startTokens / 1000)], [29, 230, 184]);
+
+	// POL-09: a 20K keep cannot fit a small window → static ratios apply.
+	assert.equal(commitWindowPlan(58_000, [], { ...fit, keepRecentTokens: 20_000, summaryTokenEstimate: 12_000, targetPostRatio: 0.45 }), undefined);
+	assert.equal(commitWindowPlan(FORCE_MARGIN_TOKENS, [], fit), undefined);
+	assert.equal(commitWindowPlan(100_000, [], { ...fit, keepRecentTokens: 90_000 }), undefined);
+});
+
+test("§3.2 window decision: natural stops commit, verified only past the half, the force line always", () => {
+	assert.equal(windowCommitDecision(0, 45_000, "forced", false), "wait");
+	assert.equal(windowCommitDecision(0, 45_000, "task-end", false), "commit");
+	assert.equal(windowCommitDecision(10_000, 45_000, "run-goal-step", false), "commit");
+	assert.equal(windowCommitDecision(22_000, 45_000, "git-commit", false), "commit");
+	assert.equal(windowCommitDecision(22_000, 45_000, "verified", false), "wait", "a passed test waits for the second half");
+	assert.equal(windowCommitDecision(23_000, 45_000, "verified", false), "commit");
+	assert.equal(windowCommitDecision(0, 45_000, "forced", true), "commit");
+	assert.equal(windowCommitDecision(60_000, 45_000, "forced", false), "wait", "past the window without the force line is the caller's to force");
 });

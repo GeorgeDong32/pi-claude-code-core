@@ -42,12 +42,17 @@ export class SessionRuntime {
 	overrideTotal = 0;
 
 	private readonly deps: SessionRuntimeDeps;
+	/** Per-boundary ratios derived from a commit-window plan; cleared when the plan falls back. */
+	policyOverride: PolicySettings | undefined;
+	/** Context tokens when the current snapshot became ready: the window grows from here. */
+	windowAnchor: number | undefined;
 
 	constructor(deps: SessionRuntimeDeps) {
 		this.deps = deps;
 	}
 
 	private policySettings(): PolicySettings {
+		if (this.policyOverride) return this.policyOverride;
 		const s = this.deps.settings;
 		return {
 			precomputeRatio: s.precomputeRatio,
@@ -76,7 +81,7 @@ export class SessionRuntime {
 		return typeof record.provider === "string" ? `${record.provider}/${record.id}` : record.id;
 	}
 
-	onComputeSucceeded(snapshot: PrecomputedSnapshot, meta: { computeMs?: number; summaryModelFallback?: boolean; summaryModel?: string; softFailures?: string[] } = {}) {
+	onComputeSucceeded(snapshot: PrecomputedSnapshot, meta: { computeMs?: number; summaryModelFallback?: boolean; summaryModel?: string; softFailures?: string[]; readyAtTokens?: number } = {}) {
 		if (snapshot.generation !== this.state.generation) return;
 		const decision = evaluate(this.state, { type: "compute-ok" }, this.policySettings());
 		this.state = decision.state;
@@ -86,6 +91,7 @@ export class SessionRuntime {
 			this.summaryModelFallback = meta.summaryModelFallback ?? false;
 			this.summaryModel = meta.summaryModel;
 			this.softFailures = meta.softFailures;
+			this.windowAnchor = meta.readyAtTokens;
 		}
 	}
 
@@ -105,6 +111,7 @@ export class SessionRuntime {
 		const decision = evaluate(this.state, { type: "discard", reason }, this.policySettings());
 		this.state = decision.state;
 		this.snapshot = null;
+		this.windowAnchor = undefined;
 		this.emit({ outcome: "discarded", reason, origin: "precompute", validated: true, ...meta });
 	}
 
@@ -126,6 +133,7 @@ export class SessionRuntime {
 			const decision = evaluate(this.state, { type: "reconcile-committed" }, this.policySettings());
 			this.state = decision.state;
 			this.snapshot = null;
+		this.windowAnchor = undefined;
 			this.deps.notifyAfter({
 				origin: "boundary-draft",
 				entryId: result.entryId,
@@ -161,6 +169,7 @@ export class SessionRuntime {
 		const decision = evaluate(this.state, { type: "reconcile-lost", reason: result.lostReason ?? "dropped" }, this.policySettings());
 		this.state = decision.state;
 		this.snapshot = null;
+		this.windowAnchor = undefined;
 		this.emit({
 			outcome: "discarded",
 			reason: result.lostReason ?? "dropped",
@@ -193,6 +202,7 @@ export class SessionRuntime {
 		const decision = evaluate(this.state, { type: "session-reset" }, this.policySettings());
 		this.state = decision.state;
 		this.snapshot = null;
+		this.windowAnchor = undefined;
 		this.computeMs = undefined;
 		this.summaryModelFallback = false;
 		this.summaryModel = undefined;
@@ -203,6 +213,7 @@ export class SessionRuntime {
 	onServed(): void {
 		this.state = evaluate(this.state, { type: "served" }, this.policySettings()).state;
 		this.snapshot = null;
+		this.windowAnchor = undefined;
 		this.emit({ outcome: "served", origin: "native-backfill", validated: true });
 	}
 

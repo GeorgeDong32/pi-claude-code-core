@@ -65,6 +65,7 @@ test("ST-02: valid custom file round-trips every layer", () => {
 				ledger: { rexFlow: { enabled: false, boardPath: "/tmp/board.json" } },
 				weights: { user: 70 },
 				lambda: 5,
+				commitWindow: "auto",
 			}),
 		),
 	);
@@ -87,6 +88,16 @@ test("ST-02: valid custom file round-trips every layer", () => {
 	assert.equal(settings.weights.user, 70);
 	assert.equal(settings.weights.runClosed, 100);
 	assert.equal(settings.lambda, 5);
+	assert.equal(settings.commitWindow, "auto");
+});
+
+test("ST-02: commitWindow defaults to off; an unknown value falls back with one warn", () => {
+	setCompactionSettingsPath(pointAt(JSON.stringify({})));
+	assert.equal(loadCompactionSettings({}).settings.commitWindow, "off");
+	setCompactionSettingsPath(pointAt(JSON.stringify({ commitWindow: "sometimes" })));
+	const loaded = loadCompactionSettings({});
+	assert.equal(loaded.settings.commitWindow, "off");
+	assert.deepEqual(loaded.warned, ["commitWindow=sometimes ignored (off|auto)"]);
 });
 
 test("ST-02/POL-02: invalid ratio group reverts together with one warn", () => {

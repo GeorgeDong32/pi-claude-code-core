@@ -55,6 +55,9 @@ export interface CompactionSettings {
 	ledger: LedgerSettings;
 	weights: SignalWeights;
 	lambda: number;
+	/** `off`: static precompute/apply ratios. `auto`: start point, commit window
+	 * and force line derived from Tn and this session's measured compute growth. */
+	commitWindow: "off" | "auto";
 }
 
 export const DEFAULT_COMPACTION_CORE_SETTINGS: CompactionSettings = Object.freeze({
@@ -88,6 +91,7 @@ export const DEFAULT_COMPACTION_CORE_SETTINGS: CompactionSettings = Object.freez
 		"不要", "禁止", "必须", "一律", "始终", "只能", "不得", "别",
 		"never", "always", "must", "do not", "don't", "only", "without",
 	],
+	commitWindow: "off",
 	ledger: { rexFlow: { enabled: true } },
 	weights: Object.freeze({
 		runClosed: 100,
@@ -155,6 +159,8 @@ function normalize(raw: Record<string, unknown>): { settings: CompactionSettings
 	const d = DEFAULT_COMPACTION_CORE_SETTINGS;
 	const warned: string[] = [];
 	const mode = raw.mode === "off" || raw.mode === "shadow" || raw.mode === "on" ? raw.mode : d.mode;
+	const commitWindow = raw.commitWindow === undefined ? d.commitWindow : raw.commitWindow === "auto" || raw.commitWindow === "off" ? raw.commitWindow : d.commitWindow;
+	if (raw.commitWindow !== undefined && raw.commitWindow !== "auto" && raw.commitWindow !== "off") warned.push(`commitWindow=${String(raw.commitWindow)} ignored (off|auto)`);
 	const { ratios, reverted } = validateRatioGroup({
 		targetPostRatio: raw.targetPostRatio as number,
 		precomputeRatio: raw.precomputeRatio as number,
@@ -211,6 +217,7 @@ function normalize(raw: Record<string, unknown>): { settings: CompactionSettings
 			},
 			weights,
 			lambda: num(raw.lambda, d.lambda, 0, true),
+			commitWindow,
 		},
 		warned,
 	};

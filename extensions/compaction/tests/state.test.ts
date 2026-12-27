@@ -303,3 +303,16 @@ test("D7.1 (2026-11-10 review D): onFellthrough carries regenerate reason codes,
 	assert.notEqual(rt.snapshot, null, "a still-ready snapshot is NOT voided by a regenerate failure");
 	assert.deepEqual(emitted.filter((e) => e.outcome === "fellthrough").map((e) => e.reason), ["ledger-self-check-failed", "ledger-compose-error"]);
 });
+
+test("§3.2: the window anchor is set when a snapshot becomes ready and cleared with it", () => {
+	const { rt } = runtime({ minPrecomputeGapTurns: 0 });
+	rt.onBoundary({ type: "boundary", P: 0.7, applySafe: true, isApplyPoint: false, prechecksPassed: true, feasibility: { feasible: true, effectiveSummaryTokens: 12000, expectedGrowth: 3000, tailMax: 9000000, neededTn: 107000 }, mayCompute: true });
+	assert.equal(rt.windowAnchor, undefined);
+	rt.onComputeSucceeded(snapshot(rt.state.generation), { computeMs: 12, readyAtTokens: 431_000 });
+	assert.equal(rt.windowAnchor, 431_000);
+	rt.onDiscarded("dropped");
+	assert.equal(rt.windowAnchor, undefined);
+	rt.policyOverride = { precomputeRatio: 0.85, applyRatio: 0.97, refusedCooldownTurns: 15, degradeAfterRefusals: 3, minPrecomputeGapTurns: 3 };
+	rt.onBoundary({ type: "boundary", P: 0.86, applySafe: true, isApplyPoint: false, prechecksPassed: true, feasibility: { feasible: true, effectiveSummaryTokens: 12000, expectedGrowth: 3000, tailMax: 9000000, neededTn: 107000 }, mayCompute: true });
+	assert.equal(rt.state.phase, "computing", "the derived start point replaces the configured ratio");
+});

@@ -12,11 +12,15 @@ import type { GoalLedgerState } from "./ledger/types.ts";
 import { SessionRuntime, OVERRIDE_DEGRADE_AFTER, type CompactionOutcomeFields } from "./state.ts";
 import {
 	applyPointSafe,
-	lastAssistantStopReason,
+	commitWindowPlan,
 	effectiveThreshold,
+	lastAssistantStopReason,
 	estimatePost,
 	jointFeasibility,
+	windowCommitDecision,
+	type CommitWindowPlan,
 } from "./policy.ts";
+import type { PolicySettings } from "./policy.ts";
 import { selectCut } from "./cutpoint.ts";
 import { buildPreparation, computeFileLists } from "./preparation.ts";
 import { runSummarizer, resolveSummaryModel, type SummarizerOutcome } from "./summarizer.ts";
@@ -73,6 +77,10 @@ export default function compactionController(pi: ExtensionAPI): void {
 	let resolvedMode: "off" | "shadow" | "on" = "on";
 	let compatWarningShown = false;
 	let metricCycleId: string | undefined;
+	/** Context growth during each summary call this session; p90 feeds the start point (spec §2.2). */
+	const growthSamples: number[] = [];
+	let growthModel: string | undefined;
+	let tokensAtComputeStart: number | undefined;
 	let fallbackMetric: { attemptId: string; at: number; reason: "threshold" | "overflow" | "manual" } | undefined;
 
 	const emitTelemetry = (pi2: ExtensionAPI) => (data: CompactionOutcomeFields) => {
@@ -155,19 +163,47 @@ export default function compactionController(pi: ExtensionAPI): void {
 		}
 	};
 
+	const planTokens = (plan: CommitWindowPlan | undefined): Partial<CompactionPhaseMetric> =>
+		plan ? { startTokens: Math.round(plan.startTokens), forceTokens: Math.round(plan.forceTokens), windowTokens: Math.round(plan.windowTokens) } : {};
+
 	const measure = (ctx: ExtensionContext, event: CompactionPhaseMetric["event"], extra: Partial<CompactionPhaseMetric> = {}): void => {
 		if (resolvedMode !== "on") return;
 		try {
 			const tn = thresholdOf(ctx).tn;
+			const { keep } = thresholdOf(ctx);
+			const plan = windowPlanFor(ctx, tn, keep);
 			recordCompactionMetric((data) => pi.appendEntry(COMPACTION_METRICS_ENTRY_TYPE, data), {
 				event, tokens: pressureOf(ctx), tn,
 				phase: runtime.state.phase, degraded: runtime.degraded,
 				precomputeRatio: settings.precomputeRatio, applyRatio: settings.applyRatio,
 				...(tn !== null ? { startTokens: Math.round(settings.precomputeRatio * tn), forceTokens: Math.round(settings.applyRatio * tn) } : {}),
-				cycleId: metricCycleId, ...extra,
+				cycleId: metricCycleId, ...planTokens(plan), ...extra,
 			});
 		} catch {
 		}
+	};
+
+	/** `commitWindow: "auto"` derives the start point from Tn and this session's own
+	 * compute growth; undefined keeps the static ratios (spec §2.2, POL-09 gate). */
+	const windowPlanFor = (ctx: ExtensionContext, tn: number | null, keep: number): CommitWindowPlan | undefined => {
+		if (settings.commitWindow !== "auto" || tn === null) return undefined;
+		return commitWindowPlan(tn, growthSamples, {
+			keepRecentTokens: keep,
+			summaryTokenEstimate: settings.summaryTokenEstimate,
+			...(lastSummaryTokensOf(ctx) !== undefined ? { lastSummaryTokens: lastSummaryTokensOf(ctx) } : {}),
+			targetPostRatio: settings.targetPostRatio,
+		});
+	};
+
+	const policyFor = (plan: CommitWindowPlan | undefined, tn: number): PolicySettings | undefined => {
+		if (!plan) return undefined;
+		return {
+			precomputeRatio: plan.startTokens / tn,
+			applyRatio: plan.forceTokens / tn,
+			refusedCooldownTurns: settings.refusedCooldownTurns,
+			degradeAfterRefusals: settings.degradeAfterRefusals,
+			minPrecomputeGapTurns: settings.minPrecomputeGapTurns,
+		};
 	};
 
 	const ledgerProviders = (ctx: ExtensionContext, region?: CompressedRegionViewLike) => ({
@@ -223,6 +259,7 @@ export default function compactionController(pi: ExtensionAPI): void {
 		const cycleId = randomUUID();
 		metricCycleId = cycleId;
 		measure(ctx, "compute-start", { cycleId });
+		tokensAtComputeStart = pressureOf(ctx) ?? undefined;
 		const promise = (async () => {
 			try {
 				const projection = ctx.sessionManager.buildSessionProjection();
@@ -233,13 +270,15 @@ export default function compactionController(pi: ExtensionAPI): void {
 					return;
 				}
 				const pressureBefore = pressureOf(ctx);
+				const plan = windowPlanFor(ctx, tn, keep);
+				const ratios = policyFor(plan, tn);
 				const feasibility = jointFeasibility({
 					tn,
 					keepRecentTokens: keep,
 					summaryTokenEstimate: settings.summaryTokenEstimate,
 					lastSummaryTokens: lastSummaryTokensOf(ctx),
-					precomputeRatio: settings.precomputeRatio,
-					applyRatio: settings.applyRatio,
+					precomputeRatio: ratios?.precomputeRatio ?? settings.precomputeRatio,
+					applyRatio: ratios?.applyRatio ?? settings.applyRatio,
 					targetPostRatio: settings.targetPostRatio,
 				});
 				const cut = selectCut(projection.entries as ProjectedEntry[], {
@@ -308,6 +347,15 @@ export default function compactionController(pi: ExtensionAPI): void {
 					signal: controller.signal,
 				});
 				if (controller.signal.aborted || generation !== runtime.state.generation) return;
+				const tokensNow = pressureOf(ctx);
+				if (tokensNow !== null && tokensAtComputeStart !== undefined) {
+					if (growthModel !== summaryModelId) {
+						growthSamples.length = 0;
+						growthModel = summaryModelId;
+					}
+					growthSamples.push(Math.max(0, tokensNow - tokensAtComputeStart));
+					if (growthSamples.length > 20) growthSamples.shift();
+				}
 				if (!outcome.ok) {
 					if (outcome.reason === "aborted") return;
 					runtime.onComputeFailed(outcome.reason, {
@@ -331,6 +379,7 @@ export default function compactionController(pi: ExtensionAPI): void {
 					summaryModelFallback: resolution.fallbackToSession || undefined,
 					summaryModel: summaryModelId,
 					...(outcome.softFailures !== undefined ? { softFailures: outcome.softFailures } : {}),
+					readyAtTokens: tokensNow ?? undefined,
 				});
 				if (runtime.snapshot === snapshot) {
 					measure(ctx, "compute-ready", {
@@ -542,13 +591,16 @@ export default function compactionController(pi: ExtensionAPI): void {
 			if (tn === null) return undefined;
 			const tokens = pressureOf(ctx);
 			const P = tokens === null ? null : tokens / tn;
+			const plan = windowPlanFor(ctx, tn, keep);
+			const ratios = policyFor(plan, tn);
+			runtime.policyOverride = ratios;
 			const feasibility = jointFeasibility({
 				tn,
 				keepRecentTokens: keep,
 				summaryTokenEstimate: settings.summaryTokenEstimate,
 				lastSummaryTokens: lastSummaryTokensOf(ctx),
-				precomputeRatio: settings.precomputeRatio,
-				applyRatio: settings.applyRatio,
+				precomputeRatio: ratios?.precomputeRatio ?? settings.precomputeRatio,
+				applyRatio: ratios?.applyRatio ?? settings.applyRatio,
 				targetPostRatio: settings.targetPostRatio,
 			});
 			const stopReason = event.message?.stopReason ?? lastAssistantStopReason(ctx.sessionManager.getBranch());
@@ -565,8 +617,16 @@ export default function compactionController(pi: ExtensionAPI): void {
 			});
 			if (decision.action.type === "start-computing" && !inFlight) launchCompute(ctx);
 			if (decision.action.type === "mark-infeasible") runtime.onInfeasible(feasibility?.neededTn);
-			if (applySafe && P !== null && P >= settings.applyRatio) {
-				return tryPropose(event, ctx, midRun, applySafe);
+			if (applySafe && P !== null && tokens !== null && runtime.state.phase === "ready") {
+				if (plan) {
+					const grown = tokens - (runtime.windowAnchor ?? tokens);
+					const position = commitPositionOf(ctx.sessionManager.buildSessionProjection().entries as ProjectedEntry[]);
+					if (windowCommitDecision(grown, plan.windowTokens, position, tokens >= plan.forceTokens) === "commit") {
+						return tryPropose(event, ctx, midRun, applySafe);
+					}
+					return undefined;
+				}
+				if (P >= settings.applyRatio) return tryPropose(event, ctx, midRun, applySafe);
 			}
 			return undefined;
 		} catch (error) {
@@ -1018,18 +1078,23 @@ export default function compactionController(pi: ExtensionAPI): void {
 				}
 				const { tn, keep } = thresholdOf(ctx);
 				const tokens = pressureOf(ctx);
+				const plan = windowPlanFor(ctx, tn, keep);
+				const ratios = policyFor(plan, tn ?? 1);
 				const feasibility = tn === null ? null : jointFeasibility({
 					tn,
 					keepRecentTokens: keep,
 					summaryTokenEstimate: settings.summaryTokenEstimate,
-					precomputeRatio: settings.precomputeRatio,
-					applyRatio: settings.applyRatio,
+					precomputeRatio: ratios?.precomputeRatio ?? settings.precomputeRatio,
+					applyRatio: ratios?.applyRatio ?? settings.applyRatio,
 					targetPostRatio: settings.targetPostRatio,
 				});
 				const lines = [
 					`mode: ${resolvedMode}${settings.mode !== resolvedMode ? ` (configured ${settings.mode})` : ""}`,
 					`T_n: ${tn ?? "unknown"}${feasibility && !feasibility.feasible ? ` — INFEASIBLE (need T_n ≥ ${Math.ceil(feasibility.neededTn)})` : ""}`,
 					`P: ${tokens !== null && tn ? (tokens / tn).toFixed(3) : "unknown"}`,
+					plan
+						? `commitWindow auto: start ${Math.round(plan.startTokens)} · window ${Math.round(plan.windowTokens)} · force ${Math.round(plan.forceTokens)} (growth p90 ${Math.round(plan.growthTokens)}, ${growthSamples.length} samples)`
+						: `commitWindow ${settings.commitWindow}${settings.commitWindow === "auto" ? " (plan infeasible or no T_n — static ratios apply)" : ""}`,
 					`state: ${runtime.state.phase}`,
 					`last outcome: ${runtime.state.lastOutcome ? `${runtime.state.lastOutcome.outcome}${runtime.state.lastOutcome.reason ? ` (${runtime.state.lastOutcome.reason})` : ""}` : "none"}`,
 					`cooldown: ${runtime.state.refusedCooldownTurns} turns · gap: ${runtime.state.precomputeGapTurns} · degraded: ${runtime.degraded}`,
