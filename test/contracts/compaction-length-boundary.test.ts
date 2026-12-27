@@ -38,7 +38,6 @@ const responses = (finalStop: "length" | "stop") => [
 	...grow(600),
 	...grow(3000).slice(0, 1),
 	...summaries(),
-	fauxAssistantMessage(`closing notes for this run — ${"n".repeat(560)}`),
 	fauxAssistantMessage(`final answer with substance — ${"f".repeat(1200)}`, { stopReason: finalStop }),
 	fauxAssistantMessage("recovered answer (padding 1)"),
 	fauxAssistantMessage("recovered answer (padding 2)"),

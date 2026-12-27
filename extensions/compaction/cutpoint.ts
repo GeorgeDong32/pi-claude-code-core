@@ -28,6 +28,13 @@ const CUT_POINT_ROLES = new Set([
 	"compactionSummary",
 ]);
 
+function entryRole(entry: ProjectedEntry): string | undefined {
+	for (const message of entry.messages) {
+		if (message.role !== "toolResult") return message.role;
+	}
+	return undefined;
+}
+
 function isLegalCut(entries: ProjectedEntry[], i: number): boolean {
 	const entry = entries[i];
 	if (entry.sourceEntry.type === "compaction") return false;
@@ -84,11 +91,10 @@ export function selectCut(entries: ProjectedEntry[], params: CutpointParams): Cu
 
 	const signals = [...GENERIC_SIGNALS, ...(params.signals ?? [])];
 
-	let best: { index: number; score: number; tail: number; distance: number; className: BoundaryClass } | undefined;
-	for (let i = 0; i < n; i++) {
-		if (!isLegalCut(entries, i)) continue;
+	type Candidate = { index: number; score: number; tail: number; distance: number; className: BoundaryClass };
+	const consider = (i: number, best: Candidate | undefined): Candidate | undefined => {
 		const tail = suffix[i];
-		if (tail < lower || tail > cap) continue;
+		if (tail < lower || tail > cap) return best;
 		const ctx: SignalContext = { entries, index: i - 1, idleGapMs: params.idleGapMs };
 		const fired = i > 0 ? bestBoundarySignal(signals, ctx, params.weights) : { name: "none", weight: 0 };
 		const distance = Math.abs(tail - nativeTail);
@@ -99,9 +105,20 @@ export function selectCut(entries: ProjectedEntry[], params: CutpointParams): Cu
 			score > best.score ||
 			(score === best.score && (distance < best.distance || (distance === best.distance && i < best.index)))
 		) {
-			best = { index: i, score, tail, distance, className: classOfSignal(fired.name) };
+			return { index: i, score, tail, distance, className: classOfSignal(fired.name) };
 		}
+		return best;
+	};
+	// A cut right after a user message splits the request from its reply; such
+	// positions are considered only when nothing else fits the tail window.
+	let best: Candidate | undefined;
+	let bestAfterUser: Candidate | undefined;
+	for (let i = 0; i < n; i++) {
+		if (!isLegalCut(entries, i)) continue;
+		if (i > 0 && entryRole(entries[i - 1]!) === "user") bestAfterUser = consider(i, bestAfterUser);
+		else best = consider(i, best);
 	}
+	best ??= bestAfterUser;
 
 	if (best === undefined) {
 		const index = Math.max(0, Math.min(native.firstKeptEntryIndex, n - 1));

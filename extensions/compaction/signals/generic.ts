@@ -1,5 +1,24 @@
 
+import { commitSucceeded, isGitCommitCommand, isTestCommand, owningToolCall, testPassed, outputOf, commandsOfCall } from "./commands.ts";
 import type { ProjectedEntry } from "../types.ts";
+
+/** Boundary-signal name → the frozen settings key that carries its weight. */
+export const SIGNAL_WEIGHT_KEY: Readonly<Record<string, string>> = Object.freeze({
+	"run-closed": "runClosed",
+	"goal-step": "goalStep",
+	user: "user",
+	"git-commit": "gitCommit",
+	verified: "verified",
+	"idle-gap": "idleGap",
+	"plain-turn": "plainTurn",
+	"tool-turn": "toolTurn",
+});
+
+export function signalWeight(weights: Readonly<Record<string, number>>, name: string): number {
+	const byKey = weights[SIGNAL_WEIGHT_KEY[name] ?? name];
+	const value = byKey ?? weights[name];
+	return typeof value === "number" && Number.isFinite(value) && value > 0 ? value : 0;
+}
 
 export interface SignalContext {
 	entries: ProjectedEntry[];
@@ -32,9 +51,11 @@ function entryRole(entry: ProjectedEntry): string | undefined {
 	return undefined;
 }
 
+/** Fires at the position right before a user message, so the cut keeps the
+ * request together with the reply that follows it. */
 export const userSignal: BoundarySignal = {
 	name: "user",
-	weight: (ctx) => (entryRole(ctx.entries[ctx.index]) === "user" ? 1 : 0),
+	weight: (ctx) => (entryRole(ctx.entries[ctx.index + 1]) === "user" ? 1 : 0),
 };
 
 export const plainTurnSignal: BoundarySignal = {
@@ -53,21 +74,11 @@ export const plainTurnSignal: BoundarySignal = {
 	},
 };
 
+/** Fires after the last tool result of a tool round: the only legal cut a
+ * tool loop offers (a cut between a call and its results would split the call). */
 export const toolTurnSignal: BoundarySignal = {
 	name: "tool-turn",
-	weight: (ctx) => {
-		const entry = ctx.entries[ctx.index];
-		if (firstRole(entry) !== "assistant") return 0;
-		return entry.messages.some((message) =>
-			Array.isArray((message as { content?: unknown }).content)
-				? ((message as { content: Array<{ type?: string }> }).content).some(
-						(block) => block.type === "toolCall",
-					)
-				: false,
-		)
-			? 1
-			: 0;
-	},
+	weight: (ctx) => (firstRole(ctx.entries[ctx.index]) === "toolResult" ? 1 : 0),
 };
 
 export const idleGapSignal: BoundarySignal = {
@@ -99,7 +110,7 @@ export function bestBoundarySignal(
 	for (const signal of signals) {
 		const fires = safeSignalWeight(signal, ctx);
 		if (!fires) continue;
-		const weight = weights[signal.name] ?? 0;
+		const weight = signalWeight(weights, signal.name);
 		if (weight > best.weight) best = { name: signal.name, weight };
 	}
 	return best;

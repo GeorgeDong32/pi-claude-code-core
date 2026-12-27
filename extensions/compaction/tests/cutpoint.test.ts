@@ -137,8 +137,9 @@ test("CUT-03: highest class wins; same class → closest to native; ties → old
 	const entries = [u0, a1, u2, a3, tr4, a5];
 	const winner = selectCut(entries, params({ keepRecentTokens: 100 }));
 	assert.equal(winner.status, "ok");
-	assert.equal(winner.cut.firstKeptEntryId, a3.sourceEntry.id);
+	assert.equal(winner.cut.firstKeptEntryId, u2.sourceEntry.id);
 	assert.equal(winner.cut.boundaryClass, "user");
+	assert.equal(winner.cut.isSplitTurn, false);
 
 	const gitCommitAtLast: BoundarySignal = {
 		name: "git-commit",

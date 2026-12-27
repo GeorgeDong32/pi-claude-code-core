@@ -103,7 +103,6 @@ describe("BLK-2 protection: reconciliation + seam exactness (APP-04/05/08, SM-02
 				...growResponses(600),
 				...growResponses(3000).slice(0, 1),
 				...summaryResponses(),
-				fauxAssistantMessage(`closing notes for this run — ${"n".repeat(560)}`),
 				fauxAssistantMessage(`final answer with substance — ${"f".repeat(1200)}`),
 			]);
 			await host.session.prompt("first");
@@ -152,7 +151,6 @@ describe("BLK-2 protection: reconciliation + seam exactness (APP-04/05/08, SM-02
 				...growResponses(600),
 				...growResponses(3000).slice(0, 1),
 				...summaryResponses(),
-				fauxAssistantMessage(`closing notes for this run — ${"n".repeat(560)}`),
 				fauxAssistantMessage(`final answer with substance — ${"f".repeat(1200)}`),
 			]);
 			await host.session.prompt("one");
@@ -182,7 +180,6 @@ describe("BLK-2 protection: reconciliation + seam exactness (APP-04/05/08, SM-02
 				...growResponses(600),
 				...growResponses(3000).slice(0, 1),
 				...summaryResponses(),
-				fauxAssistantMessage(`closing notes for this run — ${"n".repeat(560)}`),
 				fauxAssistantMessage(`final answer with substance — ${"f".repeat(1200)}`),
 			]);
 			await host.session.prompt("one");

@@ -82,3 +82,28 @@ export function mulberry32(seed: number): () => number {
 export function pick<T>(rng: () => number, items: readonly T[]): T {
 	return items[Math.floor(rng() * items.length)];
 }
+
+export function entryWith(message: AgentMessage, timestamp = "2026-11-09T10:00:01Z"): ProjectedEntry {
+	return wrap({ type: "message", id: nextId("a"), parentId: null, timestamp, message } as never);
+}
+
+/** Assistant entry whose single message carries one tool call per spec. */
+export function toolCallEntry(...specs: Array<[name: string, args: Record<string, unknown>]>): ProjectedEntry {
+	const content = specs.map(([name, arguments_]) => ({ type: "toolCall", id: nextId("call"), name, arguments: arguments_ }));
+	return entryWith({ role: "assistant", content } as unknown as AgentMessage);
+}
+
+/** Tool result for the `index`-th call of `of`. */
+export function toolResultFor(of: ProjectedEntry, output: string, index = 0, timestamp = "2026-11-09T10:00:02Z"): ProjectedEntry {
+	const callId = ((of.messages[0] as { content?: unknown }).content as Array<{ id?: string }>)[index]!.id;
+	return entryWith({ role: "toolResult", content: [{ type: "toolResult", toolCallId: callId, output }] } as unknown as AgentMessage, timestamp);
+}
+
+/** A `pi-goal-event` custom message with the given details kind. */
+export function goalEventEntry(kind: string, timestamp = "2026-11-09T10:00:03Z"): ProjectedEntry {
+	const message = { role: "custom", customType: "pi-goal-event", content: "goal event", display: false, details: { kind } } as unknown as AgentMessage;
+	return {
+		sourceEntry: { type: "custom_message", id: nextId("g"), parentId: null, timestamp, customType: "pi-goal-event", details: { kind } } as never,
+		messages: [message],
+	};
+}

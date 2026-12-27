@@ -197,17 +197,25 @@ test("CUT-04: a run-closed boundary inside the window WINS the cut", () => {
 });
 
 test("W8 signals: goal-step / git-commit / verified", () => {
-	const goalEntry = {
-		sourceEntry: { type: "custom", id: "g-1", parentId: null, timestamp: "2026-11-09T10:00:00Z", customType: "pi-goal-event" },
+	const goalEvent = (kind?: string) => ({
+		sourceEntry: { type: "custom", id: "g-1", parentId: null, timestamp: "2026-11-09T10:00:00Z", customType: "pi-goal-event", details: kind ? { kind } : undefined },
 		messages: [],
-	} as unknown as ProjectedEntry;
-	assert.equal(goalStepSignal.weight({ entries: [goalEntry], index: 0, idleGapMs: 600_000 }), 1);
+	} as unknown as ProjectedEntry);
+	assert.equal(goalStepSignal.weight({ entries: [goalEvent("complete")], index: 0, idleGapMs: 600_000 }), 1);
+	assert.equal(goalStepSignal.weight({ entries: [goalEvent("aborted")], index: 0, idleGapMs: 600_000 }), 1);
+	assert.equal(goalStepSignal.weight({ entries: [goalEvent("checkpoint")], index: 0, idleGapMs: 600_000 }), 0);
+	assert.equal(goalStepSignal.weight({ entries: [goalEvent("active")], index: 0, idleGapMs: 600_000 }), 0);
 
 	const commitEntry = {
 		sourceEntry: { type: "message", id: "c-1", parentId: null, timestamp: "2026-11-09T10:00:00Z" },
 		messages: [{ role: "assistant", content: [{ type: "toolCall", id: "t1", name: "bash", arguments: { command: "git commit -m x" } }] }],
 	} as unknown as ProjectedEntry;
-	assert.equal(gitCommitSignal.weight({ entries: [commitEntry], index: 0, idleGapMs: 600_000 }), 1);
+	const commitResult = {
+		sourceEntry: { type: "message", id: "tr-c", parentId: null, timestamp: "2026-11-09T10:00:01Z" },
+		messages: [{ role: "toolResult", content: [{ type: "toolResult", toolCallId: "t1", output: "exit code: 0" }] }],
+	} as unknown as ProjectedEntry;
+	assert.equal(gitCommitSignal.weight({ entries: [commitEntry, commitResult], index: 0, idleGapMs: 600_000 }), 0);
+	assert.equal(gitCommitSignal.weight({ entries: [commitEntry, commitResult], index: 1, idleGapMs: 600_000 }), 1);
 
 	const testTurn = {
 		sourceEntry: { type: "message", id: "t-1", parentId: null, timestamp: "2026-11-09T10:00:00Z" },
