@@ -76,7 +76,7 @@ describe("placeholder excerpt (OBS-02)", () => {
 		const line = "0123456789".repeat(10) + "\n";
 		const text = line.repeat(200);
 		const observation = createObservation(bigResult(text), root)!;
-		const placeholder = placeholderFor(observation);
+		const placeholder = placeholderFor(observation, { recall: true });
 		assert.ok(placeholder.includes(`id: ${observation.id}`));
 		assert.ok(placeholder.includes(`path: ${observation.filePath}`), "P0-2: the placeholder names the on-disk object");
 		assert.ok(placeholder.includes("retrieve: call obs_recall"));
@@ -88,6 +88,20 @@ describe("placeholder excerpt (OBS-02)", () => {
 			.filter((l) => l.length > 0)
 			.filter((l) => !l.startsWith("[") && !/^id: |^tool: |^path: |^original_|^estimated_|^retrieve: /.test(l));
 		for (const line of excerpted) assert.ok(originalLines.has(line), `partial line leaked: ${line.slice(0, 40)}`);
+	});
+
+	it("§4.2: the placeholder says the result was sent in full and is collapsed, not truncated; the hint follows obs_recall", () => {
+		const observation = createObservation(bigResult(("0123456789".repeat(10) + "\n").repeat(200)), "/unused")!;
+		const withRecall = placeholderFor(observation, { recall: true });
+		const without = placeholderFor(observation, { recall: false });
+		for (const text of [withRecall, without]) {
+			assert.ok(text.startsWith("[large tool result replaced after its first 2 provider requests — it was already sent in full; this is a context-saving collapse, not a truncation]"));
+			assert.ok(text.includes("otherwise continue"), "says retrieval is optional");
+		}
+		assert.match(withRecall, /retrieve: call obs_recall with \{"id":"/);
+		assert.doesNotMatch(without, /call obs_recall/);
+		assert.match(without, /no obs_recall tool\. If you need details, read the archived file above with offset\/limit/);
+		assert.equal(Buffer.byteLength(without, "utf8") < 1800, true);
 	});
 
 	it("FULL_SENDS is 2 and recall limits derive from the upstream constants", () => {

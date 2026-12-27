@@ -171,20 +171,27 @@ function completeLineExcerpt(text: string, budgetBytes: number, fromEnd: boolean
 	return selected.join("");
 }
 
-export function placeholderFor(observation: Observation): string {
+export const COLLAPSE_NOTE = "it was already sent in full; this is a context-saving collapse, not a truncation";
+
+/** The retrieval hint depends on whether this session declares `obs_recall`;
+ * the tool set is constant within a session, so the placeholder stays stable. */
+export function placeholderFor(observation: Observation, options: { recall: boolean }): string {
 	const headBudget = Math.floor(PLACEHOLDER_EXCERPT_BYTES / 2);
 	const tailBudget = PLACEHOLDER_EXCERPT_BYTES - headBudget;
 	const head = completeLineExcerpt(observation.text, headBudget, false);
 	const tail = completeLineExcerpt(observation.text, tailBudget, true);
+	const retrieve = options.recall
+		? `retrieve: call obs_recall with {"id":"${observation.id}","offset":0} to page from the start (continue with the returned next_offset), {"id":"${observation.id}","filter":"<regex>"} for matching lines; the file above can also be grepped directly. Retrieve only when you need details from this result; otherwise continue`
+		: `retrieve: this session has no obs_recall tool. If you need details, read the archived file above with offset/limit (or grep it) to take only the lines you need; otherwise continue`;
 	return [
-		`[large tool result replaced after its first ${FULL_SENDS} provider requests]`,
+		`[large tool result replaced after its first ${FULL_SENDS} provider requests — ${COLLAPSE_NOTE}]`,
 		`id: ${observation.id}`,
 		`tool: ${observation.toolName}`,
 		`path: ${observation.filePath}`,
 		`original_bytes: ${observation.bytes}`,
 		`original_lines: ${observation.lines}`,
 		`estimated_tokens: ${observation.tokens}`,
-		`retrieve: call obs_recall with {"id":"${observation.id}","offset":0} to page from the start (continue with the returned next_offset), {"id":"${observation.id}","filter":"<regex>"} for matching lines; the file above can also be grepped directly`,
+		retrieve,
 		`[first complete lines, up to ${headBudget} bytes]`,
 		head,
 		`[middle omitted; last complete lines, up to ${tailBudget} bytes]`,

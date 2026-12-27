@@ -170,7 +170,8 @@ export class FakeHost {
 			sendUserMessage(text: string, opts?: unknown) {
 				host.userMessages.push({ text, opts });
 			},
-			getActiveTools: () => ["read", "edit", "write", "bash", "grep", "find"],
+			// pi's default: every registered tool is active when no allowlist narrows the set.
+			getActiveTools: () => ["read", "edit", "write", "bash", "grep", "find", ...host.tools.keys()],
 			getAllTools: () => {
 				// Same-name registration wins, mirroring pi's definitionRegistry override semantics.
 				const registered = new Map(

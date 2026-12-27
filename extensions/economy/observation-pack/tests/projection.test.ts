@@ -222,9 +222,9 @@ test("C1: same toolCallId under different toolNames keeps separate identities", 
 	assert.equal(stored.length, 2);
 });
 
-async function runRequests(n: number, messages: AgentMessage[], state = createProjectionState(), ports = fakePorts().ports) {
+async function runRequests(n: number, messages: AgentMessage[], state = createProjectionState(), ports = fakePorts().ports, over: { recall?: boolean } = {}) {
 	const out = [];
-	for (let i = 0; i < n; i++) out.push(await projectContext({ messages, root: "/w", state, ports }));
+	for (let i = 0; i < n; i++) out.push(await projectContext({ messages, root: "/w", state, ports, ...over }));
 	return out;
 }
 
@@ -249,6 +249,19 @@ test("OB-T01: the cached placeholder is byte-identical across requests and fresh
 		const freshText = ((fresh.content[0] as { text: string }).text);
 		assert.equal(freshText, placeholders[0]);
 	}
+});
+
+test("§4.2: without obs_recall the placeholder points at the archived file instead, and still stays byte-identical across requests", async () => {
+	const messages = [bigResult(BIG)];
+	const state = createProjectionState();
+	const ports = fakePorts().ports;
+	const results = await runRequests(FULL_SENDS + 3, messages, state, ports, { recall: false });
+	const placeholders = results.slice(FULL_SENDS).map((r) => ((r.messages[0] as ToolResultMessage).content[0] as { text: string }).text);
+	assert.ok(placeholders.every((p) => p.includes("this session has no obs_recall tool")));
+	assert.ok(placeholders.every((p) => !p.includes("call obs_recall")));
+	assert.equal(new Set(placeholders).size, 1, "placeholder identical across hot requests");
+	const withTool = (await runRequests(FULL_SENDS + 1, [bigResult(BIG)], createProjectionState(), fakePorts().ports, { recall: true })).at(-1)!;
+	assert.ok(((withTool.messages[0] as ToolResultMessage).content[0] as { text: string }).text.includes("call obs_recall"));
 });
 
 test("OB-T02: zero constructions during full-send; ONE at the first replacement; zero on hot requests", async () => {
@@ -449,7 +462,7 @@ test("MEM-01: identity keeps only metadata — the placeholder is built from the
 	const outcome = await projectContext({ messages: [message], root: "/t", state, ports });
 	assert.equal(state.placeholderConstructions, 1);
 	assert.equal(outcome.replacedThisRequest, 1);
-	const expected = placeholderFor({ ...meta, text: BIG });
+	const expected = placeholderFor({ ...meta, text: BIG }, { recall: true });
 	assert.deepEqual((outcome.messages[0] as ToolResultMessage).content[0], { type: "text", text: expected });
 	assert.equal(state.placeholder.get("/t\0bash\0tc-mem")?.text, expected);
 });

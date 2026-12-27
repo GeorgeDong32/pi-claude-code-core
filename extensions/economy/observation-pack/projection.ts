@@ -67,6 +67,8 @@ export async function projectContext(args: {
 	readonly root: string;
 	readonly state: ProjectionState;
 	readonly ports: ProjectionPorts;
+	/** Whether the session declares `obs_recall` (from `pi.getActiveTools()`); default true. */
+	readonly recall?: boolean;
 }): Promise<ProjectionOutcome> {
 	const projected = [...args.messages];
 	let replacedThisRequest = 0;
@@ -117,7 +119,7 @@ export async function projectContext(args: {
 
 			let memo = args.state.placeholder.get(memoKey);
 			if (memo === undefined) {
-				const text = placeholderFor({ ...meta, text: textFromResult(message) });
+				const text = placeholderFor({ ...meta, text: textFromResult(message) }, { recall: args.recall ?? true });
 				memo = { text, tokens: estimateTokens(text) };
 				args.state.placeholder.set(memoKey, memo);
 				args.state.placeholderConstructions += 1;

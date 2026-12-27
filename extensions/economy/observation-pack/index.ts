@@ -140,6 +140,16 @@ export function createObservationPackExtension(hostExports: {
 				renderRecallResult(result, options as { isError?: boolean; isPartial?: boolean; expanded?: boolean }, theme as never, (context as { lastComponent?: unknown }).lastComponent),
 		});
 
+		// `undefined` when the host cannot answer: this factory registers obs_recall
+		// itself, so assume it is present rather than point the model at the file.
+		const hasRecallTool = (): boolean => {
+			try {
+				return new Set(pi.getActiveTools()).has(RECALL_TOOL_NAME);
+			} catch {
+				return true;
+			}
+		};
+
 		pi.on("context", async (event, ctx) => {
 			try {
 				const { root } = observationRootsFor(ctx);
@@ -155,6 +165,7 @@ export function createObservationPackExtension(hostExports: {
 					messages: event.messages,
 					root,
 					state: projectionState,
+					recall: hasRecallTool(),
 					ports: {
 						store: ensureStored,
 						appendLedger: ledgerFor(root),
