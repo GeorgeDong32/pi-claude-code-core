@@ -247,12 +247,11 @@ function fitsContext(model: Model<Api> | undefined, inputTokens: number): boolea
 }
 
 /** The summary must be written by a model whose window holds the context being
- * summarized: after a switch to a smaller model the previous one is preferred
- * while it fits, and a session model that cannot fit is replaced the same way. */
+ * summarized: right after a switch to a model that cannot fit the current context,
+ * the pre-switch model writes this one summary; otherwise the session model does. */
 export function resolveSummaryModel(configured: string | null, registry: { getAll?: () => unknown[] } | undefined, inputTokens: number, sessionModel: Model<Api> | undefined, previousModel?: Model<Api>): SummaryModelResolution {
 	if (configured === null || configured.trim() === "") {
-		// The pre-switch model produced the context so far; it writes the summary whenever it still fits.
-		if (previousModel && previousModel !== sessionModel && fitsContext(previousModel, inputTokens)) {
+		if (previousModel && previousModel !== sessionModel && !fitsContext(sessionModel, inputTokens) && fitsContext(previousModel, inputTokens)) {
 			return { model: previousModel, fallbackToSession: false, reason: "previous-model" };
 		}
 		return { model: sessionModel, fallbackToSession: false };

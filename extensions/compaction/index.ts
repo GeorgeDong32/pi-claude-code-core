@@ -15,6 +15,7 @@ import {
 	commitWindowPlan,
 	effectiveThreshold,
 	lastAssistantStopReason,
+	onDemandComputeDecision,
 	estimatePost,
 	jointFeasibility,
 	windowCommitDecision,
@@ -257,8 +258,15 @@ export default function compactionController(pi: ExtensionAPI): void {
 			: undefined,
 	});
 
-	const launchCompute = (ctx: ExtensionContext, preferredModel?: Model<Api>): void => {
-		if (!runtime.onComputeStart()) return;
+	const failCompute = (reason: Parameters<SessionRuntime["onComputeFailed"]>[0], detail: Record<string, unknown> = {}, p: number | null = null): void => {
+		commitAsap = false;
+		runtime.onComputeFailed(reason, detail, p);
+	};
+
+	/** Launches a background summary; true when this call started one. `onDemand` lets an
+	 * explicit request (command, model switch, resume) restart from a refused cycle. */
+	const launchCompute = (ctx: ExtensionContext, preferredModel?: Model<Api>, onDemand = false): boolean => {
+		if (!runtime.onComputeStart(onDemand)) return false;
 		const generation = runtime.state.generation;
 		const controller = new AbortController();
 		const started = Date.now();
@@ -272,7 +280,7 @@ export default function compactionController(pi: ExtensionAPI): void {
 				const snapshotPathIds = ctx.sessionManager.getBranch().map((entry) => (entry as { id?: string }).id ?? "");
 				const { tn, keep } = thresholdOf(ctx);
 				if (tn === null) {
-					runtime.onComputeFailed("no-threshold");
+					failCompute("no-threshold");
 					return;
 				}
 				const pressureBefore = pressureOf(ctx);
@@ -297,7 +305,7 @@ export default function compactionController(pi: ExtensionAPI): void {
 					signals: [runClosedSignal, goalStepSignal, gitCommitSignal, verifiedSignal],
 				});
 				if (cut.status === "infeasible") {
-					runtime.onComputeFailed("infeasible-cut", {}, pressureBefore !== null ? pressureBefore / tn : null);
+					failCompute("infeasible-cut", {}, pressureBefore !== null ? pressureBefore / tn : null);
 					return;
 				}
 				const previous = getLatestCompactionEntry(ctx.sessionManager.getBranch());
@@ -308,7 +316,7 @@ export default function compactionController(pi: ExtensionAPI): void {
 					previousSummaryNarrative: previous ? stripLedgerBlock(previous.summary) : undefined,
 				});
 				if (!preparation) {
-					runtime.onComputeFailed("nothing-to-summarize", {}, pressureBefore !== null ? pressureBefore / tn : null);
+					failCompute("nothing-to-summarize", {}, pressureBefore !== null ? pressureBefore / tn : null);
 					return;
 				}
 				let closedIds: string[] | undefined;
@@ -317,7 +325,7 @@ export default function compactionController(pi: ExtensionAPI): void {
 					const ledger = assembleLedger({ region, providers: ledgerProviders(ctx, region), settings });
 					if (!ledger.selfCheck.ok) {
 						const { reason, ...detail } = selfCheckFailure(ledger);
-						runtime.onComputeFailed(reason, detail);
+						failCompute(reason, detail);
 						return;
 					}
 					closedIds = ledger.closedIds;
@@ -364,7 +372,7 @@ export default function compactionController(pi: ExtensionAPI): void {
 				}
 				if (!outcome.ok) {
 					if (outcome.reason === "aborted") return;
-					runtime.onComputeFailed(outcome.reason, {
+					failCompute(outcome.reason, {
 						summaryModel: summaryModelId,
 						...("failures" in outcome ? { failures: outcome.failures } : {}),
 						...("attempts" in outcome ? { attempts: outcome.attempts } : {}),
@@ -397,13 +405,14 @@ export default function compactionController(pi: ExtensionAPI): void {
 				if (generation !== runtime.state.generation) return;
 				const pressureNow = pressureOf(ctx);
 				const tnNow = thresholdOf(ctx).tn;
-				runtime.onComputeFailed("compute-error", {}, pressureNow !== null && tnNow ? pressureNow / tnNow : null);
+				failCompute("compute-error", {}, pressureNow !== null && tnNow ? pressureNow / tnNow : null);
 			}
 		})();
 		inFlight = { controller, generation, promise };
 		void promise.finally(() => {
 			if (inFlight?.generation === generation) inFlight = null;
 		});
+		return true;
 	};
 
 	const lastSummaryTokensOf = (ctx: ExtensionContext): number | undefined => {
@@ -579,6 +588,7 @@ export default function compactionController(pi: ExtensionAPI): void {
 					elapsedMs: Date.now() - pendingProposal.proposedAt,
 					commitReason,
 				});
+				previousSessionModel = undefined;
 				pendingProposal = null;
 			} else if (result.lostReason === "overridden") {
 				runtime.onOverridden(info);
@@ -956,7 +966,7 @@ export default function compactionController(pi: ExtensionAPI): void {
 				const { tn, keep } = thresholdOf(ctx);
 				const tokens = pressureOf(ctx);
 				const plan = windowPlanFor(ctx, tn, keep);
-				if (tn !== null && tokens !== null && tokens >= (plan?.startTokens ?? settings.precomputeRatio * tn)) launchCompute(ctx);
+				if (tn !== null && tokens !== null && tokens >= (plan?.startTokens ?? settings.precomputeRatio * tn)) launchCompute(ctx, undefined, true);
 			}
 		} catch {
 		}
@@ -977,7 +987,7 @@ export default function compactionController(pi: ExtensionAPI): void {
 				summaryTokenEstimate: settings.summaryTokenEstimate,
 				targetPostRatio: settings.targetPostRatio,
 			});
-			if (tokens >= (plan?.startTokens ?? settings.precomputeRatio * tn)) launchCompute(ctx);
+			if (tokens >= (plan?.startTokens ?? settings.precomputeRatio * tn)) launchCompute(ctx, undefined, true);
 		} catch {
 		}
 	}) as never);
@@ -1110,14 +1120,17 @@ export default function compactionController(pi: ExtensionAPI): void {
 						notifyUser(ctx, `compaction is ${resolvedMode}; /smart-compact mode on first`);
 						return;
 					}
-					commitAsap = true;
-					if (runtime.state.phase === "ready") notifyUser(ctx, "summary ready — committing at the next safe boundary");
-					else if (inFlight) notifyUser(ctx, "summary in progress — it commits when ready; keep working");
-					else if (runtime.degraded) notifyUser(ctx, "controller degraded — /smart-compact now ignored");
-					else {
-						launchCompute(ctx);
-						notifyUser(ctx, "generating the summary in the background; it commits at the next safe boundary — keep working");
+					const decision = onDemandComputeDecision({ phase: runtime.state.phase, degraded: runtime.degraded, inFlight: inFlight !== null });
+					if (decision.action === "cannot") {
+						notifyUser(ctx, decision.message);
+						return;
 					}
+					if ((decision.action === "start" || decision.action === "restart") && !launchCompute(ctx, undefined, true)) {
+						notifyUser(ctx, `could not start (controller is ${runtime.state.phase})`);
+						return;
+					}
+					commitAsap = true;
+					notifyUser(ctx, decision.message);
 					return;
 				}
 				if (sub === "mode") {

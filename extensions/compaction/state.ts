@@ -81,10 +81,12 @@ export class SessionRuntime {
 		return typeof record.provider === "string" ? `${record.provider}/${record.id}` : record.id;
 	}
 
-	/** Moves an idle controller to computing for an on-demand launch; true when computing. */
-	onComputeStart(): boolean {
-		if (this.state.phase !== "idle") return this.state.phase === "computing";
-		const decision = evaluate(this.state, { type: "compute-start" }, this.policySettings());
+	/** Moves an idle controller (or, on an explicit request, a refused one) to
+	 * computing for an on-demand launch; true when computing. */
+	onComputeStart(onDemand = false): boolean {
+		const launchable = this.state.phase === "idle" || (onDemand && this.state.phase === "refused");
+		if (!launchable) return this.state.phase === "computing";
+		const decision = evaluate(this.state, { type: "compute-start", onDemand }, this.policySettings());
 		this.state = decision.state;
 		return this.state.phase === "computing";
 	}

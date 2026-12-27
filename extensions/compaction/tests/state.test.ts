@@ -315,6 +315,22 @@ test("§2.3: an on-demand launch moves idle to computing and leaves other phases
 	assert.equal(rt.state.phase, "ready");
 });
 
+test("§2.3: an explicit request restarts a refused controller and drops the midpoint retry; the automatic path does not", () => {
+	const { rt } = runtime({ minPrecomputeGapTurns: 0 });
+	rt.onComputeStart();
+	rt.onComputeFailed("validation", {}, 0.7);
+	assert.equal(rt.state.phase, "refused");
+	assert.ok(rt.state.refusedUntilP !== undefined);
+	assert.equal(rt.onComputeStart(), false, "automatic launches wait for the cooldown");
+	assert.equal(rt.state.phase, "refused");
+	assert.equal(rt.onComputeStart(true), true, "the user's request restarts");
+	assert.equal(rt.state.phase, "computing");
+	assert.equal(rt.state.refusedUntilP, undefined);
+	rt.onBoundary({ type: "boundary", P: 0.95, applySafe: true, isApplyPoint: false, prechecksPassed: true, feasibility: { feasible: true, effectiveSummaryTokens: 12000, expectedGrowth: 3000, tailMax: 9000000, neededTn: 107000 }, mayCompute: false });
+	rt.onBoundary({ type: "boundary", P: 0.6, applySafe: true, isApplyPoint: false, prechecksPassed: true, feasibility: { feasible: false, effectiveSummaryTokens: 12000, expectedGrowth: 3000, tailMax: 9000000, neededTn: 200000 }, mayCompute: true });
+	assert.equal(rt.state.phase, "computing");
+});
+
 test("§3.2: the window anchor is set when a snapshot becomes ready and cleared with it", () => {
 	const { rt } = runtime({ minPrecomputeGapTurns: 0 });
 	rt.onBoundary({ type: "boundary", P: 0.7, applySafe: true, isApplyPoint: false, prechecksPassed: true, feasibility: { feasible: true, effectiveSummaryTokens: 12000, expectedGrowth: 3000, tailMax: 9000000, neededTn: 107000 }, mayCompute: true });

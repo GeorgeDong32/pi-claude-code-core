@@ -59,3 +59,80 @@ describe("SC §2.3: background compaction on demand (SC-CMD-NOW)", () => {
 		}
 	});
 });
+
+const metricRows = (host: CompactionHost) => host.sessionManager.getBranch()
+	.filter((e) => (e as { customType?: string }).customType === "cc-core-compaction-metrics")
+	.map((e) => (e as { data?: { event?: string; outcome?: string; summaryModel?: string; commitReason?: string } }).data!);
+const GOOD_SUMMARY = fauxAssistantMessage(`## History\n- ${"did the first two tasks; ".repeat(20)}\n\n## State\n- stable`);
+
+describe("SC §2.3: /smart-compact now tells the truth (SC-CMD-NOW)", () => {
+	it("a refused generation resets the asap flag; a second request restarts from refused and commits", async () => {
+		const host = await createCompactionHost({ model: WINDOW, settingsOverrides: PI, controllerSettings: SETTINGS, probe: { registerTestTool: true } });
+		try {
+			host.faux.setResponses([...grow(600), ...grow(600), fauxAssistantMessage("too short"), fauxAssistantMessage(`third answer ${"t".repeat(300)}`)]);
+			await host.session.prompt("one");
+			await host.session.prompt("two");
+			await host.session.prompt("/smart-compact now");
+			await waitFor(host, () => metricRows(host).some((row) => host.sessionManager.getBranch().some((e) => (e as { customType?: string }).customType === "cc-core-compaction" && (e as { data?: { outcome?: string } }).data?.outcome === "refused")));
+			expect(metricRows(host).filter((row) => row.event === "compute-start").length).toBe(1);
+			await host.session.prompt("three");
+			expect(metricRows(host).some((row) => row.event === "proposal"), "a failed on-demand generation leaves nothing pending").toBe(false);
+			host.faux.setResponses([GOOD_SUMMARY, fauxAssistantMessage(`fourth answer ${"t".repeat(300)}`)]);
+			await host.session.prompt("/smart-compact now");
+			await waitFor(host, () => metricRows(host).some((row) => row.event === "compute-ready"));
+			expect(metricRows(host).filter((row) => row.event === "compute-start").length).toBe(2);
+			await host.session.prompt("four");
+			const committed = await waitFor(host, () => host.sessionManager.getBranch().some((e) => e.type === "compaction" && precompute(e)));
+			expect(committed).toBe(true);
+		} finally {
+			host.cleanup();
+		}
+	});
+
+	it("an infeasible window is reported as cannot-start, never as generating", async () => {
+		// A 4K keep cannot fit a 7.8K window (POL-09): once pressure passes the start point the
+		// controller parks in infeasible-window, and an explicit request must say so.
+		const host = await createCompactionHost({
+			model: { contextWindow: 8_000, maxTokens: 2_000 },
+			settingsOverrides: { compaction: { enabled: true, reserveTokens: 200, keepRecentTokens: 4_000 } },
+			controllerSettings: SETTINGS,
+			probe: { registerTestTool: true },
+		});
+		try {
+			host.faux.setResponses([...grow(600), ...Array.from({ length: 6 }, () => grow(3000)).flat()]);
+			for (const text of ["one", "two", "three", "four", "five", "six", "seven"]) await host.session.prompt(text);
+			expect(metricRows(host).some((row) => row.event === "outcome" && row.outcome === "infeasible"), "the first boundary reports the infeasible window").toBe(true);
+			const startsBefore = metricRows(host).filter((row) => row.event === "compute-start").length;
+			await host.session.prompt("/smart-compact now");
+			await new Promise((resolve) => setTimeout(resolve, 200));
+			expect(metricRows(host).filter((row) => row.event === "compute-start").length).toBe(startsBefore);
+			expect(metricRows(host).some((row) => row.event === "proposal"), "nothing was left pending").toBe(false);
+		} finally {
+			host.cleanup();
+		}
+	});
+});
+
+describe("SC §2.3: a model switch to a smaller window (SC-CMD-NOW)", () => {
+	it("the pre-switch model writes only the first summary; the next one uses the current model", async () => {
+		const host = await createCompactionHost({ model: WINDOW, settingsOverrides: PI, controllerSettings: SETTINGS, probe: { fakeBash: () => ({ text: "(no output)" }) } });
+		try {
+			const bigTurns = (n: number) => Array.from({ length: n }, () => grow(3000)).flat();
+			host.faux.setResponses([...bigTurns(4), GOOD_SUMMARY, ...grow(600), ...bigTurns(3), GOOD_SUMMARY, fauxAssistantMessage("final")]);
+			for (const text of ["one", "two", "three", "four"]) await host.session.prompt(text);
+			const base = host.faux.getModel() as unknown as Record<string, unknown>;
+			expect(await host.session.setModel({ ...base, id: "faux-small", contextWindow: 18_000 } as never)).not.toBe(false);
+			await host.session.prompt("/smart-compact now");
+			await waitFor(host, () => metricRows(host).filter((row) => row.event === "compute-ready").length >= 1);
+			await host.session.prompt("five");
+			await waitFor(host, () => host.sessionManager.getBranch().some((e) => e.type === "compaction" && precompute(e)));
+			for (const text of ["six", "seven", "eight"]) await host.session.prompt(text);
+			await host.session.prompt("/smart-compact now");
+			const ready = await waitFor(host, () => metricRows(host).filter((row) => row.event === "compute-ready").length >= 2);
+			expect(ready).toBe(true);
+			expect(metricRows(host).filter((row) => row.event === "compute-ready").map((row) => row.summaryModel)).toEqual(["faux/faux-1", "faux/faux-small"]);
+		} finally {
+			host.cleanup();
+		}
+	});
+});

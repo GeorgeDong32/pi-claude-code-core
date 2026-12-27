@@ -6,6 +6,7 @@ import {
 	applyPointSafe,
 	commitWindowPlan,
 	windowCommitDecision,
+	onDemandComputeDecision,
 	COMMIT_WINDOW_TOKENS,
 	DEFAULT_COMPUTE_GROWTH_TOKENS,
 	FORCE_MARGIN_TOKENS,
@@ -473,4 +474,20 @@ test("§3.2 propose: a decided moment proposes below the apply ratio; an undecid
 	assert.equal(decided.action.type, "propose");
 	assert.equal(decided.state.phase, "proposed");
 	assert.equal(evaluate(ready, { ...low, decided: true, applySafe: false }, settings).action.type, "none", "an unsafe apply point is never overridden");
+});
+
+test("§2.3 on-demand decision: every phase gets an honest answer, infeasible and degraded never claim a launch", () => {
+	const decision = (phase: ControllerState["phase"], degraded = false, inFlight = false) => onDemandComputeDecision({ phase, degraded, inFlight });
+	assert.equal(decision("idle").action, "start");
+	assert.equal(decision("idle", false, true).action, "wait", "an in-flight launch is reported, not duplicated");
+	assert.equal(decision("refused").action, "restart");
+	assert.equal(decision("refused", true).action, "cannot");
+	assert.equal(decision("infeasible-window").action, "cannot");
+	assert.match(decision("infeasible-window").message, /infeasible/);
+	assert.equal(decision("computing").action, "wait");
+	assert.equal(decision("ready").action, "commit-ready");
+	assert.equal(decision("proposed").action, "commit-ready");
+	for (const phase of ["computing", "ready", "proposed"] as const) assert.doesNotMatch(decision(phase).message, /generating/, `${phase}: only a real launch says generating`);
+	assert.match(decision("idle").message, /generating/);
+	assert.match(decision("refused").message, /regenerating/);
 });

@@ -162,7 +162,7 @@ export type PolicyEvent =
 			proposalNonce?: string;
 			mayCompute: boolean;
 	  }
-	| { type: "compute-start" }
+	| { type: "compute-start"; onDemand?: boolean }
 	| { type: "compute-ok" }
 	| { type: "propose"; P: number | null; applySafe: boolean; prechecksPassed: boolean; proposalNonce?: string; decided?: boolean }
 	| { type: "compute-failed"; retryExhausted: boolean; P?: number | null }
@@ -240,11 +240,13 @@ export function evaluate(
 		}
 
 		case "compute-start":
-			// An on-demand launch (command, resume, model switch) moves idle → computing itself;
+			// An on-demand launch (command, resume, model switch) moves idle → computing itself,
+			// and an explicit request also restarts from `refused` (dropping the midpoint retry);
 			// any other phase is left alone so the automatic path stays the owner there.
-			return state.phase === "idle"
-				? { state: { ...state, phase: "computing" }, action: { type: "start-computing" } }
-				: { state, action: { type: "none" } };
+			if (state.phase === "idle" || (event.onDemand && state.phase === "refused")) {
+				return { state: { ...state, phase: "computing", refusedUntilP: undefined }, action: { type: "start-computing" } };
+			}
+			return { state, action: { type: "none" } };
 		case "boundary": {
 			const next: ControllerState = {
 				...state,
@@ -409,4 +411,23 @@ export function windowCommitDecision(grownTokens: number, windowTokens: number, 
 	if (position === "forced") return "wait";
 	if (position === "verified") return grownTokens > windowTokens / 2 ? "commit" : "wait";
 	return "commit";
+}
+
+export interface OnDemandComputeInput {
+	phase: ControllerState["phase"];
+	degraded: boolean;
+	inFlight: boolean;
+}
+
+/** What `/smart-compact now` (and the model-switch / resume launches) can do in the
+ * current phase, with the message the user gets. `start` and `restart` mean the
+ * controller will launch; `cannot` never leaves the user believing it did. */
+export function onDemandComputeDecision(input: OnDemandComputeInput): { action: "commit-ready" | "wait" | "start" | "restart" | "cannot"; message: string } {
+	if (input.degraded) return { action: "cannot", message: "controller degraded — /smart-compact now ignored" };
+	if (input.phase === "ready") return { action: "commit-ready", message: "summary ready — committing at the next safe boundary" };
+	if (input.phase === "proposed") return { action: "commit-ready", message: "a summary is already proposed — it commits at the next safe boundary" };
+	if (input.phase === "computing" || input.inFlight) return { action: "wait", message: "summary in progress — it commits when ready; keep working" };
+	if (input.phase === "refused") return { action: "restart", message: "the previous summary was refused — regenerating in the background; it commits at the next safe boundary" };
+	if (input.phase === "infeasible-window") return { action: "cannot", message: "cannot start: the summary does not fit this model's context window (infeasible); nothing to do until the context shrinks or the model changes" };
+	return { action: "start", message: "generating the summary in the background; it commits at the next safe boundary — keep working" };
 }
