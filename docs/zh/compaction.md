@@ -6,7 +6,9 @@
 手动 `/compact` 现在先走 Smart Compaction 的切点与校验（就绪快照 → 等在算的 → 在
 `fallbackDeadlineMs` 内重生成），失败才退回原生；`/smart-compact now` 则在后台生成摘要、
 在下一个安全 boundary 提交，会话照常工作；切到窗口更小的模型且上下文已过新启动点时立即
-开始计算（切换前的模型装得下就由它写摘要），恢复会话已过启动点时同样立即开始（无定时器）；控制器的
+开始计算（只有新模型装不下当前上下文时才由切换前的模型写这一次摘要，提交成功或会话重置后
+清除），恢复会话已过启动点时同样立即开始（无定时器）；`/smart-compact now` 对拒算周期可按用户
+要求重新开始，确实不能开始时如实说原因（不可行窗口、控制器降级），生成失败后不会留下待提交；控制器的
 fallback 腿可在 `session_before_compact` 向原生路径供稿（预computed 或现场生成），
 一切路径均受硬容量闸 V8a 约束。
 
@@ -25,7 +27,7 @@ compute-start/compute-ready/proposal/applied/fallback-start/fallback-end。
 在本仓库本地聚合会话文件（不调模型、不访问网络）：
 
 ```sh
-pnpm exec tsx scripts/sc-report.mjs ~/.pi/agent/sessions [--json]
+pnpm exec tsx scripts/sc-report.mjs ~/.pi/agent/sessions [--json] [--since <ISO>]
 
 ```
 
@@ -54,6 +56,11 @@ JSON 报告包含预压耗时/提前 token 量的 p50/p90、触发 threshold 兜
   计划仍要过 POL-09，过不了就回到静态比例。摘要就绪后在窗口内等自然停顿——任务 / run / goal
   结束或提交成功从一开始就算，测试通过只在后半段算——到强制线立即提交。
   `/smart-compact` status 显示计划；phase 行记 `startTokens` / `windowTokens` / `forceTokens`。
+- **提交 / 测试信号**（`signals/commands.ts`）按 pi 实际写出的工具结果消息读取：`toolCallId`、
+  `toolName`、`isError` 在消息上，输出在 text 块里。`isError: true` 一律算失败；文本只补充识别
+  被管道或尾随命令掩盖的失败（非零计数、runner 的失败标记、`exit=1` 式回显），绝不因裸的
+  "error" / "failed" 判失败——成功输出里有 "0 failed"，提交标题里也常有 error。夹在工具结果之间的
+  状态行与自定义消息不会遮住归属的调用。台账的校验扫描用同一套判定。
 - **切点**（`cutpoint.ts`）：容量优先窗口 `[keep, min(keep+slack, tailMax)]`，
   合法性复刻宿主规则，语义打分（user/idle-gap/plain-turn/tool-turn + W7/W8 信号）。
   2026-12-27（spec `2026-12-26-context-economics` §3.1）起：信号权重经设置键查找

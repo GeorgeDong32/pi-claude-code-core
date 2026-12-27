@@ -11,9 +11,12 @@ Compaction's cut and validation first (ready snapshot → await an in-flight one
 that fails; `/smart-compact now` instead summarizes in the background and
 commits at the next safe boundary while the session keeps working, a switch to
 a model with a smaller window starts computing at once when the context is
-past the new start point (the pre-switch model writes the summary while it
-fits), and so does a resumed session that already sits past the start point
-(no timers); the controller's fallback leg can supply a precomputed or
+past the new start point — the pre-switch model writes only the summary of a
+context the new model cannot fit, and is forgotten once that summary commits
+or the session resets — and so does a resumed session that already sits past
+the start point (no timers). `/smart-compact now` restarts a refused cycle on
+request, says plainly when it cannot start (infeasible window, degraded
+controller) and never leaves a pending commit behind a failed generation; the controller's fallback leg can supply a precomputed or
 freshly-generated summary to the native path (`session_before_compact`),
 always behind the hard capacity gate V8a.
 
@@ -59,7 +62,7 @@ readable `cc-core-compaction` entries.
 From this checkout, aggregate session files locally (no model/network calls):
 
 ```sh
-pnpm exec tsx scripts/sc-report.mjs ~/.pi/agent/sessions [--json]
+pnpm exec tsx scripts/sc-report.mjs ~/.pi/agent/sessions [--json] [--since <ISO>]
 
 ```
 
@@ -98,6 +101,15 @@ results below have not been recalibrated by adding instrumentation.
   a passed test only past the half — and commits at once on the force line.
   `/smart-compact` status shows the plan; phase rows record `startTokens`,
   `windowTokens` and `forceTokens`.
+- **Commit / test signals** (`signals/commands.ts`) read pi's tool-result
+  message as pi writes it: `toolCallId`, `toolName` and `isError` on the
+  message, the output in its text blocks. `isError: true` is always a failure;
+  the text only adds failures a pipe or a trailing command hid from the exit
+  status (nonzero counts, runner failure marks, `exit=1`-style echoes) — never a
+  bare "error"/"failed", which successful runs print ("0 failed") and commit
+  subjects carry. State-only and custom entries interleaved between tool
+  results do not hide the owning call. The ledger's verification scan uses the
+  same verdict.
 - **Cutpoint** (`cutpoint.ts`): capacity-first window
   `[keep, min(keep + slack, tailMax)]`, host-faithful legality, semantic
   scoring (user/idle-gap/plain-turn/tool-turn + W7/W8 signals). Since
