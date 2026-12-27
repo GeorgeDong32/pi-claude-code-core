@@ -5,7 +5,15 @@ summaries in the background (parallel to the main conversation), proposes
 them as `turn_end`/`agent_before_settle` boundary drafts, and confirms every
 proposal against the host's own branch record (`ready → proposed →
 committed`). Native compaction stays on as the overflow/threshold/manual
-fallback leg; the controller's fallback leg can supply a precomputed or
+fallback leg — a manual `/compact` without instructions now takes Smart
+Compaction's cut and validation first (ready snapshot → await an in-flight one
+→ regenerate inside `fallbackDeadlineMs`) and only falls back to native when
+that fails; `/smart-compact now` instead summarizes in the background and
+commits at the next safe boundary while the session keeps working, a switch to
+a model with a smaller window starts computing at once when the context is
+past the new start point (the pre-switch model writes the summary while it
+fits), and so does a resumed session that already sits past the start point
+(no timers); the controller's fallback leg can supply a precomputed or
 freshly-generated summary to the native path (`session_before_compact`),
 always behind the hard capacity gate V8a.
 

@@ -2,7 +2,11 @@
 
 第 14 个 core 模块：接管式压缩控制器——后台与主对话并行预生成摘要，在
 `turn_end`/`agent_before_settle` 边界以 draft 提议落盘，并以宿主分支记录对账确认
-（`ready → proposed → committed`）。原生压缩保留为 overflow/阈值/手动兜底腿；控制器的
+（`ready → proposed → committed`）。原生压缩保留为 overflow/阈值/手动兜底腿——不带指令的
+手动 `/compact` 现在先走 Smart Compaction 的切点与校验（就绪快照 → 等在算的 → 在
+`fallbackDeadlineMs` 内重生成），失败才退回原生；`/smart-compact now` 则在后台生成摘要、
+在下一个安全 boundary 提交，会话照常工作；切到窗口更小的模型且上下文已过新启动点时立即
+开始计算（切换前的模型装得下就由它写摘要），恢复会话已过启动点时同样立即开始（无定时器）；控制器的
 fallback 腿可在 `session_before_compact` 向原生路径供稿（预computed 或现场生成），
 一切路径均受硬容量闸 V8a 约束。
 
