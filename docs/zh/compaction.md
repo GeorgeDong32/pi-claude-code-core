@@ -54,6 +54,13 @@ JSON 报告包含预压耗时/提前 token 量的 p50/p90、触发 threshold 兜
 - **摘要器**（`summarizer.ts`）：pi 公开 `compact()` 经 `streamFn` 包装器——逐子调用
   分类/捕获、`maxTokens` 注入、关 reasoning、SUM-04 双层校验、一次硬化重试。
   每次摘要调用都写进会话的 `usage` entry(`kind: compaction`),页脚成本计入(pi ≥ 1.8)。
+  2026-12-27（spec `2026-12-26-context-economics` §2.1）起：摘要要求写明长度上限（目标 20,000 字符，
+  硬上限 `maxSummaryChars`，有上一次摘要时合并精简、不要整份照抄）并原样引用最近的请求；重试提示
+  按真实失败原因给（太长 → 缩短；为空 / 被截断 / 只有推理 → 补全）；重试后仍只缺标题、或长度不超过
+  上限 1.5 倍的摘要被接受并记录放行的项（compute-ready / applied 行 `softAccepted` + `failures`）；
+  为空、被截断、只有推理、只有文件清单、缺段落的仍然拒绝。拒算行带 `failures`、`attempts`、`summaryModel`。
+  控制器在拒算时的压力与强制线的中点即可再试一次（不必等满 `refusedCooldownTurns`），保证强制线之前至少
+  能再试一次；成功提交后清零拒算次数与冷却（降级只数连续失败）。
 - **提议**（`apply.ts`）：V1–V10 前置校验（V10=避让不丢弃）、带对账 nonce 的 draft、
   分支扫描对账 → committed/lost、提交后冲突编辑审计。
 - **文件清单**（`preparation.ts`）：摘要末尾的 `<read-files>` / `<modified-files>` 先列本周期

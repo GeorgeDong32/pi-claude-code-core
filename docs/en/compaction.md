@@ -94,7 +94,20 @@ results below have not been recalibrated by adding instrumentation.
   `streamFn` wrapper — per-sub-call classification/capture, `maxTokens`
   injection, reasoning off, two-layer validation (SUM-04), one hardened
   retry. Every summarizer call is recorded in the session as a `usage` entry
-  (`kind: compaction`) so the footer's cost counts it (pi ≥ 1.8).
+  (`kind: compaction`) so the footer's cost counts it (pi ≥ 1.8). Since
+  2026-12-27 (spec `2026-12-26-context-economics` §2.1) the instructions state
+  the length cap (target 20,000 characters, hard limit `maxSummaryChars`, merge
+  a previous summary instead of copying it) and quote the latest request; the
+  retry hint names the real failure (too long → shorten, empty / truncated /
+  reasoning-only → complete); a summary that after the retry only misses
+  headings or stays within 1.5× the cap is accepted and the waived gates are
+  recorded (`softAccepted` + `failures` on the compute-ready / applied rows);
+  empty, truncated, reasoning-only, file-listing-only and missing-section
+  results still refuse. A refusal records `failures`, `attempts` and
+  `summaryModel`. The controller may retry halfway between the refusal
+  pressure and the force line even inside `refusedCooldownTurns`, so one more
+  try always precedes the force line; a successful commit clears the refusal
+  count and the cooldown (degrade counts consecutive failures only).
 - **Apply** (`apply.ts`): V1–V10 prechecks (V10 = hold), draft with a
   reconciliation nonce, branch-scan reconcile → committed/lost, post-commit
   conflict-edit audit.
