@@ -331,7 +331,7 @@ if (invokedDirectly) {
 		process.stderr.write("--since needs an ISO timestamp\n");
 		process.exit(2);
 	}
-	const paths = args.filter((a, i) => !a.startsWith("--") && i !== sinceAt + 1);
+	const paths = args.filter((a, i) => !a.startsWith("--") && !(sinceAt >= 0 && i === sinceAt + 1));
 	if (paths.length === 0) {
 		process.stderr.write("usage: tsx scripts/sc-report.mjs <session-root | file.jsonl>... [--json]\n");
 		process.exit(2);
