@@ -43,6 +43,12 @@ JSON 报告包含预压耗时/提前 token 量的 p50/p90、触发 threshold 兜
   （含压力为 null 的观察）；冷却配置沿用既有的 boundary 单位。
 - **压力策略**（`policy.ts`）：`T_n = contextWindow − 有效 reserveTokens`，
   `P = tokens / T_n`；`preRatio` 预压、`applyRatio` 提议、POL-09 联合可行性先行。
+  `commitWindow: "auto"`（2026-12-27，spec `2026-12-26-context-economics` §2.2 / §3.2；默认 `"off"`）
+  把这两个比例换成按会话算的 token 计划：强制线 `T_n − 12K`，窗口 `min(45K, 12% × T_n)`，
+  启动点 = 强制线 − 窗口 − 本会话摘要期间增长的 p90（不足 3 个样本取 17K，换摘要模型重新统计）。
+  计划仍要过 POL-09，过不了就回到静态比例。摘要就绪后在窗口内等自然停顿——任务 / run / goal
+  结束或提交成功从一开始就算，测试通过只在后半段算——到强制线立即提交。
+  `/smart-compact` status 显示计划；phase 行记 `startTokens` / `windowTokens` / `forceTokens`。
 - **切点**（`cutpoint.ts`）：容量优先窗口 `[keep, min(keep+slack, tailMax)]`，
   合法性复刻宿主规则，语义打分（user/idle-gap/plain-turn/tool-turn + W7/W8 信号）。
   2026-12-27（spec `2026-12-26-context-economics` §3.1）起：信号权重经设置键查找

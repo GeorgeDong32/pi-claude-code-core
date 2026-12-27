@@ -78,6 +78,17 @@ results below have not been recalibrated by adding instrumentation.
 - **Pressure policy** (`policy.ts`): `T_n = contextWindow − effectiveReserve`,
   `P = tokens / T_n`; precompute at `preRatio`, propose at `applyRatio`,
   joint feasibility (`POL-09`) before anything starts.
+  `commitWindow: "auto"` (2026-12-27, spec `2026-12-26-context-economics`
+  §2.2 / §3.2; default `"off"`) replaces the two ratios per session with a
+  plan in tokens: force line `T_n − 12K`, window `min(45K, 12% × T_n)`, start
+  point = force line − window − growth p90 of this session's own summary calls
+  (default 17K until three samples exist; a new summary model starts over).
+  POL-09 still gates the plan; when it cannot fit, the static ratios apply.
+  Once the summary is ready the controller waits inside the window for a
+  natural stop — task / run / goal end or a successful commit from the start,
+  a passed test only past the half — and commits at once on the force line.
+  `/smart-compact` status shows the plan; phase rows record `startTokens`,
+  `windowTokens` and `forceTokens`.
 - **Cutpoint** (`cutpoint.ts`): capacity-first window
   `[keep, min(keep + slack, tailMax)]`, host-faithful legality, semantic
   scoring (user/idle-gap/plain-turn/tool-turn + W7/W8 signals). Since
