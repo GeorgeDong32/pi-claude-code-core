@@ -29,7 +29,13 @@ refused, with its reason, origin, validated flag and the debug fields
 `conflictEdit`, `summaryModelFallback`, `ledger`, `cutClass`, `summaryChars`,
 `tokensBefore`/`tokensAfter`, `computeMs`/`applyMs`/`waitedMs` — is an
 `event: "outcome"` row of the same entry, written in `on` and `shadow` (so the
-shadow-mode native-summary audit still lands). A refused or fellthrough row
+shadow-mode native-summary audit still lands). Since 2026-12-27 (spec
+`2026-12-26-context-economics` §5.1) a refused row also carries `failures` (the
+validation failure codes), `attempts` and `summaryModel`; an applied row carries
+`summaryModel` and `commitReason` (the position the commit landed on:
+`task-end` / `run-goal-step` / `git-commit` / `verified` / `forced`), and every
+phase row carries the effective `startTokens` / `forceTokens` in tokens
+(`windowTokens` only when `commitWindow` is `auto`). A refused or fellthrough row
 whose reason is `ledger-self-check-failed` / `ledger-over-budget` also carries
 what the ledger self-check found: `missing` (the first 20
 `tierA-id:` / `tierA-status:` / `tierB:<entryId>` items, ids only — never

@@ -1,5 +1,8 @@
 # PROGRESS
 
+## 2026-12-27 SC 与 OBS 改进（spec `2026-12-26-context-economics.md`，P0–P6）
+
+- **P0 已做（§5.1 补记录字段）**：`types.ts` 新增 `CommitReason`；`signals/commands.ts`（bash `command` + `edit`/`write` 的 `then_run.command` 提取、`git -C … commit` / `jj commit` / `pnpm test|run check|contracts` / `tsc` 识别、工具结果归属与「是否该次调用的最后一条结果」判定）与 `signals/commit-position.ts`（`commitPositionOf`：run/goal 结束 > git 提交成功 > 测试通过 > 一轮结束 > 强制）；`state.ts` 记录 `summaryModel` 并在 refused 行带 `failures`/`attempts`/`summaryModel`、applied 行带 `summaryModel`/`commitReason`；`index.ts` 的 `measure()` 带 `startTokens`/`forceTokens`，proposal 行带 `commitReason`/`cutClass`。契约表 SC-MET-01 / SC-ENT-01 行先登记再写测试；新增 `tests/commit-position.test.ts`（4 例）与 `metrics.test.ts` 2 例。门禁：check 0；vitest 94 文件 1120；node:test compaction 套件 335（+6）；contracts 0。
 ## 2026-12-10 工具面瘦身批（spec `2026-12-10-tool-surface-slimming.md`，依据本机会话审计）
 
 - **Batch 1 已做（T1.1–T1.4）**：`plan_ready` / `pi_review_report` / `get_goal` / `propose_goal_draft` / `TaskList` 迁 `exposure: "codemode"` 并去掉 prompt 元数据，`create_goal` 删除；plan 事件、`/review` 指令、`/goals` 起草提示、bg-shell 报错都带 `tools.<name>(…)` 调用形式；plan 门禁新增 `PLAN_MODE_CODEMODE_TOOLS` 放行名单，goal stop 锁放行只点名 `get_goal` 的脚本，`TaskList` 进 `core-internal` 族。新门禁测试 `test/lib/tool-surface-slimming.test.ts`（TOOL-SURF-01；TOOL-BUDGET-01 以 todo 占位，Batch 3 转正）。契约：README 新增 TOOL-SURF-01 / TOOL-BUDGET-01 两行，XPKG-06 / GOAL-STAB-01 / CORE-FAM-01 / CORE-STAB-01 行同步；SM-03 夹具重标（DEVIATIONS #152）。门禁：check 0；vitest 88 文件 1058 通过（+1 todo）；node:test 7 套 1146 通过；contracts 109 通过 + 4 todo。偏离见 `DEVIATIONS.md` #144–#152。

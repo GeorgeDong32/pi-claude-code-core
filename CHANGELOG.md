@@ -2,6 +2,7 @@
 
 ### Added
 
+- **smart compaction 记录补字段（spec `2026-12-26-context-economics.md` P0）**：`cc-core-compaction-metrics` 的 refused 行带 `failures`（校验失败项码）、`attempts`、`summaryModel`；applied / proposal 行带 `commitReason`（提交落点类别 `task-end` / `run-goal-step` / `git-commit` / `verified` / `forced`）与 `cutClass`；每个 phase 行带本次生效的启动点与强制线 `startTokens` / `forceTokens`。只记数字与固定原因码，不含正文和路径；旧行照常可读。
 - **`bg-shell` 在原生 Windows 上完整可用（跨平台 parity Batch 2）**：`background: true`、超时自动 promote、`TaskOutput` / `TaskStop` / `TaskList`、孤儿清理与日志标记协议（`__CC_BG_EXIT__` / `__CC_BG_GONE__` / `__CC_BG_LIMIT__`）与 POSIX 一致。win32 下由零依赖的 Node runner（`extensions/bg-shell/win32-runner.mjs`）代替 `sh` 包装器，命令经一次性环境变量 `CC_CORE_BG_SPEC` 传入并按 pi 的 `commandTransport`（argv / stdin / `PI_BASH_COMMAND`）交给 shell；进程树用 `taskkill /T /F` 结束；Windows 偶发的 `EPERM` / `EBUSY` / `EACCES` 改名 / 删除带短重试。POSIX 路径不变。
 - **原生 Windows 的路径与安全守卫（跨平台 parity Batch 1）**：自修改守卫 [C4]、CWD 边界、Read/Edit/Write 路径规则与 glob 在 win32 下统一折叠大小写、兼容 `\` 与 `/`（`c:\users\x\.pi\agent\SETTINGS.JSON` 不再绕过）；`~\` 展开；Git Bash 形态的 `HOME`（`/c/Users/…`）在 win32 下回退 `os.homedir()`；bash 命令分析识别 `C:\Tools\rm.exe`、`NUL`、CRLF heredoc 与带引号的 Windows `ssh.exe` 路径；win32 下额外识别盘符路径、`%USERPROFILE%` / `$env:USERPROFILE` 等外逃与敏感路径写法。macOS / Linux 行为不变。
 
