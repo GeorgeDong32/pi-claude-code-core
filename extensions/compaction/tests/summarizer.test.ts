@@ -4,7 +4,7 @@ import { test } from "node:test";
 import { fauxProvider, fauxText, fauxThinking, type AssistantMessage } from "@earendil-works/pi-ai";
 import type { Api, Model } from "@earendil-works/pi-ai";
 
-import { collapseSubCalls, resolveSummaryModel, runSummarizer } from "../summarizer.ts";
+import { collapseSubCalls, resolveSummaryModel, retryHint, runSummarizer, softAcceptable, SUMMARY_TARGET_CHARS } from "../summarizer.ts";
 import type { BuiltPreparation } from "../preparation.ts";
 import type { SubCallRecord } from "../types.ts";
 
@@ -199,4 +199,110 @@ test("SUM-06: resolveSummaryModel — null/unknown → session; small window →
 	assert.equal(direct.model, bigModel as unknown as Model<Api>);
 	assert.equal(direct.fallbackToSession, false);
 	assert.equal(resolveSummaryModel("zai/glm-4.6", undefined, 60_000, session).model, session);
+});
+
+function plainPreparation(): BuiltPreparation {
+	const userMsg = (text: string) => ({ role: "user" as const, content: [fauxText(text)], timestamp: Date.now() });
+	return {
+		firstKeptEntryId: "kept-1",
+		messagesToSummarize: [userMsg(`history content ${"x".repeat(600)}`)],
+		turnPrefixMessages: [],
+		isSplitTurn: false,
+		tokensBefore: 12_345,
+		previousSummary: undefined,
+		fileOps: { read: new Set<string>(), written: new Set<string>(), edited: new Set<string>() },
+		settings: { enabled: true, reserveTokens: 16000, keepRecentTokens: 20000 },
+	};
+}
+
+function summaryOf(chars: number, headings: number): AssistantMessage {
+	const body = `${"## Section\n".repeat(headings)}${"narrative prose ".repeat(Math.ceil(chars / 16))}`.slice(0, Math.max(chars, headings * 11));
+	return assistantOf(body);
+}
+
+function runPlain(responses: Array<() => AssistantMessage>, captured: Captured[]) {
+	const queue = [...responses];
+	return runSummarizer({
+		preparation: plainPreparation(),
+		model: makeModel(),
+		summaryThinking: "off",
+		summaryMaxTokens: 2048,
+		thresholds: thresholds(),
+		signal: new AbortController().signal,
+		transport: {
+			call: async (_model, context) => {
+				const messages = (context as { messages?: Array<{ role?: string; content?: unknown }> }).messages ?? [];
+				const user = messages.find((m) => m.role === "user");
+				captured.push({ userText: typeof user?.content === "string" ? user.content : (user?.content as Array<{ text?: string }> | undefined)?.map((b) => b.text ?? "").join("") ?? "", options: {} });
+				return queue.shift()!();
+			},
+		},
+	});
+}
+
+test("§2.1: the first attempt states the length cap and the merge rule", async () => {
+	const captured: Captured[] = [];
+	const outcome = await runPlain([() => summaryOf(300, 2)], captured);
+	assert.ok(outcome.ok);
+	assert.match(captured[0]!.userText, new RegExp(`under ${SUMMARY_TARGET_CHARS.toLocaleString("en-US")} characters`));
+	assert.match(captured[0]!.userText, /hard limit 40000/);
+	assert.match(captured[0]!.userText, /merge and condense it — do not copy it wholesale/);
+	assert.match(captured[0]!.userText, /most recent request verbatim/);
+});
+
+test("§2.1: the retry hint names the real failure — too long asks to shorten, empty asks to complete", async () => {
+	const long: Captured[] = [];
+	const shortened = await runPlain([() => summaryOf(45_000, 2), () => summaryOf(300, 2)], long);
+	assert.ok(shortened.ok);
+	const retry = long[1]!.userText;
+	assert.match(retry, /TOO LONG \(over 40000 characters\)/);
+	assert.match(retry, /Shorten it/);
+	assert.doesNotMatch(retry, /empty, truncated or reasoning-only/);
+
+	const empty: Captured[] = [];
+	const filled = await runPlain([() => reasoningOnly(400), () => summaryOf(300, 2)], empty);
+	assert.ok(filled.ok);
+	assert.match(empty[1]!.userText, /empty, truncated or reasoning-only/);
+	assert.doesNotMatch(empty[1]!.userText, /TOO LONG/);
+});
+
+test("§2.1: soft gates accept after the retry and are recorded; hard gates and 1.5× overflow still refuse", async () => {
+	const headingless = () => summaryOf(300, 0);
+	const softHeadings = await runPlain([headingless, headingless], []);
+	assert.ok(softHeadings.ok);
+	assert.equal(softHeadings.retried, true);
+	assert.deepEqual(softHeadings.softFailures, ["assembled:headings"]);
+
+	const slightlyLong = () => summaryOf(45_000, 2);
+	const softLength = await runPlain([slightlyLong, slightlyLong], []);
+	assert.ok(softLength.ok);
+	assert.deepEqual(softLength.softFailures, ["assembled:max-length"]);
+
+	const tooLong = await runPlain([() => summaryOf(61_000, 2), () => summaryOf(61_000, 2)], []);
+	assert.ok(!tooLong.ok);
+	assert.equal(tooLong.reason, "validation");
+	assert.deepEqual(tooLong.failures, ["assembled:max-length"]);
+	assert.equal(tooLong.attempts, 2);
+
+	const listing = () => assistantOf("<read-files>\n/a.ts\n</read-files>\n\n<modified-files>\n/b.ts\n</modified-files>");
+	const listingOnly = await runPlain([listing, listing], []);
+	assert.ok(!listingOnly.ok);
+	assert.ok("failures" in listingOnly && listingOnly.failures.includes("assembled:file-listing-only"));
+
+	const mixed = await runPlain([headingless, () => reasoningOnly(300)], []);
+	assert.ok(!mixed.ok, "a hard gate alongside a soft one still refuses");
+});
+
+test("§2.1: softAcceptable and retryHint are pure", () => {
+	const t = thresholds();
+	assert.equal(softAcceptable(["assembled:headings"], "## a\nprose ".repeat(10), t), true);
+	assert.equal(softAcceptable(["assembled:max-length"], "x".repeat(60_000), t), true);
+	assert.equal(softAcceptable(["assembled:max-length"], "x".repeat(60_001), t), false);
+	assert.equal(softAcceptable(["assembled:max-length", "sub:stopReason"], "x".repeat(1000), t), false);
+	assert.equal(softAcceptable(["assembled:headings"], "<read-files>\n/a\n</read-files>", t), false);
+	assert.equal(softAcceptable([], "x".repeat(1000), t), false);
+	assert.match(retryHint(["assembled:max-length"], t), /Shorten/);
+	assert.match(retryHint(["sub:reasoning-only"], t), /empty, truncated or reasoning-only/);
+	assert.match(retryHint(["assembled:headings"], t), /section headings/);
+	assert.match(retryHint(["assembled:split-missing-section"], t), /failed validation/);
 });

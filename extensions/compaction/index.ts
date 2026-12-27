@@ -232,6 +232,7 @@ export default function compactionController(pi: ExtensionAPI): void {
 					runtime.onComputeFailed("no-threshold");
 					return;
 				}
+				const pressureBefore = pressureOf(ctx);
 				const feasibility = jointFeasibility({
 					tn,
 					keepRecentTokens: keep,
@@ -251,7 +252,7 @@ export default function compactionController(pi: ExtensionAPI): void {
 					signals: [runClosedSignal, goalStepSignal, gitCommitSignal, verifiedSignal],
 				});
 				if (cut.status === "infeasible") {
-					runtime.onComputeFailed("infeasible-cut");
+					runtime.onComputeFailed("infeasible-cut", {}, pressureBefore !== null ? pressureBefore / tn : null);
 					return;
 				}
 				const previous = getLatestCompactionEntry(ctx.sessionManager.getBranch());
@@ -262,7 +263,7 @@ export default function compactionController(pi: ExtensionAPI): void {
 					previousSummaryNarrative: previous ? stripLedgerBlock(previous.summary) : undefined,
 				});
 				if (!preparation) {
-					runtime.onComputeFailed("nothing-to-summarize");
+					runtime.onComputeFailed("nothing-to-summarize", {}, pressureBefore !== null ? pressureBefore / tn : null);
 					return;
 				}
 				let closedIds: string[] | undefined;
@@ -289,6 +290,7 @@ export default function compactionController(pi: ExtensionAPI): void {
 				}
 				const summaryModel = (resolution.model ?? ctx.model)!;
 				const summaryModelId = runtime.summaryModelOf(summaryModel);
+				const pressure = pressureOf(ctx);
 				const outcome: SummarizerOutcome = await runSummarizer({
 					preparation,
 					model: summaryModel,
@@ -312,7 +314,7 @@ export default function compactionController(pi: ExtensionAPI): void {
 						summaryModel: summaryModelId,
 						...("failures" in outcome ? { failures: outcome.failures } : {}),
 						...("attempts" in outcome ? { attempts: outcome.attempts } : {}),
-					});
+					}, pressure !== null && tn ? pressure / tn : null);
 					return;
 				}
 				const snapshot: PrecomputedSnapshot = {
@@ -328,13 +330,19 @@ export default function compactionController(pi: ExtensionAPI): void {
 					computeMs: Date.now() - started,
 					summaryModelFallback: resolution.fallbackToSession || undefined,
 					summaryModel: summaryModelId,
+					...(outcome.softFailures !== undefined ? { softFailures: outcome.softFailures } : {}),
 				});
 				if (runtime.snapshot === snapshot) {
-					measure(ctx, "compute-ready", { cycleId, elapsedMs: Date.now() - started, summaryModel: summaryModelId });
+					measure(ctx, "compute-ready", {
+						cycleId, elapsedMs: Date.now() - started, summaryModel: summaryModelId,
+						...(outcome.softFailures !== undefined ? { softAccepted: true } : {}),
+					});
 				}
 			} catch {
 				if (generation !== runtime.state.generation) return;
-				runtime.onComputeFailed("compute-error");
+				const pressureNow = pressureOf(ctx);
+				const tnNow = thresholdOf(ctx).tn;
+				runtime.onComputeFailed("compute-error", {}, pressureNow !== null && tnNow ? pressureNow / tnNow : null);
 			}
 		})();
 		inFlight = { controller, generation, promise };

@@ -163,7 +163,7 @@ export type PolicyEvent =
 	  }
 	| { type: "compute-ok" }
 	| { type: "propose"; P: number | null; applySafe: boolean; prechecksPassed: boolean; proposalNonce?: string }
-	| { type: "compute-failed"; retryExhausted: boolean }
+	| { type: "compute-failed"; retryExhausted: boolean; P?: number | null }
 	| { type: "discard"; reason: DiscardReason }
 	| { type: "reconcile-committed" }
 	| { type: "reconcile-lost"; reason: DiscardReason }
@@ -252,9 +252,9 @@ export function evaluate(
 			if (state.phase === "ready") {
 				return event.isApplyPoint ? propose(next, event, settings) : { state: next, action: { type: "none" } };
 			}
-			if (next.refusedCooldownTurns > 0 || next.precomputeGapTurns > 0) {
-				return { state: next, action: { type: "none" } };
-			}
+			const waitingForTurns = next.refusedCooldownTurns > 0 || next.precomputeGapTurns > 0;
+			const waitingForPressure = state.refusedUntilP === undefined || event.P === null || event.P < state.refusedUntilP;
+			if (waitingForTurns && waitingForPressure) return { state: next, action: { type: "none" } };
 			if (event.P === null) return { state: next, action: { type: "none" } };
 			if (!event.mayCompute) return { state: next, action: { type: "none" } };
 			if (event.P >= settings.precomputeRatio) {
@@ -278,22 +278,27 @@ export function evaluate(
 
 		case "compute-ok":
 			if (state.phase !== "computing") return { state, action: { type: "none" } };
-			return { state: { ...state, phase: "ready" }, action: { type: "none" } };
+			return { state: { ...state, phase: "ready", refusedUntilP: undefined }, action: { type: "none" } };
 
 		case "compute-failed": {
 			if (state.phase !== "computing") return { state, action: { type: "none" } };
 			if (!event.retryExhausted) return { state, action: { type: "none" } };
 			const refusals = state.refusals + 1;
+			// Halfway to the force line the controller may try again even inside the turn cooldown.
+			const untilP = typeof event.P === "number" && Number.isFinite(event.P) && event.P < settings.applyRatio
+				? event.P + (settings.applyRatio - event.P) / 2
+				: undefined;
 			return {
 				state: {
 					...state,
 					phase: "refused",
 					refusedCooldownTurns: settings.refusedCooldownTurns,
+					...(untilP !== undefined ? { refusedUntilP: untilP } : {}),
 					refusals,
 					degraded: state.degraded || refusals >= settings.degradeAfterRefusals,
 					lastOutcome: { outcome: "refused", atTurn: state.turns },
 				},
-				action: { type: "refuse", cooldownTurns: settings.refusedCooldownTurns },
+				action: { type: "refuse", cooldownTurns: settings.refusedCooldownTurns, ...(untilP !== undefined ? { untilP } : {}) },
 			};
 		}
 
@@ -311,11 +316,15 @@ export function evaluate(
 
 		case "reconcile-committed":
 			if (state.phase !== "proposed") return { state, action: { type: "none" } };
+			// A successful commit clears the refusal count: degrade counts consecutive failures only.
 			return {
 				state: {
 					...state,
 					phase: "idle",
 					proposalId: undefined,
+					refusals: 0,
+					refusedCooldownTurns: 0,
+					refusedUntilP: undefined,
 					lastOutcome: { outcome: "applied", atTurn: state.turns },
 				},
 				action: { type: "none" },

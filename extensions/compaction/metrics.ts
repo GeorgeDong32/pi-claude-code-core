@@ -24,6 +24,7 @@ export interface CompactionPhaseMetric extends CompactionMetricBase {
 	commitReason?: CommitReason;
 	cutClass?: string;
 	summaryModel?: string;
+	softAccepted?: boolean;
 	cycleId?: string;
 	attemptId?: string;
 	reason?: "threshold" | "overflow" | "manual";
@@ -60,6 +61,7 @@ export interface CompactionOutcomeMetric extends CompactionMetricBase {
 	attempts?: number;
 	summaryModel?: string;
 	commitReason?: CommitReason;
+	softAccepted?: boolean;
 }
 
 export type CompactionMetric = CompactionPhaseMetric | CompactionOutcomeMetric;

@@ -3,7 +3,7 @@ import { completeSimple } from "@earendil-works/pi-ai/compat";
 import type { AssistantMessage, Usage } from "@earendil-works/pi-ai/compat";
 import type { Api, Model } from "@earendil-works/pi-ai";
 import type { CompactionSettings } from "./settings.ts";
-import { classifySubCall, validateAssembled, validateSubCall, type ValidationThresholds } from "./validate.ts";
+import { classifySubCall, isPureFileListing, validateAssembled, validateSubCall, type ValidationThresholds } from "./validate.ts";
 import { computeFileLists, formatFileOperations, type BuiltPreparation } from "./preparation.ts";
 import type { SubCallKind, SubCallRecord } from "./types.ts";
 
@@ -29,6 +29,38 @@ export interface SummarizerOptions {
 	transport?: SummarizerTransport;
 }
 
+export const SUMMARY_TARGET_CHARS = 20_000;
+export const SOFT_LENGTH_FACTOR = 1.5;
+const SOFT_FAILURES = new Set(["assembled:headings", "assembled:max-length"]);
+const EMPTY_FAILURES = new Set(["assembled:file-listing-only", "assembled:narrative", "sub:reasoning-only", "sub:narrative", "sub:stopReason"]);
+
+/** A summary that only misses a soft gate (few headings, or at most 1.5× the
+ * cap) is accepted after the retry so a near-miss never costs the wait of a
+ * native compaction; the gates are recorded with the cycle. */
+export function softAcceptable(failures: readonly string[], summary: string, thresholds: ValidationThresholds): boolean {
+	const codes = failures.map((f) => f.replace(/\[\d+\]$/, ""));
+	if (codes.length === 0 || !codes.every((f) => SOFT_FAILURES.has(f))) return false;
+	const text = summary.trim();
+	if (text.length === 0 || isPureFileListing(text) || text.length < thresholds.minNarrativeChars) return false;
+	return !codes.includes("assembled:max-length") || text.length <= SOFT_LENGTH_FACTOR * thresholds.maxSummaryChars;
+}
+
+/** The retry prompt names what actually went wrong, so the model shortens a
+ * long summary instead of being told to write more. */
+export function retryHint(failures: readonly string[], thresholds: ValidationThresholds): string {
+	const codes = failures.map((f) => f.replace(/\[\d+\]$/, ""));
+	if (codes.includes("assembled:max-length")) {
+		return `Your previous attempt was TOO LONG (over ${thresholds.maxSummaryChars} characters). Shorten it to under ${SUMMARY_TARGET_CHARS.toLocaleString("en-US")} characters: merge the previous summary, drop detail, keep open work, decisions and next steps.`;
+	}
+	if (codes.some((f) => EMPTY_FAILURES.has(f))) {
+		return "CRITICAL: your previous attempt was empty, truncated or reasoning-only. You MUST output a complete summary with at least two markdown section headings and substantive narrative prose.";
+	}
+	if (codes.includes("assembled:headings")) {
+		return "Your previous attempt lacked markdown section headings; use the required section headings.";
+	}
+	return "Your previous attempt failed validation; output a complete, concise summary in the required format.";
+}
+
 export type SummarizerOutcome =
 	| {
 			ok: true;
@@ -36,6 +68,7 @@ export type SummarizerOutcome =
 			usage?: Usage;
 			subCalls: SubCallRecord[];
 			retried: boolean;
+			softFailures?: string[];
 	  }
 	| { ok: false; reason: "validation"; failures: string[]; attempts: number }
 	| { ok: false; reason: "error"; error: string; attempts: number }
@@ -106,18 +139,17 @@ export function createStreamFnWrapper(
 	};
 }
 
-function customInstructions(closedIds: string[] | undefined, hardened: boolean): string | undefined {
+function customInstructions(closedIds: string[] | undefined, thresholds: ValidationThresholds, previousFailures?: readonly string[]): string | undefined {
 	const closed = (closedIds ?? []).filter((id) => id.length > 0).slice(0, 40);
 	const lines = [
 		"Create a structured checkpoint summary of the work so far.",
 		"Focus on: open work and its current state, decisions made and their rationale, open questions.",
+		`Keep the whole summary under ${SUMMARY_TARGET_CHARS.toLocaleString("en-US")} characters (hard limit ${thresholds.maxSummaryChars}). If a previous summary is given, merge and condense it — do not copy it wholesale.`,
 		"Do NOT re-narrate completed item ids — list them at most as one-line completions.",
 		"Quote the user's most recent request verbatim and state which step of it was reached.",
 	];
 	if (closed.length > 0) lines.push(`Already completed (do not re-narrate): ${closed.join(", ")}.`);
-	if (hardened) {
-		lines.push("CRITICAL: your previous attempt was empty, truncated or reasoning-only. You MUST output a complete summary with at least two markdown section headings and substantive narrative prose.");
-	}
+	if (previousFailures && previousFailures.length > 0) lines.push(retryHint(previousFailures, thresholds));
 	return lines.join("\n");
 }
 
@@ -130,6 +162,9 @@ export async function runSummarizer(input: SummarizerOptions): Promise<Summarize
 	const dropReasoning = input.summaryThinking === "off";
 	let attempts = 0;
 	let lastFailures: string[] = [];
+	let lastSummary = "";
+	let lastUsage: Usage | undefined;
+	let lastSubCalls: SubCallRecord[] = [];
 	while (attempts < 2) {
 		if (input.signal.aborted) return { ok: false, reason: "aborted" };
 		attempts += 1;
@@ -145,7 +180,7 @@ export async function runSummarizer(input: SummarizerOptions): Promise<Summarize
 				input.model,
 				input.apiKey,
 				input.headers,
-				customInstructions(input.closedIds, attempts > 1),
+				customInstructions(input.closedIds, input.thresholds, attempts > 1 ? lastFailures : undefined),
 				input.signal,
 				input.summaryThinking === "default" ? undefined : input.summaryThinking,
 				wrapper as never,
@@ -170,11 +205,17 @@ export async function runSummarizer(input: SummarizerOptions): Promise<Summarize
 				return { ok: true, summary: withMergedFileLists(result.summary, input.preparation), usage: result.usage, subCalls, retried: attempts > 1 };
 			}
 			lastFailures = failures;
+			lastSummary = result.summary;
+			lastUsage = result.usage;
+			lastSubCalls = subCalls;
 			if (input.signal.aborted) return { ok: false, reason: "aborted" };
 		} catch (error) {
 			if (input.signal.aborted) return { ok: false, reason: "aborted" };
 			return { ok: false, reason: "error", error: error instanceof Error ? error.message : String(error), attempts };
 		}
+	}
+	if (softAcceptable(lastFailures, lastSummary, input.thresholds)) {
+		return { ok: true, summary: withMergedFileLists(lastSummary, input.preparation), usage: lastUsage, subCalls: lastSubCalls, retried: attempts > 1, softFailures: lastFailures };
 	}
 	return { ok: false, reason: "validation", failures: lastFailures, attempts };
 }

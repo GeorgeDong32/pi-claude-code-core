@@ -364,3 +364,54 @@ test("A2 rework R4: served event — ready→idle+gap; other phases unchanged (t
 	d = evaluate({ ...d.state, precomputeGapTurns: 0 }, boundary({ P: 0.61 }), SETTINGS);
 	assert.equal(d.action.type, "start-computing");
 });
+
+test("§2.1: a refusal may retry halfway to the force line even inside the turn cooldown", () => {
+	let state = initialState();
+	state = evaluate(state, boundary({ P: 0.65 }), SETTINGS).state;
+	assert.equal(state.phase, "computing");
+	const refused = evaluate(state, { type: "compute-failed", retryExhausted: true, P: 0.65 }, SETTINGS);
+	assert.equal(refused.action.type, "refuse");
+	assert.equal(refused.state.refusedCooldownTurns, 15);
+	assert.equal(refused.state.refusedUntilP, 0.7);
+	state = refused.state;
+	// Still inside the turn cooldown and below the midpoint: wait.
+	state = evaluate(state, boundary({ P: 0.66 }), SETTINGS).state;
+	assert.equal(state.phase, "refused");
+	assert.equal(state.refusedCooldownTurns, 14);
+	// Midpoint reached with 14 cooldown turns left: compute again, so one more try always precedes the force line.
+	const again = evaluate(state, boundary({ P: 0.7 }), SETTINGS);
+	assert.equal(again.action.type, "start-computing");
+	assert.equal(again.state.phase, "computing");
+	// Without pressure information the plain turn cooldown applies.
+	let blind = evaluate(initialState(), boundary({ P: 0.65 }), SETTINGS).state;
+	blind = evaluate(blind, { type: "compute-failed", retryExhausted: true, P: null }, SETTINGS).state;
+	assert.equal(blind.refusedUntilP, undefined);
+	assert.equal(evaluate(blind, boundary({ P: 0.74 }), SETTINGS).action.type, "none");
+	// At or past the force line there is no midpoint to wait for.
+	let late = evaluate(initialState(), boundary({ P: 0.65 }), SETTINGS).state;
+	late = evaluate(late, { type: "compute-failed", retryExhausted: true, P: 0.76 }, SETTINGS).state;
+	assert.equal(late.refusedUntilP, undefined);
+});
+
+test("§2.1: a successful commit clears the refusal count; only consecutive refusals degrade", () => {
+	let state = initialState();
+	state = evaluate(state, boundary({ P: 0.65 }), SETTINGS).state;
+	state = evaluate(state, { type: "compute-failed", retryExhausted: true, P: 0.65 }, SETTINGS).state;
+	assert.equal(state.refusals, 1);
+	state = evaluate(state, boundary({ P: 0.7 }), SETTINGS).state;
+	state = evaluate(state, { type: "compute-failed", retryExhausted: true, P: 0.7 }, SETTINGS).state;
+	assert.equal(state.refusals, 2);
+	// A clean cycle in between (past the 0.725 midpoint of the second refusal).
+	state = evaluate(state, boundary({ P: 0.73 }), SETTINGS).state;
+	state = evaluate(state, { type: "compute-ok" }, SETTINGS).state;
+	state = evaluate(state, boundary({ P: 0.76, isApplyPoint: true }), SETTINGS).state;
+	assert.equal(state.phase, "proposed");
+	state = evaluate(state, { type: "reconcile-committed" }, SETTINGS).state;
+	assert.equal(state.refusals, 0);
+	assert.equal(state.refusedUntilP, undefined);
+	assert.equal(state.degraded, false);
+	state = evaluate(state, boundary({ P: 0.65 }), SETTINGS).state;
+	state = evaluate(state, { type: "compute-failed", retryExhausted: true, P: 0.65 }, SETTINGS).state;
+	assert.equal(state.refusals, 1, "counted from zero again after the commit");
+	assert.equal(state.degraded, false);
+});

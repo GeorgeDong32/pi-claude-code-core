@@ -11,7 +11,7 @@ import type { CommitReason, ControllerState, CycleOutcome, DiscardReason, Precom
 /** What the runtime reports when a cycle ends; the controller writes it as an
  * `event: "outcome"` row of the single compaction metrics log. */
 export type CompactionOutcomeFields = Omit<CompactionOutcomeMetric, "event" | "v" | "at" | "proposalId">;
-export type LedgerSelfCheckDetail = Pick<CompactionOutcomeFields, "missing" | "missingTotal" | "ledgerChars" | "ledger" | "degradationLevel" | "failures" | "attempts" | "summaryModel" | "summaryModelFallback">;
+export type LedgerSelfCheckDetail = Pick<CompactionOutcomeFields, "missing" | "missingTotal" | "ledgerChars" | "ledger" | "degradationLevel" | "failures" | "attempts" | "summaryModel" | "summaryModelFallback" | "softAccepted">;
 
 export interface SessionRuntimeDeps {
 	settings: CompactionSettings;
@@ -37,6 +37,7 @@ export class SessionRuntime {
 	computeMs: number | undefined;
 	summaryModelFallback = false;
 	summaryModel: string | undefined;
+	softFailures: string[] | undefined;
 	conflictEditTotal = 0;
 	overrideTotal = 0;
 
@@ -75,7 +76,7 @@ export class SessionRuntime {
 		return typeof record.provider === "string" ? `${record.provider}/${record.id}` : record.id;
 	}
 
-	onComputeSucceeded(snapshot: PrecomputedSnapshot, meta: { computeMs?: number; summaryModelFallback?: boolean; summaryModel?: string } = {}) {
+	onComputeSucceeded(snapshot: PrecomputedSnapshot, meta: { computeMs?: number; summaryModelFallback?: boolean; summaryModel?: string; softFailures?: string[] } = {}) {
 		if (snapshot.generation !== this.state.generation) return;
 		const decision = evaluate(this.state, { type: "compute-ok" }, this.policySettings());
 		this.state = decision.state;
@@ -84,11 +85,12 @@ export class SessionRuntime {
 			this.computeMs = meta.computeMs;
 			this.summaryModelFallback = meta.summaryModelFallback ?? false;
 			this.summaryModel = meta.summaryModel;
+			this.softFailures = meta.softFailures;
 		}
 	}
 
-	onComputeFailed(reason: string, detail: LedgerSelfCheckDetail = {}) {
-		const decision = evaluate(this.state, { type: "compute-failed", retryExhausted: true }, this.policySettings());
+	onComputeFailed(reason: string, detail: LedgerSelfCheckDetail = {}, P: number | null = null) {
+		const decision = evaluate(this.state, { type: "compute-failed", retryExhausted: true, P }, this.policySettings());
 		this.state = decision.state;
 		this.emit({
 			outcome: "refused",
@@ -147,11 +149,13 @@ export class SessionRuntime {
 				computeMs: this.computeMs,
 				summaryModel: this.summaryModel,
 				summaryModelFallback: this.summaryModelFallback || undefined,
+				...(this.softFailures !== undefined ? { failures: this.softFailures, softAccepted: true } : {}),
 				conflictEdit: result.conflictEdits,
 			});
 			this.computeMs = undefined;
 			this.summaryModelFallback = false;
 			this.summaryModel = undefined;
+			this.softFailures = undefined;
 			return;
 		}
 		const decision = evaluate(this.state, { type: "reconcile-lost", reason: result.lostReason ?? "dropped" }, this.policySettings());

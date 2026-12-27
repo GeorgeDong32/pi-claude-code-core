@@ -77,6 +77,9 @@ export interface ControllerState {
 	proposalId?: string;
 	refusedCooldownTurns: number;
 	precomputeGapTurns: number;
+	/** Pressure at which a refused controller may compute again even if the turn
+	 * cooldown has not elapsed, so one more try always fits before the force line. */
+	refusedUntilP?: number;
 	refusals: number;
 	conflictEdits: number;
 	degraded: boolean;
@@ -94,7 +97,7 @@ export type PolicyAction =
 	| { type: "none" }
 	| { type: "start-computing" }
 	| { type: "propose"; proposalId: string }
-	| { type: "refuse"; cooldownTurns: number }
+	| { type: "refuse"; cooldownTurns: number; untilP?: number }
 	| { type: "discard"; reason: DiscardReason }
 	| { type: "mark-infeasible"; neededTn?: number }
 	| { type: "reset" };
