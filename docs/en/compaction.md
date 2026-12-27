@@ -100,14 +100,21 @@ results below have not been recalibrated by adding instrumentation.
   conflict-edit audit.
 - **Ledger** (`ledger/`): deterministic, regenerated at apply time, budget
   12 000 chars with a six-step degradation ladder and a Tier A/B self-check.
-  Beyond `maxDirectiveLines` (100) the oldest normal directives are dropped
-  with a `+N older directives — originals remain in the session file` line;
-  standing directives are listed first, so they are dropped only if they
-  alone exceed the cap. The self-check covers what was rendered, not what the
-  cap dropped. (Until 2026-12-17 it demanded the dropped lines too, so a
-  session whose carried + fresh directives passed 100 was refused on every
-  boundary until a native compaction — the dominant field failure of the O2
-  trial: 12 refusals and 2 threshold fallbacks across two machines.)
+  Since 2026-12-27 (spec `2026-12-26-context-economics` §3.3) the
+  `## Directives (verbatim)` section lists only the compressed region's own
+  user messages, newest first, verbatim, within `directivesMax` (5 000 chars)
+  and `maxDirectiveLines`; there is no classification and nothing is carried
+  from the previous summary (cross-session rules live in `AGENTS.md` / rules,
+  and the narrative's "Constraints & Preferences" covers this session). Older
+  messages collapse into one line naming the session file and preferring
+  `session_recall` (ask mode prompts for reads outside the cwd,
+  `session_recall` does not). rex-flow dispatch texts and pasted templates
+  are filtered out. The block stays `v="1"` and the heading is unchanged, so
+  older session files read the same; the self-check covers what was rendered.
+  (Until 2026-12-17 it demanded the dropped lines too, so a session whose
+  carried + fresh directives passed 100 was refused on every boundary until a
+  native compaction — the dominant field failure of the O2 trial: 12 refusals
+  and 2 threshold fallbacks across two machines.)
 - **Fallback** (`fallback.ts`): `session_before_compact` supply leg under a
   single total deadline; native summaries are audited (FB-08), never
   intercepted.
