@@ -258,7 +258,8 @@ export async function createCompactionHost(options: HostOptions = {}): Promise<C
 			pi.registerTool({
 				name: "bash",
 				parameters: { type: "object", properties: { command: { type: "string" } }, required: ["command"] },
-				execute: async (args: { command?: string }) => {
+				// pi calls execute(toolCallId, params, signal, onUpdate, ctx).
+				execute: async (_toolCallId: unknown, args: { command?: string }) => {
 					const reply = answer(args?.command ?? "");
 					return { content: [{ type: "text", text: reply.text }], details: {}, isError: reply.isError ?? false };
 				},
@@ -268,7 +269,7 @@ export async function createCompactionHost(options: HostOptions = {}): Promise<C
 			pi.registerTool({
 				name: "sc_probe_tool",
 				parameters: { type: "object", properties: { value: { type: "string" } } },
-				execute: async (args: { value?: string }) => ({
+				execute: async (_toolCallId: unknown, args: { value?: string }) => ({
 					probe: "ok",
 					echo: args?.value ?? "",
 				}) as never,

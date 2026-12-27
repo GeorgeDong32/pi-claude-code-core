@@ -114,6 +114,39 @@ describe("SC §2.3: /smart-compact now tells the truth (SC-CMD-NOW)", () => {
 });
 
 describe("SC §2.3: a model switch to a smaller window (SC-CMD-NOW)", () => {
+	it("model_select launches on the window plan only under commitWindow auto; off keeps the static ratio", async () => {
+		// Before the switch: Tn 98K, window start 57K, static start 88K — 14 turns stay below both.
+		// After the switch to a 47K window: Tn 45K, window start 10.6K (reached), static start 40.5K (not).
+		const run = async (commitWindow: "off" | "auto") => {
+			const host = await createCompactionHost({
+				model: { contextWindow: 100_000, maxTokens: 4_000 },
+				settingsOverrides: { compaction: { enabled: true, reserveTokens: 2_000, keepRecentTokens: 200 } },
+				controllerSettings: { ...SETTINGS, targetPostRatio: 0.6, commitWindow },
+				probe: { registerTestTool: true },
+			});
+			try {
+				host.faux.setResponses([...Array.from({ length: 14 }, () => grow(3000)).flat(), GOOD_SUMMARY]);
+				for (let i = 0; i < 14; i += 1) await host.session.prompt(`turn ${i}`);
+				const before = metricRows(host).filter((row) => row.event === "compute-start").length;
+				const tokens = host.session.getContextUsage()?.tokens ?? 0;
+				const base = host.faux.getModel() as unknown as Record<string, unknown>;
+				expect(await host.session.setModel({ ...base, id: `faux-${commitWindow}`, contextWindow: 47_000 } as never)).not.toBe(false);
+				await new Promise((resolve) => setTimeout(resolve, 400));
+				return { before, tokens, after: metricRows(host).filter((row) => row.event === "compute-start").length };
+			} finally {
+				host.cleanup();
+			}
+		};
+		const off = await run("off");
+		const auto = await run("auto");
+		expect(off.before).toBe(0);
+		expect(off.tokens).toBeGreaterThan(11_000);
+		expect(off.tokens).toBeLessThan(40_500);
+		expect(off.after, "commitWindow off: the static ratio decides, nothing starts").toBe(0);
+		expect(auto.before).toBe(0);
+		expect(auto.after, "commitWindow auto: the switch puts the context past the window start").toBe(1);
+	});
+
 	it("the pre-switch model writes only the first summary; the next one uses the current model", async () => {
 		const host = await createCompactionHost({ model: WINDOW, settingsOverrides: PI, controllerSettings: SETTINGS, probe: { fakeBash: () => ({ text: "(no output)" }) } });
 		try {

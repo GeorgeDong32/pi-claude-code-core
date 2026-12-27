@@ -46,7 +46,10 @@ export async function readSessions(paths, sinceMs = 0) {
 				if (!line.trim()) continue;
 				try {
 					const entry = JSON.parse(line);
-					if (sinceMs > 0 && typeof entry.timestamp === "string" && Date.parse(entry.timestamp) < sinceMs) continue;
+					// The session header and the model baseline precede any timestamped row; keep them
+					// across a --since cut or the session id (and the OBS grouping) would be lost.
+					const baseline = entry.type === "session" || entry.type === "model_change";
+					if (!baseline && sinceMs > 0 && typeof entry.timestamp === "string" && Date.parse(entry.timestamp) < sinceMs) continue;
 					entries.push(entry);
 				} catch { /* torn tail */ }
 			}
@@ -108,6 +111,8 @@ export function buildScReport({ sessions, obsSessions }) {
 		const touched = new Set();
 		const cycles = new Map();
 		const cycleByProposal = new Map();
+		const finishedCycles = [];
+		let lastAppliedAwaitingEntry = null;
 		const pendingApplied = [];
 		const pendingOutcomes = [];
 		const fallbacks = new Map();
@@ -117,10 +122,8 @@ export function buildScReport({ sessions, obsSessions }) {
 		const finish = (cycle, outcome) => {
 			if (cycle.finished) return;
 			cycle.finished = true;
-			const m = stats(cycle.model);
-			const post = outcome.tokensAfter ?? cycle.appliedPhase?.estPostTokens;
-			if (post !== undefined) m.postTokens.push(post);
-			if (outcome.summaryChars !== undefined) m.summaryTokens.push(Math.ceil(outcome.summaryChars / 4));
+			cycle.outcome = outcome;
+			finishedCycles.push(cycle);
 		};
 		const pair = () => {
 			while (pendingApplied.length > 0 && pendingOutcomes.length > 0) finish(pendingApplied.shift(), pendingOutcomes.shift());
@@ -139,7 +142,11 @@ export function buildScReport({ sessions, obsSessions }) {
 					if (awaitingPost) {
 						const usage = message.usage;
 						const context = usage ? (usage.input ?? 0) + (usage.cacheRead ?? 0) + (usage.cacheWrite ?? 0) : 0;
-						if (context > 0) { m.postTokens.push(context); awaitingPost = false; }
+						if (context > 0) {
+							m.postTokens.push(context);
+							if (awaitingPost.cycle) awaitingPost.cycle.postRecorded = true;
+							awaitingPost = null;
+						}
 					}
 					for (const block of Array.isArray(message.content) ? message.content : []) {
 						if (block?.type !== "toolCall") continue;
@@ -161,6 +168,7 @@ export function buildScReport({ sessions, obsSessions }) {
 			if (entry.type === "custom") {
 				const row = entry.data ?? {};
 				if (entry.customType === "cc-core-compaction") {
+					if (row.outcome === "served") m.suppliedNative += 1;
 					if (row.outcome === "applied" && row.origin === "precompute") { pendingOutcomes.push(row); pair(); }
 					continue;
 				}
@@ -171,9 +179,9 @@ export function buildScReport({ sessions, obsSessions }) {
 						bump(m.refusalReasons, row.reason ?? "unknown");
 						for (const failure of row.failures ?? []) bump(m.refusalFailures, failure);
 					}
-					if (row.origin === "precompute" && row.outcome === "fell-through") m.fellThrough += 1;
+					if (row.origin === "precompute" && row.outcome === "fellthrough") m.fellThrough += 1;
 					if (row.outcome === "discarded" && row.origin === "native") m.discardedNative += 1;
-					if (row.outcome === "supplied") m.suppliedNative += 1;
+					if (row.outcome === "served") m.suppliedNative += 1;
 					if (row.outcome === "applied" && row.origin === "precompute") {
 						const cycle = row.cycleId ? cycles.get(row.cycleId) : row.proposalId ? cycleByProposal.get(row.proposalId) : undefined;
 						if (cycle?.appliedPhase) {
@@ -199,6 +207,7 @@ export function buildScReport({ sessions, obsSessions }) {
 				if (cycle && row.event === "applied") {
 					m.applied += 1;
 					cycle.appliedPhase = row;
+					lastAppliedAwaitingEntry = cycle;
 					if (cycle.readyAt !== null && row.at) m.readyWaitMs.push(row.at - cycle.readyAt);
 					if (cycle.outcome) finish(cycle, cycle.outcome);
 					else pendingApplied.push(cycle);
@@ -215,14 +224,29 @@ export function buildScReport({ sessions, obsSessions }) {
 				}
 			}
 			if (entry.type === "compaction") {
-				// A split turn (口径 of research local_sc_cut.py): the summary carries the
-				// "Turn Context (split turn)" section the summarizer adds when the cut fell inside a tool loop.
+				// The compaction entry is the authority for post-compaction length: its summary, then
+				// the context size of the first assistant message after it (outcome rows only fill in
+				// for a cycle whose entry never arrived).
 				const summary = typeof entry.summary === "string" ? entry.summary : "";
 				m.compactions += 1;
 				if (summary.includes("Turn Context (split turn)")) m.split += 1;
 				m.summaryTokens.push(Math.ceil(summary.length / 4));
-				awaitingPost = true;
+				awaitingPost = { model };
+				if (lastAppliedAwaitingEntry) {
+					lastAppliedAwaitingEntry.entry = entry;
+					awaitingPost.cycle = lastAppliedAwaitingEntry;
+					lastAppliedAwaitingEntry = null;
+				}
 			}
+		}
+		// A cycle whose compaction entry never arrived, or whose entry no assistant message followed,
+		// falls back to its outcome / applied row for the post-compaction size.
+		for (const cycle of finishedCycles) {
+			if (cycle.postRecorded) continue;
+			const m = stats(cycle.model);
+			const post = cycle.outcome.tokensAfter ?? cycle.appliedPhase?.estPostTokens;
+			if (post !== undefined) m.postTokens.push(post);
+			if (!cycle.entry && cycle.outcome.summaryChars !== undefined) m.summaryTokens.push(Math.ceil(cycle.outcome.summaryChars / 4));
 		}
 		// Repeated reads: a read of a path this session had already read (attributed to the re-reading model).
 		const seenPaths = new Set();
@@ -304,7 +328,7 @@ export function renderScReport(rows) {
 	for (const r of rows) {
 		lines.push(`== ${r.model} (${r.sessions} sessions)`);
 		if (r.cycles.started || r.summaryTokens.p50 !== null) {
-			lines.push(`   cycles ${r.cycles.started} · applied ${r.cycles.applied} · refused ${r.cycles.refused} (${n(r.cycles.refusedRate)}%) · fell-through ${r.cycles.fellThrough} · native discarded ${r.native.discarded} · supplied-to-native ${r.native.supplied}`);
+			lines.push(`   cycles ${r.cycles.started} · applied ${r.cycles.applied} · refused ${r.cycles.refused} (${n(r.cycles.refusedRate)}%) · fellthrough ${r.cycles.fellThrough} · native discarded ${r.native.discarded} · supplied-to-native ${r.native.supplied}`);
 			if (Object.keys(r.refusalReasons).length) lines.push(`   refusal reasons ${JSON.stringify(r.refusalReasons)}${Object.keys(r.refusalFailures).length ? ` failures ${JSON.stringify(r.refusalFailures)}` : ""}`);
 			lines.push(`   waits: ready summary held before apply ${r.waits.readyHeld.count}× p50 ${ms(r.waits.readyHeld.p50Ms)} p90 ${ms(r.waits.readyHeld.p90Ms)} · blocking fallback ${r.waits.blocking.count}× p50 ${ms(r.waits.blocking.p50Ms)} p90 ${ms(r.waits.blocking.p90Ms)} failed ${r.waits.blocking.failed} ${JSON.stringify(r.waits.blocking.reasons)}`);
 			lines.push(`   commit reasons ${JSON.stringify(r.commitReasons)} · natural boundary ${r.naturalBoundary ? `${r.naturalBoundary.rate}% (${r.naturalBoundary.natural}/${r.naturalBoundary.total})` : "-"}`);

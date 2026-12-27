@@ -87,6 +87,14 @@ export default function compactionController(pi: ExtensionAPI): void {
 	let commitAsap = false;
 	/** The model before a mid-session switch; preferred for the next summary when it still fits the context. */
 	let previousSessionModel: Model<Api> | undefined;
+	/** State that belongs to one session; every reset (start, shutdown, tree) forgets it. */
+	const forgetSessionState = (): void => {
+		commitAsap = false;
+		previousSessionModel = undefined;
+		growthSamples.length = 0;
+		growthModel = undefined;
+		tokensAtComputeStart = undefined;
+	};
 	let fallbackMetric: { attemptId: string; at: number; reason: "threshold" | "overflow" | "manual" } | undefined;
 
 	const emitTelemetry = (pi2: ExtensionAPI) => (data: CompactionOutcomeFields) => {
@@ -959,7 +967,7 @@ export default function compactionController(pi: ExtensionAPI): void {
 			pendingProposal = null;
 			metricCycleId = undefined;
 			fallbackMetric = undefined;
-			commitAsap = false;
+			forgetSessionState();
 			// A resumed session that already sits past the start point begins computing now,
 			// not after the first turn ends (no timer: the compute promise does the waiting).
 			if (resolvedMode === "on" && !runtime.degraded) {
@@ -982,11 +990,12 @@ export default function compactionController(pi: ExtensionAPI): void {
 			const tn = effectiveThreshold(event.model.contextWindow ?? null, piSettings.reserveTokens);
 			const tokens = pressureOf(ctx);
 			if (tn === null || tokens === null) return;
-			const plan = commitWindowPlan(tn, growthSamples, {
+			// The window plan only exists under commitWindow: "auto"; otherwise the static ratio decides.
+			const plan = settings.commitWindow === "auto" ? commitWindowPlan(tn, growthSamples, {
 				keepRecentTokens: piSettings.keepRecentTokens,
 				summaryTokenEstimate: settings.summaryTokenEstimate,
 				targetPostRatio: settings.targetPostRatio,
-			});
+			}) : undefined;
 			if (tokens >= (plan?.startTokens ?? settings.precomputeRatio * tn)) launchCompute(ctx, undefined, true);
 		} catch {
 		}
@@ -999,7 +1008,7 @@ export default function compactionController(pi: ExtensionAPI): void {
 			pendingProposal = null;
 			metricCycleId = undefined;
 			fallbackMetric = undefined;
-			commitAsap = false;
+			forgetSessionState();
 		} catch {
 		}
 	}) as never);
@@ -1012,7 +1021,7 @@ export default function compactionController(pi: ExtensionAPI): void {
 			pendingProposal = null;
 			metricCycleId = undefined;
 			fallbackMetric = undefined;
-			commitAsap = false;
+			forgetSessionState();
 		} catch {
 		}
 	}) as never);

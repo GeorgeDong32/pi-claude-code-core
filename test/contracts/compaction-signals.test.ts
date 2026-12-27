@@ -47,7 +47,12 @@ describe("SC §5.1: commit / test signals on real tool results (SC-SIG-REAL)", (
 		const host = await createCompactionHost({
 			model: WINDOW,
 			settingsOverrides: PI,
-			probe: { fakeBash: (command) => ({ text: command.startsWith("git") ? "[main abc123] fix: failed login error\n 1 file changed" : "Tests  1 failed | 3 passed (4)", isError: false }) },
+			probe: {
+				fakeBash: (command) => ({
+					text: command.startsWith("git") ? "[main abc123] fix: failed login error\n 1 file changed" : command.includes("check") ? "check: lint OK; types OK\n Test Files  3 passed (3)\n      Tests  12 passed (12)" : "Tests  1 failed | 3 passed (4)",
+					isError: false,
+				}),
+			},
 		});
 		try {
 			host.faux.setResponses([
@@ -60,9 +65,10 @@ describe("SC §5.1: commit / test signals on real tool results (SC-SIG-REAL)", (
 			expect(positionAfterToolResult(host, 0)).toBe("git-commit");
 			await host.session.prompt("test it");
 			expect(positionAfterToolResult(host, 1), "a masked test failure (isError false, 1 failed) is not a pass").toBe("forced");
+			expect(host.sessionManager.buildSessionProjection().messages.filter((message) => message.role === "toolResult").at(-1)?.content, "the masked failure really reached the model").toEqual([{ type: "text", text: "Tests  1 failed | 3 passed (4)" }]);
 			host.faux.setResponses([bashTurn("pnpm run check")]);
 			await host.session.prompt("check it");
-			expect(positionAfterToolResult(host, 2), "the pending tool call is not a boundary").toBe("forced");
+			expect(positionAfterToolResult(host, 2)).toBe("verified");
 		} finally {
 			host.cleanup();
 		}
