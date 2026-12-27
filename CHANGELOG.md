@@ -13,6 +13,7 @@
 
 ### Fixed
 
+- **smart compaction 切点（spec `2026-12-26-context-economics.md` P1）**：8 种切点信号里 6 种因权重键名对不上从未生效（信号叫 `git-commit`，设置键是 `gitCommit`），现在经设置键查找；用户边界改为切在用户消息**之前**，最新请求不再被压进摘要；`git-commit` / `verified` / `tool-turn` 改在该次调用最后一条工具结果之后触发（一次调用多个工具也行，提交或测试失败不算）；`goal-step` 只认 `complete` / `aborted`；补全 `git -C … commit` / `jj commit` / `pnpm test` / `pnpm run check` / `tsc` / `then_run` 识别。本机 59 个历史压缩点回放：切断对话 36 → 5，最新请求被压掉 29 → 14（剩余的都是尾部窗口内没有回合边界、无法避免）。
 - **带引号的 Windows 反斜杠路径不再绕过 bash 路径检查（parity 复审）**：`unquoteLiteral` 原先遇到任何 `\` 就把 token 当作不可解析而跳过，`echo x > "C:\Users\Alice\.pi\agent\settings.json"`、`rm "C:\Work\My Repo\.git\config"`、`cat 'C:\Users\Alice\.ssh\id_rsa'` 因此绕过受保护写检测、W3 敏感路径与 W4 deny 规则。现在单引号内一切按字面量，双引号内只在存在真正的 shell 转义（`\\`、`\"`、`\$`、`` \` ``）或变量展开时保持不透明；`cd "C:\…"` 也进入 cd 跟踪；`bash-permission-match` 的重定向目标共用同一套去引号。这些函数都接受可选 `platform`，macOS 上即可回归 Windows 场景。
 - **bg-shell 启动失败时先关句柄再删日志（parity 复审）**：`launch()` 的 `catch` 原先在 `finally` 关闭 fd 之前 `rmSync` 日志，Windows 上删除未关闭句柄会 `EBUSY` / `EPERM`，既留残留又盖掉真实的 spawn 错误；`launchRunner` 还重复删了一次。现在统一走幂等的 `closeFd()` / `discardOpenLog()`，runner 的孤儿清理在子进程尚未拿到 pid 时不调用树杀。
 - **`pnpm run check` / `pnpm run test` 可在原生 Windows 与 Linux root 容器里直接运行（跨平台 parity Batch 3）**：门禁脚本不再 `exec` `node_modules/.bin/*` shim（Windows 上报 `EINVAL` / `ENOENT`），改为用 `process.execPath` 直接跑 `typescript` / `vitest` / `tsx` 的 JS 入口，node:test 的 preload 以 file URL 传入；bg-shell 契约测试里「pid 1 不可信号」的用例在 Windows 上跳过（root 容器的跳过原本就有）。

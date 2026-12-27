@@ -45,6 +45,12 @@ JSON 报告包含预压耗时/提前 token 量的 p50/p90、触发 threshold 兜
   `P = tokens / T_n`；`preRatio` 预压、`applyRatio` 提议、POL-09 联合可行性先行。
 - **切点**（`cutpoint.ts`）：容量优先窗口 `[keep, min(keep+slack, tailMax)]`，
   合法性复刻宿主规则，语义打分（user/idle-gap/plain-turn/tool-turn + W7/W8 信号）。
+  2026-12-27（spec `2026-12-26-context-economics` §3.1）起：信号权重经设置键查找
+  （`signals/generic.ts#signalWeight`），默认设置下 8 种信号都能触发；`user` 边界是用户消息
+  **之前**的位置（最新请求留在保留的尾部）；`git-commit` / `verified` / `tool-turn` 在该次调用
+  最后一条工具结果之后触发（支持一次调用多个工具，提交或测试失败不算）；`goal-step` 只认
+  `complete` / `aborted` 事件并切在它后面的回合边界。紧跟用户消息之后的位置只是最后手段，
+  仅在没有其它合法位置落在尾部窗口时使用。
 - **摘要器**（`summarizer.ts`）：pi 公开 `compact()` 经 `streamFn` 包装器——逐子调用
   分类/捕获、`maxTokens` 注入、关 reasoning、SUM-04 双层校验、一次硬化重试。
   每次摘要调用都写进会话的 `usage` entry(`kind: compaction`),页脚成本计入(pi ≥ 1.8)。

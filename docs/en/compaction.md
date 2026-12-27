@@ -80,7 +80,16 @@ results below have not been recalibrated by adding instrumentation.
   joint feasibility (`POL-09`) before anything starts.
 - **Cutpoint** (`cutpoint.ts`): capacity-first window
   `[keep, min(keep + slack, tailMax)]`, host-faithful legality, semantic
-  scoring (user/idle-gap/plain-turn/tool-turn + W7/W8 signals).
+  scoring (user/idle-gap/plain-turn/tool-turn + W7/W8 signals). Since
+  2026-12-27 (spec `2026-12-26-context-economics` §3.1): signal weights are
+  looked up through the settings keys (`signals/generic.ts#signalWeight`), so
+  all eight signals fire under default settings; the `user` boundary is the
+  position *before* a user message (the latest request stays in the kept tail);
+  `git-commit` / `verified` / `tool-turn` fire after the last tool result of a
+  call (multi-tool calls supported, a failed commit or test does not count);
+  `goal-step` only counts `complete` / `aborted` events and cuts at the turn
+  boundary that follows. A cut right after a user message is a last resort,
+  used only when no other legal position fits the tail window.
 - **Summarizer** (`summarizer.ts`): pi's public `compact()` through a
   `streamFn` wrapper — per-sub-call classification/capture, `maxTokens`
   injection, reasoning off, two-layer validation (SUM-04), one hardened
