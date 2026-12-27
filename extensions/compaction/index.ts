@@ -47,6 +47,7 @@ import {
 } from "./settings.ts";
 import { readJson, writeJsonAtomic } from "../../lib/settings.ts";
 import type { CommitReason, PrecomputedSnapshot, ProjectedEntry } from "./types.ts";
+import type { Api, Model } from "@earendil-works/pi-ai";
 import type { CompressedRegionView } from "./ledger/types.ts";
 import { hostSettingsManager } from "./host-settings.ts";
 import { coreAgentDir } from "../../lib/agent-dir.ts";
@@ -81,6 +82,10 @@ export default function compactionController(pi: ExtensionAPI): void {
 	const growthSamples: number[] = [];
 	let growthModel: string | undefined;
 	let tokensAtComputeStart: number | undefined;
+	/** `/smart-compact now`: commit the next ready summary at the first safe apply point. */
+	let commitAsap = false;
+	/** The model before a mid-session switch; preferred for the next summary when it still fits the context. */
+	let previousSessionModel: Model<Api> | undefined;
 	let fallbackMetric: { attemptId: string; at: number; reason: "threshold" | "overflow" | "manual" } | undefined;
 
 	const emitTelemetry = (pi2: ExtensionAPI) => (data: CompactionOutcomeFields) => {
@@ -252,7 +257,8 @@ export default function compactionController(pi: ExtensionAPI): void {
 			: undefined,
 	});
 
-	const launchCompute = (ctx: ExtensionContext): void => {
+	const launchCompute = (ctx: ExtensionContext, preferredModel?: Model<Api>): void => {
+		if (!runtime.onComputeStart()) return;
 		const generation = runtime.state.generation;
 		const controller = new AbortController();
 		const started = Date.now();
@@ -318,7 +324,7 @@ export default function compactionController(pi: ExtensionAPI): void {
 				} catch {
 					closedIds = undefined;
 				}
-				const resolution = resolveSummaryModel(settings.summaryModel, ctx.modelRegistry as never, preparation.tokensBefore, ctx.model);
+				const resolution = resolveSummaryModel(settings.summaryModel, ctx.modelRegistry as never, preparation.tokensBefore, ctx.model, (preferredModel ?? previousSessionModel) as Model<Api> | undefined);
 				let apiKey: string | undefined;
 				let headers: Record<string, string> | undefined;
 				try {
@@ -433,7 +439,7 @@ export default function compactionController(pi: ExtensionAPI): void {
 		}
 	};
 
-	const tryPropose = (event: { entries?: unknown[] }, ctx: ExtensionContext, midRun: boolean, applySafe: boolean): { entries: unknown[] } | undefined => {
+	const tryPropose = (event: { entries?: unknown[] }, ctx: ExtensionContext, midRun: boolean, applySafe: boolean, decided = false): { entries: unknown[] } | undefined => {
 		const snapshot = runtime.snapshot;
 		if (!snapshot || runtime.state.phase !== "ready") return undefined;
 		const { tn } = thresholdOf(ctx);
@@ -497,6 +503,7 @@ export default function compactionController(pi: ExtensionAPI): void {
 			applySafe,
 			prechecksPassed: true,
 			proposalNonce: proposalId,
+			decided,
 		});
 		if (decision.action.type !== "propose") return undefined;
 		runtime.onProposed({ midRun, summaryChars: finalSummary.length, tokensBefore: pressureOf(ctx) ?? undefined });
@@ -618,11 +625,15 @@ export default function compactionController(pi: ExtensionAPI): void {
 			if (decision.action.type === "start-computing" && !inFlight) launchCompute(ctx);
 			if (decision.action.type === "mark-infeasible") runtime.onInfeasible(feasibility?.neededTn);
 			if (applySafe && P !== null && tokens !== null && runtime.state.phase === "ready") {
+				if (commitAsap) {
+					commitAsap = false;
+					return tryPropose(event, ctx, midRun, applySafe, true);
+				}
 				if (plan) {
 					const grown = tokens - (runtime.windowAnchor ?? tokens);
 					const position = commitPositionOf(ctx.sessionManager.buildSessionProjection().entries as ProjectedEntry[]);
 					if (windowCommitDecision(grown, plan.windowTokens, position, tokens >= plan.forceTokens) === "commit") {
-						return tryPropose(event, ctx, midRun, applySafe);
+						return tryPropose(event, ctx, midRun, applySafe, true);
 					}
 					return undefined;
 				}
@@ -938,6 +949,35 @@ export default function compactionController(pi: ExtensionAPI): void {
 			pendingProposal = null;
 			metricCycleId = undefined;
 			fallbackMetric = undefined;
+			commitAsap = false;
+			// A resumed session that already sits past the start point begins computing now,
+			// not after the first turn ends (no timer: the compute promise does the waiting).
+			if (resolvedMode === "on" && !runtime.degraded) {
+				const { tn, keep } = thresholdOf(ctx);
+				const tokens = pressureOf(ctx);
+				const plan = windowPlanFor(ctx, tn, keep);
+				if (tn !== null && tokens !== null && tokens >= (plan?.startTokens ?? settings.precomputeRatio * tn)) launchCompute(ctx);
+			}
+		} catch {
+		}
+	}) as never);
+
+	pi.on("model_select" as never, ((event: { model?: { contextWindow?: number; provider?: string; id?: string }; previousModel?: Model<Api> }, ctx: ExtensionContext) => {
+		try {
+			previousSessionModel = event.previousModel;
+			if (resolvedMode !== "on" || runtime.degraded || inFlight || !event.model) return;
+			// A switch to a smaller window can put the context past the new start point at once.
+			const manager = hostSettingsManager(ctx.cwd, agentDirOf(ctx));
+			const piSettings = manager.getCompactionSettings(event.model as never);
+			const tn = effectiveThreshold(event.model.contextWindow ?? null, piSettings.reserveTokens);
+			const tokens = pressureOf(ctx);
+			if (tn === null || tokens === null) return;
+			const plan = commitWindowPlan(tn, growthSamples, {
+				keepRecentTokens: piSettings.keepRecentTokens,
+				summaryTokenEstimate: settings.summaryTokenEstimate,
+				targetPostRatio: settings.targetPostRatio,
+			});
+			if (tokens >= (plan?.startTokens ?? settings.precomputeRatio * tn)) launchCompute(ctx);
 		} catch {
 		}
 	}) as never);
@@ -949,6 +989,7 @@ export default function compactionController(pi: ExtensionAPI): void {
 			pendingProposal = null;
 			metricCycleId = undefined;
 			fallbackMetric = undefined;
+			commitAsap = false;
 		} catch {
 		}
 	}) as never);
@@ -961,6 +1002,7 @@ export default function compactionController(pi: ExtensionAPI): void {
 			pendingProposal = null;
 			metricCycleId = undefined;
 			fallbackMetric = undefined;
+			commitAsap = false;
 		} catch {
 		}
 	}) as never);
@@ -1043,14 +1085,14 @@ export default function compactionController(pi: ExtensionAPI): void {
 	}) as never);
 
 	pi.registerCommand("smart-compact" as never, {
-		description: "Smart Compaction controller: bare = status; 'mode <off|shadow|on>'",
+		description: "Smart Compaction controller: bare = status; 'mode <off|shadow|on>'; 'now' = summarize in the background and commit at the next safe boundary",
 		getArgumentCompletions: (prefix: string) => {
 			const value = prefix.trimStart();
 			const tokens = value.split(/\s+/).filter(Boolean);
 			const trailing = /\s$/.test(value);
 			if (tokens.length === 0 || (tokens.length === 1 && !trailing)) {
 				const first = tokens[0] ?? "";
-				return ["status", "mode"].filter((t) => t.startsWith(first)).map((t) => ({ value: t, label: t }));
+				return ["status", "mode", "now"].filter((t) => t.startsWith(first)).map((t) => ({ value: t, label: t }));
 			}
 			if (tokens[0] === "mode" && tokens.length <= 2 && (tokens.length === 1 || !trailing)) {
 				const second = trailing ? "" : tokens[1] ?? "";
@@ -1063,6 +1105,21 @@ export default function compactionController(pi: ExtensionAPI): void {
 		handler: async (args: string, ctx: ExtensionContext) => {
 			try {
 				const sub = args.trim().split(/\s+/)[0] ?? "";
+				if (sub === "now") {
+					if (resolvedMode !== "on") {
+						notifyUser(ctx, `compaction is ${resolvedMode}; /smart-compact mode on first`);
+						return;
+					}
+					commitAsap = true;
+					if (runtime.state.phase === "ready") notifyUser(ctx, "summary ready — committing at the next safe boundary");
+					else if (inFlight) notifyUser(ctx, "summary in progress — it commits when ready; keep working");
+					else if (runtime.degraded) notifyUser(ctx, "controller degraded — /smart-compact now ignored");
+					else {
+						launchCompute(ctx);
+						notifyUser(ctx, "generating the summary in the background; it commits at the next safe boundary — keep working");
+					}
+					return;
+				}
 				if (sub === "mode") {
 					const value = args.trim().split(/\s+/)[1] ?? "";
 					if (value !== "off" && value !== "shadow" && value !== "on") {

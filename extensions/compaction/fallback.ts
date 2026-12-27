@@ -18,16 +18,14 @@ export interface FallbackDecisionInput {
 	snapshotHardFitPassed: boolean;
 }
 
+/** A manual /compact still blocks (the host owns it), but without custom
+ * instructions it takes Smart Compaction's cut and validation first: a ready
+ * snapshot is supplied, an in-flight one is awaited, and otherwise a summary is
+ * regenerated inside the deadline; the caller returns undefined so pi's native
+ * compaction runs only when that fails. */
 export function decideFallback(input: FallbackDecisionInput): FallbackAction {
 	if (input.hasCustomInstructions) return { action: "native" };
-	if (input.hasReadySnapshot && input.snapshotGatesPassed) {
-		if (input.snapshotHardFitPassed) return { action: "supply-snapshot" };
-	}
-	if (input.reason === "manual") {
-		return input.hasReadySnapshot && input.snapshotGatesPassed && input.snapshotHardFitPassed
-			? { action: "supply-snapshot" }
-			: { action: "native" };
-	}
+	if (input.hasReadySnapshot && input.snapshotGatesPassed && input.snapshotHardFitPassed) return { action: "supply-snapshot" };
 	if (input.hasComputingSnapshot) return { action: "wait-for-ready" };
 	return { action: "regenerate" };
 }

@@ -81,6 +81,14 @@ export class SessionRuntime {
 		return typeof record.provider === "string" ? `${record.provider}/${record.id}` : record.id;
 	}
 
+	/** Moves an idle controller to computing for an on-demand launch; true when computing. */
+	onComputeStart(): boolean {
+		if (this.state.phase !== "idle") return this.state.phase === "computing";
+		const decision = evaluate(this.state, { type: "compute-start" }, this.policySettings());
+		this.state = decision.state;
+		return this.state.phase === "computing";
+	}
+
 	onComputeSucceeded(snapshot: PrecomputedSnapshot, meta: { computeMs?: number; summaryModelFallback?: boolean; summaryModel?: string; softFailures?: string[]; readyAtTokens?: number } = {}) {
 		if (snapshot.generation !== this.state.generation) return;
 		const decision = evaluate(this.state, { type: "compute-ok" }, this.policySettings());

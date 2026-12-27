@@ -162,8 +162,9 @@ export type PolicyEvent =
 			proposalNonce?: string;
 			mayCompute: boolean;
 	  }
+	| { type: "compute-start" }
 	| { type: "compute-ok" }
-	| { type: "propose"; P: number | null; applySafe: boolean; prechecksPassed: boolean; proposalNonce?: string }
+	| { type: "propose"; P: number | null; applySafe: boolean; prechecksPassed: boolean; proposalNonce?: string; decided?: boolean }
 	| { type: "compute-failed"; retryExhausted: boolean; P?: number | null }
 	| { type: "discard"; reason: DiscardReason }
 	| { type: "reconcile-committed" }
@@ -199,7 +200,9 @@ export interface PolicySettings {
 }
 
 function propose(state: ControllerState, event: Extract<PolicyEvent, { type: "propose" }> | Extract<PolicyEvent, { type: "boundary" }>, settings: PolicySettings): PolicyDecision {
-	if (state.phase !== "ready" || !event.applySafe || event.P === null || !(event.P >= settings.applyRatio)) {
+	// `decided`: the caller already chose this moment (commit window, /smart-compact now),
+	// so the static apply ratio is not consulted again.
+	if (state.phase !== "ready" || !event.applySafe || event.P === null || (!("decided" in event && event.decided) && !(event.P >= settings.applyRatio))) {
 		return { state, action: { type: "none" } };
 	}
 	if (!event.prechecksPassed) {
@@ -236,6 +239,12 @@ export function evaluate(
 			return { state, action: { type: "none" } };
 		}
 
+		case "compute-start":
+			// An on-demand launch (command, resume, model switch) moves idle → computing itself;
+			// any other phase is left alone so the automatic path stays the owner there.
+			return state.phase === "idle"
+				? { state: { ...state, phase: "computing" }, action: { type: "start-computing" } }
+				: { state, action: { type: "none" } };
 		case "boundary": {
 			const next: ControllerState = {
 				...state,

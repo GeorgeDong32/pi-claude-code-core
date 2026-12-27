@@ -201,6 +201,18 @@ test("SUM-06: resolveSummaryModel — null/unknown → session; small window →
 	assert.equal(resolveSummaryModel("zai/glm-4.6", undefined, 60_000, session).model, session);
 });
 
+test("§2.3 resolveSummaryModel after a model switch: the previous model is preferred while it fits", () => {
+	const small = { provider: "p", id: "small", contextWindow: 60_000 } as unknown as Model<Api>;
+	const large = { provider: "p", id: "large", contextWindow: 200_000 } as unknown as Model<Api>;
+	assert.deepEqual(resolveSummaryModel(null, undefined, 80_000, small, large), { model: large, fallbackToSession: false, reason: "previous-model" }, "the small session model cannot fit: the previous one writes the summary");
+	assert.deepEqual(resolveSummaryModel(null, undefined, 10_000, small, large), { model: large, fallbackToSession: false, reason: "previous-model" }, "both fit: the pre-switch model is preferred");
+	assert.deepEqual(resolveSummaryModel(null, undefined, 10_000, small, small), { model: small, fallbackToSession: false }, "no switch: the session model");
+	assert.equal(resolveSummaryModel(null, undefined, 80_000, small, undefined).model, small, "no previous model: unchanged, even when it cannot fit");
+	const registry = { getAll: () => [{ ...small, id: "glm-4.6-mini" }, large] };
+	assert.deepEqual(resolveSummaryModel("p/glm-4.6-mini", registry, 80_000, small, large), { model: large, fallbackToSession: false, reason: "window-too-small" }, "a configured model that is too small falls back to a fitting previous model before the session model");
+	assert.deepEqual(resolveSummaryModel("p/glm-4.6-mini", registry, 80_000, small, undefined), { model: small, fallbackToSession: true, reason: "window-too-small" });
+});
+
 function plainPreparation(): BuiltPreparation {
 	const userMsg = (text: string) => ({ role: "user" as const, content: [fauxText(text)], timestamp: Date.now() });
 	return {

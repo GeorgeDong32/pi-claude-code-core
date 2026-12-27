@@ -23,7 +23,9 @@ test("FB-01 matrix: reason × readiness × instructions × fit", () => {
 	assert.deepEqual(decideFallback({ ...base }), { action: "regenerate" });
 	assert.deepEqual(decideFallback({ ...base, reason: "manual", hasCustomInstructions: true, hasReadySnapshot: true, snapshotGatesPassed: true, snapshotHardFitPassed: true }), { action: "native" });
 	assert.deepEqual(decideFallback({ ...base, reason: "manual", hasReadySnapshot: true, snapshotGatesPassed: true, snapshotHardFitPassed: true }), { action: "supply-snapshot" });
-	assert.deepEqual(decideFallback({ ...base, reason: "manual" }), { action: "native" });
+	assert.deepEqual(decideFallback({ ...base, reason: "manual" }), { action: "regenerate" }, "§2.3: a manual /compact without instructions takes SC's cut and validation; the caller falls back to native only when that fails");
+	assert.deepEqual(decideFallback({ ...base, reason: "manual", hasComputingSnapshot: true }), { action: "wait-for-ready" });
+	assert.deepEqual(decideFallback({ ...base, reason: "manual", hasReadySnapshot: true, snapshotGatesPassed: true, snapshotHardFitPassed: false }), { action: "regenerate" });
 	assert.deepEqual(decideFallback({ ...base, reason: "overflow", hasComputingSnapshot: true }), { action: "wait-for-ready" });
 });
 

@@ -463,3 +463,14 @@ test("§3.2 window decision: natural stops commit, verified only past the half, 
 	assert.equal(windowCommitDecision(0, 45_000, "forced", true), "commit");
 	assert.equal(windowCommitDecision(60_000, 45_000, "forced", false), "wait", "past the window without the force line is the caller's to force");
 });
+
+test("§3.2 propose: a decided moment proposes below the apply ratio; an undecided one still waits", () => {
+	const ready: ControllerState = { phase: "ready", generation: 1, refusedCooldownTurns: 0, precomputeGapTurns: 0, refusals: 0, conflictEdits: 0, degraded: false, infeasibleReported: false, turns: 3 };
+	const settings: PolicySettings = { precomputeRatio: 0.85, applyRatio: 0.97, refusedCooldownTurns: 15, degradeAfterRefusals: 3, minPrecomputeGapTurns: 3 };
+	const low = { type: "propose", P: 0.9, applySafe: true, prechecksPassed: true } as const;
+	assert.equal(evaluate(ready, low, settings).action.type, "none");
+	const decided = evaluate(ready, { ...low, decided: true }, settings);
+	assert.equal(decided.action.type, "propose");
+	assert.equal(decided.state.phase, "proposed");
+	assert.equal(evaluate(ready, { ...low, decided: true, applySafe: false }, settings).action.type, "none", "an unsafe apply point is never overridden");
+});

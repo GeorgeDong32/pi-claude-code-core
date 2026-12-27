@@ -304,6 +304,17 @@ test("D7.1 (2026-11-10 review D): onFellthrough carries regenerate reason codes,
 	assert.deepEqual(emitted.filter((e) => e.outcome === "fellthrough").map((e) => e.reason), ["ledger-self-check-failed", "ledger-compose-error"]);
 });
 
+test("§2.3: an on-demand launch moves idle to computing and leaves other phases alone", () => {
+	const { rt } = runtime({ minPrecomputeGapTurns: 0 });
+	assert.equal(rt.onComputeStart(), true);
+	assert.equal(rt.state.phase, "computing");
+	rt.onBoundary({ type: "boundary", P: 0.5, applySafe: true, isApplyPoint: false, prechecksPassed: true, feasibility: { feasible: true, effectiveSummaryTokens: 12000, expectedGrowth: 3000, tailMax: 9000000, neededTn: 107000 }, mayCompute: false });
+	assert.equal(rt.state.phase, "computing", "a boundary during computing changes nothing");
+	rt.onComputeSucceeded(snapshot(rt.state.generation));
+	assert.equal(rt.onComputeStart(), false, "ready is not a launchable phase");
+	assert.equal(rt.state.phase, "ready");
+});
+
 test("§3.2: the window anchor is set when a snapshot becomes ready and cleared with it", () => {
 	const { rt } = runtime({ minPrecomputeGapTurns: 0 });
 	rt.onBoundary({ type: "boundary", P: 0.7, applySafe: true, isApplyPoint: false, prechecksPassed: true, feasibility: { feasible: true, effectiveSummaryTokens: 12000, expectedGrowth: 3000, tailMax: 9000000, neededTn: 107000 }, mayCompute: true });

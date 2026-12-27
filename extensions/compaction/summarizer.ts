@@ -239,8 +239,24 @@ export interface SummaryModelResolution {
 	reason?: string;
 }
 
-export function resolveSummaryModel(configured: string | null, registry: { getAll?: () => unknown[] } | undefined, inputTokens: number, sessionModel: Model<Api> | undefined): SummaryModelResolution {
-	if (configured === null || configured.trim() === "") return { model: sessionModel, fallbackToSession: false };
+const SUMMARY_OUTPUT_RESERVE = 16_384;
+
+function fitsContext(model: Model<Api> | undefined, inputTokens: number): boolean {
+	const window = (model as { contextWindow?: number } | undefined)?.contextWindow ?? 0;
+	return model !== undefined && (window === 0 || window >= inputTokens * 1.1 + SUMMARY_OUTPUT_RESERVE);
+}
+
+/** The summary must be written by a model whose window holds the context being
+ * summarized: after a switch to a smaller model the previous one is preferred
+ * while it fits, and a session model that cannot fit is replaced the same way. */
+export function resolveSummaryModel(configured: string | null, registry: { getAll?: () => unknown[] } | undefined, inputTokens: number, sessionModel: Model<Api> | undefined, previousModel?: Model<Api>): SummaryModelResolution {
+	if (configured === null || configured.trim() === "") {
+		// The pre-switch model produced the context so far; it writes the summary whenever it still fits.
+		if (previousModel && previousModel !== sessionModel && fitsContext(previousModel, inputTokens)) {
+			return { model: previousModel, fallbackToSession: false, reason: "previous-model" };
+		}
+		return { model: sessionModel, fallbackToSession: false };
+	}
 	const key = configured.trim().toLowerCase();
 	const all = (registry?.getAll?.() ?? []) as Model<Api>[];
 	if (all.length === 0) return { model: sessionModel, fallbackToSession: false };
@@ -248,10 +264,9 @@ export function resolveSummaryModel(configured: string | null, registry: { getAl
 	const byId = all.filter((m) => m.id.toLowerCase() === key);
 	const resolved = canonical.length === 1 ? canonical[0] : byId.length === 1 ? byId[0] : undefined;
 	if (!resolved) return { model: sessionModel, fallbackToSession: false, reason: "unknown-model" };
-	const window = (resolved as { contextWindow?: number }).contextWindow ?? 0;
-	const outputReserve = 16_384;
-	if (window > 0 && window < inputTokens * 1.1 + outputReserve) {
-		return { model: sessionModel, fallbackToSession: true, reason: "window-too-small" };
+	if (!fitsContext(resolved, inputTokens)) {
+		const fallback = fitsContext(previousModel, inputTokens) ? previousModel : sessionModel;
+		return { model: fallback, fallbackToSession: fallback === sessionModel, reason: "window-too-small" };
 	}
 	return { model: resolved, fallbackToSession: false };
 }
