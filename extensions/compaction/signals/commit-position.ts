@@ -1,4 +1,4 @@
-import { commandsOfCall, commitSucceeded, isGitCommitCommand, isTestCommand, outputOf, owningToolCall, testPassed, textOf, toolCallsOf } from "./commands.ts";
+import { commandsOfCall, commitSucceeded, isGitCommitCommand, isTestCommand, owningToolCall, testPassed, textOf, toolCallsOf } from "./commands.ts";
 import type { CommitReason, ProjectedEntry } from "../types.ts";
 
 const GOAL_EVENT_TYPES = new Set(["pi-goal-event", "cc-core-goal"]);
@@ -30,11 +30,11 @@ export function commitPositionOf(entries: ReadonlyArray<ProjectedEntry>): Commit
 
 	const owner = owningToolCall(entries, last);
 	if (owner && owner.isLastResult) {
-		const committed = owner.results.some((result) => result.call !== undefined && commandsOfCall(result.call).some(isGitCommitCommand) && commitSucceeded(outputOf(result.entry)));
+		const committed = owner.results.some((result) => result.call !== undefined && commandsOfCall(result.call).some(isGitCommitCommand) && commitSucceeded(result.info));
 		if (committed) return "git-commit";
 		const tested = owner.results.some((result) => {
 			const call = result.call;
-			return call !== undefined && commandsOfCall(call).some(isTestCommand) && testPassed(outputOf(result.entry));
+			return call !== undefined && commandsOfCall(call).some(isTestCommand) && testPassed(result.info);
 		});
 		if (tested) return "verified";
 	}

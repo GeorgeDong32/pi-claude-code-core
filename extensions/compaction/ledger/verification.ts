@@ -1,19 +1,7 @@
 import type { CompressedRegionView, FileActivity, VerificationData } from "./types.ts";
+import { testPassed, toolResultInfo } from "../signals/commands.ts";
 
 const DEFAULT_TEST_COMMAND = /\b(pnpm run test|npm (run )?test|vitest|node --test|pytest|go test|cargo test|bun (run )?test)\b/;
-
-function textBlocks(content: unknown): string[] {
-	if (typeof content === "string") return [content];
-	if (!Array.isArray(content)) return [];
-	return (content as Array<{ type?: string; text?: string; output?: string }>)
-		.filter((block) => typeof block === "object" && block !== null)
-		.map((block) => {
-			if (typeof block.text === "string") return block.text;
-			if (typeof block.output === "string") return block.output;
-			return "";
-		})
-		.filter((text) => text.length > 0);
-}
 
 export function scanVerification(region: CompressedRegionView): VerificationData {
 	let lastTest: VerificationData["lastTest"];
@@ -36,9 +24,8 @@ export function scanVerification(region: CompressedRegionView): VerificationData
 				}
 			}
 			if (message.role === "toolResult" && lastTest && lastTest.result === "unknown") {
-				const text = textBlocks((message as { content?: unknown }).content).join(" ");
-				if (/exit code:\s*0|✓|pass|passed|tests?\s+\d+\s+pass/i.test(text)) lastTest.result = "pass";
-				else if (/exit code:\s*[1-9]|✗|fail|failed/i.test(text)) lastTest.result = "fail";
+				const info = toolResultInfo(message);
+				if (info) lastTest.result = testPassed(info) ? "pass" : "fail";
 			}
 		}
 	}

@@ -69,6 +69,9 @@ export interface ProbeConfig {
 	extraBeforeCompact?: (event: Record<string, any>, ctx: any) => any;
 	/** Register the synthetic tool so tool turns can be driven. */
 	registerTestTool?: boolean;
+	/** Register a `bash` tool that answers from this function instead of running anything,
+	 * so the session produces real tool-result messages for commit / test commands. */
+	fakeBash?: (command: string) => { text: string; isError?: boolean };
 	/** Capture getContextUsage() at every event (H7 pin). */
 	captureContextUsage?: boolean;
 }
@@ -249,6 +252,17 @@ export async function createCompactionHost(options: HostOptions = {}): Promise<C
 		if (probeConfig.extraBeforeCompact) {
 			const handler = probeConfig.extraBeforeCompact;
 			pi.on("session_before_compact" as never, ((event: Record<string, any>, ctx: any) => handler(event, ctx)) as never);
+		}
+		if (probeConfig.fakeBash) {
+			const answer = probeConfig.fakeBash;
+			pi.registerTool({
+				name: "bash",
+				parameters: { type: "object", properties: { command: { type: "string" } }, required: ["command"] },
+				execute: async (args: { command?: string }) => {
+					const reply = answer(args?.command ?? "");
+					return { content: [{ type: "text", text: reply.text }], details: {}, isError: reply.isError ?? false };
+				},
+			} as never);
 		}
 		if (probeConfig.registerTestTool) {
 			pi.registerTool({

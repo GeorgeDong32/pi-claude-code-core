@@ -212,7 +212,7 @@ test("W8 signals: goal-step / git-commit / verified", () => {
 	} as unknown as ProjectedEntry;
 	const commitResult = {
 		sourceEntry: { type: "message", id: "tr-c", parentId: null, timestamp: "2026-11-09T10:00:01Z" },
-		messages: [{ role: "toolResult", content: [{ type: "toolResult", toolCallId: "t1", output: "exit code: 0" }] }],
+		messages: [{ role: "toolResult", toolCallId: "t1", toolName: "bash", content: [{ type: "text", text: "exit code: 0" }], isError: false }],
 	} as unknown as ProjectedEntry;
 	assert.equal(gitCommitSignal.weight({ entries: [commitEntry, commitResult], index: 0, idleGapMs: 600_000 }), 0);
 	assert.equal(gitCommitSignal.weight({ entries: [commitEntry, commitResult], index: 1, idleGapMs: 600_000 }), 1);
@@ -223,12 +223,12 @@ test("W8 signals: goal-step / git-commit / verified", () => {
 	} as unknown as ProjectedEntry;
 	const passResult = {
 		sourceEntry: { type: "message", id: "tr-1", parentId: null, timestamp: "2026-11-09T10:00:01Z" },
-		messages: [{ role: "toolResult", content: [{ type: "toolResult", toolCallId: "t1", output: "exit code: 0" }] }],
+		messages: [{ role: "toolResult", toolCallId: "t1", toolName: "bash", content: [{ type: "text", text: "exit code: 0" }], isError: false }],
 	} as unknown as ProjectedEntry;
 	assert.equal(verifiedSignal.weight({ entries: [testTurn, passResult], index: 1, idleGapMs: 600_000 }), 1);
 	const failResult = {
 		sourceEntry: { type: "message", id: "tr-2", parentId: null, timestamp: "2026-11-09T10:00:01Z" },
-		messages: [{ role: "toolResult", content: [{ type: "toolResult", toolCallId: "t1", output: "exit code: 1 failed" }] }],
+		messages: [{ role: "toolResult", toolCallId: "t1", toolName: "bash", content: [{ type: "text", text: "exit code: 1" }], isError: true }],
 	} as unknown as ProjectedEntry;
 	assert.equal(verifiedSignal.weight({ entries: [testTurn, failResult], index: 1, idleGapMs: 600_000 }), 0);
 });

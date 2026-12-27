@@ -33,8 +33,8 @@ function assistantEntry(id: string, toolCalls: Array<{ name: string; arguments: 
 	return { sourceEntry: { type: "message", id, parentId: null, timestamp: "2026-11-09T10:00:01Z" } as never, messages: [message] };
 }
 
-function toolResultEntry(id: string, output: string): CompressedRegionView["entries"][number] {
-	const message = { role: "toolResult", content: [{ type: "toolResult", toolCallId: id, output }] } as unknown as AgentMessage;
+function toolResultEntry(id: string, output: string, isError = false): CompressedRegionView["entries"][number] {
+	const message = { role: "toolResult", toolCallId: id, toolName: "bash", content: [{ type: "text", text: output }], isError } as unknown as AgentMessage;
 	return { sourceEntry: { type: "message", id, parentId: null, timestamp: "2026-11-09T10:00:02Z" } as never, messages: [message] };
 }
 

@@ -71,7 +71,7 @@ test("§3.1 goal step: only complete / aborted events are a boundary; checkpoint
 test("§3.1 git commit and verified fire after the last tool result of the call, multi-tool calls included", () => {
 	const commit = toolCallEntry(["bash", { command: "git -C /r commit -m x" }]);
 	assert.equal(cutOf([userEntry("go"), commit, toolResultFor(commit, "exit code: 0"), assistantEntry("later")]).boundaryClass, "git-commit");
-	const failed = [userEntry("go"), commit, toolResultFor(commit, "exit code: 1\nnothing to commit"), assistantEntry("later")];
+	const failed = [userEntry("go"), commit, toolResultFor(commit, "nothing to commit, working tree clean", 0, "2026-11-09T10:00:02Z", true), assistantEntry("later")];
 	assert.equal(cutOf(failed).boundaryClass, "tool-turn");
 
 	const test = toolCallEntry(["bash", { command: "pnpm run check" }]);
@@ -85,7 +85,7 @@ test("§3.1 git commit and verified fire after the last tool result of the call,
 	assert.equal(cutOf(entries).firstKeptEntryIndex, 4);
 	assert.notEqual(cutOf([...entries, assistantEntry("end")]).firstKeptEntryIndex, 2);
 
-	const failedTest = [userEntry("go"), test, toolResultFor(test, "exit code: 1\nFAIL"), assistantEntry("later")];
+	const failedTest = [userEntry("go"), test, toolResultFor(test, "FAIL test/x.test.ts", 0, "2026-11-09T10:00:02Z", true), assistantEntry("later")];
 	assert.equal(cutOf(failedTest).boundaryClass, "tool-turn");
 });
 

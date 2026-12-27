@@ -33,12 +33,14 @@ export function assistantEntry(text: string, opts: { toolCalls?: number; timesta
 	return wrap({ type: "message", id: nextId("a"), parentId: null, timestamp: opts.timestamp ?? "2026-11-09T10:00:01Z", message: message as never });
 }
 
+/** pi's tool-result message shape: `toolCallId` and `isError` on the message, the output in text blocks. */
+export function toolResultMessage(callId: string, output: string, isError = false, toolName = "bash"): AgentMessage {
+	return { role: "toolResult", toolCallId: callId, toolName, content: [textBlock(output)], isError } as unknown as AgentMessage;
+}
+
 /** toolResult entry that follows its assistant tool call. */
-export function toolResultEntry(output: string, timestamp = "2026-11-09T10:00:02Z"): ProjectedEntry {
-	const message = {
-		role: "toolResult",
-		content: [{ type: "toolResult", toolCallId: nextId("call"), output }],
-	} as unknown as AgentMessage;
+export function toolResultEntry(output: string, timestamp = "2026-11-09T10:00:02Z", isError = false): ProjectedEntry {
+	const message = toolResultMessage(nextId("call"), output, isError);
 	return wrap({ type: "message", id: nextId("tr"), parentId: null, timestamp, message: message as never });
 }
 
@@ -93,10 +95,10 @@ export function toolCallEntry(...specs: Array<[name: string, args: Record<string
 	return entryWith({ role: "assistant", content } as unknown as AgentMessage);
 }
 
-/** Tool result for the `index`-th call of `of`. */
-export function toolResultFor(of: ProjectedEntry, output: string, index = 0, timestamp = "2026-11-09T10:00:02Z"): ProjectedEntry {
-	const callId = ((of.messages[0] as { content?: unknown }).content as Array<{ id?: string }>)[index]!.id;
-	return entryWith({ role: "toolResult", content: [{ type: "toolResult", toolCallId: callId, output }] } as unknown as AgentMessage, timestamp);
+/** Tool result for the `index`-th call of `of`; `isError` mirrors pi's exit-status flag. */
+export function toolResultFor(of: ProjectedEntry, output: string, index = 0, timestamp = "2026-11-09T10:00:02Z", isError = false): ProjectedEntry {
+	const callId = ((of.messages[0] as { content?: unknown }).content as Array<{ id?: string }>)[index]!.id!;
+	return entryWith(toolResultMessage(callId, output, isError), timestamp);
 }
 
 /** A `pi-goal-event` custom message with the given details kind. */

@@ -1,6 +1,6 @@
 import type { BoundarySignal } from "./generic.ts";
 import type { ProjectedEntry } from "../types.ts";
-import { commandsOfCall, commitSucceeded, isGitCommitCommand, isTestCommand, outputOf, owningToolCall, testPassed } from "./commands.ts";
+import { commandsOfCall, commitSucceeded, isGitCommitCommand, isTestCommand, owningToolCall, testPassed } from "./commands.ts";
 
 const GOAL_EVENT_TYPES = new Set(["pi-goal-event", "cc-core-goal"]);
 const GOAL_STEP_KINDS = new Set(["complete", "aborted"]);
@@ -49,7 +49,7 @@ export const gitCommitSignal: BoundarySignal = {
 	weight: (ctx) => {
 		const owner = owningToolCall(ctx.entries, ctx.index);
 		if (!owner || !owner.isLastResult) return 0;
-		return owner.results.some((result) => result.call !== undefined && commandsOfCall(result.call).some(isGitCommitCommand) && commitSucceeded(outputOf(result.entry)))
+		return owner.results.some((result) => result.call !== undefined && commandsOfCall(result.call).some(isGitCommitCommand) && commitSucceeded(result.info))
 			? 1
 			: 0;
 	},
@@ -61,7 +61,7 @@ export const verifiedSignal: BoundarySignal = {
 	weight: (ctx) => {
 		const owner = owningToolCall(ctx.entries, ctx.index);
 		if (!owner || !owner.isLastResult) return 0;
-		return owner.results.some((result) => result.call !== undefined && commandsOfCall(result.call).some(isTestCommand) && testPassed(outputOf(result.entry)))
+		return owner.results.some((result) => result.call !== undefined && commandsOfCall(result.call).some(isTestCommand) && testPassed(result.info))
 			? 1
 			: 0;
 	},
