@@ -7,7 +7,8 @@ import { test } from "node:test";
 import { buildSessionProjection, findTurnStartIndex, SessionManager } from "@earendil-works/pi-coding-agent";
 import { prepareCompaction } from "../../../node_modules/@earendil-works/pi-coding-agent/dist/core/compaction/compaction.js";
 
-import { buildPreparation, computeFileLists } from "../preparation.ts";
+import { buildPreparation, computeFileLists, formatFileOperations, MODIFIED_FILES_CAP, READ_FILES_CAP } from "../preparation.ts";
+import { withMergedFileLists } from "../summarizer.ts";
 import type { CutSelection } from "../types.ts";
 
 const COST = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 };
@@ -135,21 +136,19 @@ test("SUM-01/SUM-02 differential: prior pi compaction seeds previousSummary + fi
 		assert.ok(mine);
 		assert.equal(mine.previousSummary, oracle.previousSummary);
 		assert.deepEqual(mine.messagesToSummarize, oracle.messagesToSummarize);
-		assert.deepEqual(computeFileLists(mine.fileOps), {
-			readFiles: [...(oracle.fileOps as { read: Set<string> }).read].filter(
-				(f) => !new Set([...(oracle.fileOps as { written: Set<string> }).written, ...(oracle.fileOps as { edited: Set<string> }).edited]).has(f),
-			).sort(),
-			modifiedFiles: [...new Set([...(oracle.fileOps as { written: Set<string> }).written, ...(oracle.fileOps as { edited: Set<string> }).edited])].sort(),
-		});
-		// Spot-check the expected members (seeded + live). NOTE: /a/written.ts
-		// and /a/edited.ts live in the PRIOR compaction's region — they reach
-		// the lists only through the seeded pi-generated details, not the
-		// already-summarized messages.
-		const lists = computeFileLists(mine.fileOps);
-		assert.ok(lists.modifiedFiles.includes("/a/prev-mod.ts"));
-		assert.ok(lists.modifiedFiles.includes("/a/new-edit.ts"));
-		assert.ok(lists.readFiles.includes("/a/prev-read.ts"));
-		assert.ok(lists.readFiles.includes("/a/read-only.ts"));
+		// Extraction parity (SUM-02): SC's fileOps from this cycle equal pi's minus the
+		// lists pi seeds from the prior compaction; those travel as previousFileLists.
+		const oracleOps = oracle.fileOps as { read: Set<string>; written: Set<string>; edited: Set<string> };
+		assert.deepEqual(new Set(mine.fileOps.read), new Set([...oracleOps.read].filter((f) => f !== "/a/prev-read.ts")));
+		assert.deepEqual(new Set(mine.fileOps.written), new Set(oracleOps.written));
+		assert.deepEqual(new Set(mine.fileOps.edited), new Set([...oracleOps.edited].filter((f) => f !== "/a/prev-mod.ts")));
+		assert.deepEqual(mine.previousFileLists, { readFiles: ["/a/prev-read.ts"], modifiedFiles: ["/a/prev-mod.ts"] });
+		// Merged lists: this cycle's files newest first, then the previous ones. NOTE:
+		// /a/written.ts and /a/edited.ts live in the PRIOR compaction's region and never
+		// reach the lists — only the seeded details do.
+		const lists = computeFileLists(mine.fileOps, mine.previousFileLists);
+		assert.deepEqual(lists.modifiedFiles, ["/a/new-edit.ts", "/a/edited.ts", "/a/prev-mod.ts"]);
+		assert.deepEqual(lists.readFiles, ["/a/read-only.ts", "/a/prev-read.ts"]);
 	} finally {
 		rmSync(dir, { recursive: true, force: true });
 	}
@@ -218,4 +217,60 @@ test("SUM-01: nothing to summarize → undefined (mirrors prepareCompaction)", (
 	} finally {
 		rmSync(dir, { recursive: true, force: true });
 	}
+});
+
+test("§3.5 file lists: consecutive SC compactions keep earlier modified files, newest first", () => {
+	const dir = mkdtempSync(join(tmpdir(), "sc-prep-carry-"));
+	try {
+		const sm = SessionManager.inMemory(dir);
+		sm.appendMessage(userMsg("old turn ".repeat(40)) as never);
+		sm.appendMessage(assistantMsg("old reply", [{ name: "edit", path: "/a/old-edit.ts" }]) as never);
+		sm.appendMessage(toolResultMsg() as never);
+		const keptFrom = sm.getBranch().at(-1)!;
+		// SC's own commit carries fromHook + details.ccCore; pi skips it when seeding, SC carries it.
+		sm.appendCompaction("prior narrative", (keptFrom as { id: string }).id, 50_000, { readFiles: [], modifiedFiles: ["/a/old-edit.ts"] }, true);
+		const last = sm.getBranch().at(-1)! as { details?: unknown };
+		last.details = { readFiles: [], modifiedFiles: ["/a/old-edit.ts"], ccCore: { v: 1, origin: "precompute", proposalId: "p1" } };
+		sm.appendMessage(userMsg("new turn one ".repeat(30)) as never);
+		sm.appendMessage(assistantMsg("new reply one ".repeat(50), [{ name: "edit", path: "/a/new-edit.ts" }]) as never);
+		sm.appendMessage(toolResultMsg() as never);
+		sm.appendMessage(userMsg("new turn two ".repeat(30)) as never);
+		sm.appendMessage(assistantMsg("new reply two ".repeat(50)) as never);
+		const settings = { enabled: true, reserveTokens: 16000, keepRecentTokens: 80 };
+		const branch = sm.getBranch();
+		const projection = buildSessionProjection(branch);
+		const oracle = prepareCompaction(branch, settings);
+		assert.ok(oracle);
+		const mine = buildPreparation({ projection, cut: cutFromOracle(oracle, projection, branch), settings });
+		assert.ok(mine);
+		assert.deepEqual(mine.previousFileLists, { readFiles: [], modifiedFiles: ["/a/old-edit.ts"] });
+		assert.deepEqual(computeFileLists(mine.fileOps, mine.previousFileLists).modifiedFiles, ["/a/new-edit.ts", "/a/old-edit.ts"]);
+		assert.deepEqual(computeFileLists(mine.fileOps).modifiedFiles, ["/a/new-edit.ts"], "the previous lists travel separately, never inside fileOps");
+	} finally {
+		rmSync(dir, { recursive: true, force: true });
+	}
+});
+test("§3.5 file lists: caps and ordering are pure functions of the ops; the summary tail is rewritten in pi's format", () => {
+	const ops = { read: new Set(["/r/a", "/r/b"]), written: new Set(["/w/a"]), edited: new Set<string>() };
+	const previous = { readFiles: Array.from({ length: 80 }, (_, i) => `/prev/read-${i}`), modifiedFiles: Array.from({ length: 150 }, (_, i) => `/prev/mod-${i}`) };
+	const lists = computeFileLists(ops, previous);
+	assert.equal(lists.modifiedFiles.length, MODIFIED_FILES_CAP);
+	assert.equal(lists.readFiles.length, READ_FILES_CAP);
+	assert.equal(lists.modifiedFiles[0], "/w/a");
+	assert.equal(lists.modifiedFiles[MODIFIED_FILES_CAP - 1], `/prev/mod-${MODIFIED_FILES_CAP - 2}`);
+	assert.deepEqual(lists.readFiles.slice(0, 2), ["/r/b", "/r/a"]);
+	assert.equal(computeFileLists(ops).modifiedFiles[0], "/w/a");
+	assert.equal(formatFileOperations({ readFiles: ["/x"], modifiedFiles: [] }), "\n\n<read-files>\n/x\n</read-files>");
+	assert.equal(formatFileOperations({ readFiles: [], modifiedFiles: [] }), "");
+	const preparation = {
+		firstKeptEntryId: "x", messagesToSummarize: [], turnPrefixMessages: [], isSplitTurn: false, tokensBefore: 1,
+		settings: { enabled: true, reserveTokens: 1000, keepRecentTokens: 100 },
+	};
+	const rewritten = withMergedFileLists("## Goal\nkeep\n\n<read-files>\n/old\n</read-files>\n\n<modified-files>\n/old-mod\n</modified-files>", { ...preparation, fileOps: ops, previousFileLists: previous });
+	assert.ok(rewritten.startsWith("## Goal\nkeep"));
+	assert.ok(!rewritten.includes("/old-mod"));
+	assert.ok(rewritten.includes("\n<read-files>\n/r/b\n/r/a\n"));
+	assert.ok(rewritten.endsWith("</modified-files>"));
+	const untouched = withMergedFileLists("## Goal\nno lists", { ...preparation, fileOps: { read: new Set(), written: new Set(), edited: new Set() } });
+	assert.equal(untouched, "## Goal\nno lists");
 });

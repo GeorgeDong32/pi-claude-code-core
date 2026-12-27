@@ -4,7 +4,7 @@ import type { AssistantMessage, Usage } from "@earendil-works/pi-ai/compat";
 import type { Api, Model } from "@earendil-works/pi-ai";
 import type { CompactionSettings } from "./settings.ts";
 import { classifySubCall, validateAssembled, validateSubCall, type ValidationThresholds } from "./validate.ts";
-import type { BuiltPreparation } from "./preparation.ts";
+import { computeFileLists, formatFileOperations, type BuiltPreparation } from "./preparation.ts";
 import type { SubCallKind, SubCallRecord } from "./types.ts";
 
 interface RawCall {
@@ -167,7 +167,7 @@ export async function runSummarizer(input: SummarizerOptions): Promise<Summarize
 			);
 			const failures = [...subFailures, ...assembled.failures];
 			if (failures.length === 0) {
-				return { ok: true, summary: result.summary, usage: result.usage, subCalls, retried: attempts > 1 };
+				return { ok: true, summary: withMergedFileLists(result.summary, input.preparation), usage: result.usage, subCalls, retried: attempts > 1 };
 			}
 			lastFailures = failures;
 			if (input.signal.aborted) return { ok: false, reason: "aborted" };
@@ -179,6 +179,18 @@ export async function runSummarizer(input: SummarizerOptions): Promise<Summarize
 	return { ok: false, reason: "validation", failures: lastFailures, attempts };
 }
 
+
+/** Replace the file-list tail pi appended with the lists merged across consecutive
+ * compactions (newest first, capped); the narrative above it is untouched. */
+export function withMergedFileLists(summary: string, preparation: BuiltPreparation): string {
+	return replaceFileTail(summary, formatFileOperations(computeFileLists(preparation.fileOps, preparation.previousFileLists)));
+}
+
+function replaceFileTail(summary: string, replacement: string): string {
+	const candidates = [summary.lastIndexOf("\n\n<read-files>"), summary.lastIndexOf("\n\n<modified-files>")].filter((i) => i >= 0);
+	const start = candidates.length === 0 ? summary.length : Math.min(...candidates);
+	return `${summary.slice(0, start)}${replacement}`;
+}
 
 export interface SummaryModelResolution {
 	model: Model<Api> | undefined;
