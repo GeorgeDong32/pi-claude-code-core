@@ -13,6 +13,7 @@
 
 ### Fixed
 
+- **observation-pack 占位符（spec `2026-12-26-context-economics.md` P3）**：占位符写明「结果之前已完整发送过，收起是为了省上下文，不是截断」，不再让模型以为读取被截断而重读整段文件；取回提示随会话工具集变——有 `obs_recall`（`pi.getActiveTools()`）指向它，没有时指向用 `read` 加 `offset` / `limit` 读存档路径。收起时机不变（2 次），占位符生成后逐字不变。配套的 pi-subagents 改动让带 `read` 白名单的子代理自动附带 `obs_recall`（允许但不必需）。
 - **smart compaction 拒算（spec `2026-12-26-context-economics.md` P2）**：摘要要求从没写过长度上限，Air 的 3 次 `validation` 拒算都是摘要太长，重试提示却反过来要求「更完整」。现在要求里写明目标 20K 字符 / 硬上限 40K 并要求合并上一次摘要；重试按真实失败原因提示；重试后仍只缺标题或 ≤ 1.5 倍上限的摘要被接受并记录（`softAccepted`），硬性问题仍拒绝；拒算行带 `failures` / `attempts` / `summaryModel`；冷却改为「到强制线的中点即可再试」，成功提交后清零拒算次数。
 - **smart compaction 文件清单（spec `2026-12-26-context-economics.md` P1）**：连续压缩时之前改过的文件不再丢——摘要末尾的 `<read-files>` / `<modified-files>` 现在合并上一次压缩的清单（SC 自己提交的 `details.ccCore` 压缩也算，此前只有 pi 写的才被继承），最新的在前，上限改过 100 / 读过 50。单周期提取仍与 pi 一致（SUM-02）。
 - **smart compaction 台账（spec `2026-12-26-context-economics.md` P1）**：`## Directives (verbatim)` 不再分类、编号、跨压缩累积——只保留本次被压缩区间里最近的用户消息原文（≤ 5K 字符，最新的在前），其余收成一行会话文件路径并提示优先用 `session_recall`；rex-flow 派单文本与贴入的模板被过滤；摘要要求新增「原样引用用户最近的请求并写明做到哪一步」。格式版本 `v1` 与标题不变，旧会话照常可读。本机 59 个压缩点回放：台账中位 4,092 → 2,135 字符，2,765 行指令（其中 2,111 行只剩编号）→ 576 行原文、0 行只剩编号。

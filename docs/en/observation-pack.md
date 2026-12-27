@@ -17,7 +17,14 @@ the **`obs_recall`** tool: page by byte `offset`, or select first — `filter`
 then pages the selection. The former `context` and `tail` parameters are gone
 (0–2.5% hit rate in the session audit). Selected lines
 carry their 1-based number (`N: ` match, `N  ` context). The placeholder
-names the on-disk path so the file can be grepped directly. Protocol header
+names the on-disk path so the file can be grepped directly. Since
+2026-12-27 (spec `2026-12-26-context-economics` §4.2) it also says the result
+was already sent in full and is collapsed to save context, not truncated, and
+that retrieval is optional; its hint follows the session's tool set — with
+`obs_recall` declared (`pi.getActiveTools()`) it points at the tool, without
+it at `read` with `offset` / `limit` on the archived path. The collapse
+timing stays at `FULL_SENDS` = 2 and the placeholder is byte-identical across
+requests once built. Protocol header
 in the model-visible text: two lines, plus a third `[selection: …]` line for
 a selection (P0-2, 2026-11-24: in 30 days of session logs every recall paged
 start to end — median 2, max 4 round trips — because the model had no way to
