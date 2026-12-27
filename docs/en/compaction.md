@@ -59,7 +59,8 @@ readable `cc-core-compaction` entries.
 From this checkout, aggregate session files locally (no model/network calls):
 
 ```sh
-pnpm exec tsx scripts/compaction-metrics.mjs ~/.pi/agent/sessions
+pnpm exec tsx scripts/sc-report.mjs ~/.pi/agent/sessions [--json]
+
 ```
 
 The JSON report includes compute latency/lead-token p50/p90, threshold fallback

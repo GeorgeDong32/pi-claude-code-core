@@ -25,7 +25,8 @@ compute-start/compute-ready/proposal/applied/fallback-start/fallback-end。
 在本仓库本地聚合会话文件（不调模型、不访问网络）：
 
 ```sh
-pnpm exec tsx scripts/compaction-metrics.mjs ~/.pi/agent/sessions
+pnpm exec tsx scripts/sc-report.mjs ~/.pi/agent/sessions [--json]
+
 ```
 
 JSON 报告包含预压耗时/提前 token 量的 p50/p90、触发 threshold 兜底时的阶段

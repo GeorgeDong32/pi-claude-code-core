@@ -13,6 +13,7 @@
 
 ### Fixed
 
+- **smart compaction 回测报告 `scripts/sc-report.mjs`（spec `2026-12-26-context-economics.md` P6）**：`pnpm exec tsx scripts/sc-report.mjs <session 目录或 jsonl>… [--json]` 按会话模型给出：周期数与复用率（applied / refused / fell-through / supplied-to-native / fallback）、compute / apply / ready→applied 等待耗时 p50/p90、压缩间隔（回合 / token / 分钟）、摘要与保留区尺寸、压缩后占比、冷热比（摘要调用 token 对比到下次压缩前少重发的 token）、提交原因分布，以及建议阈值（`summaryTokenEstimate` / `targetPostRatio` / `precomputeRatio` / `applyRatio`）。
 - **smart compaction 手动 / 按需 / 切模型 / 恢复（spec `2026-12-26-context-economics.md` P5）**：不带指令的手动 `/compact` 不再直接走原生（原生会把上一份过长的摘要滚雪球，Air 连续 6 次从 41K 字符滚到 163K），而是先用 SC 的切点与校验（就绪快照 → 等在算的 → 在 `fallbackDeadlineMs` 内重生成），失败才退回原生；新增 `/smart-compact now`：后台生成摘要，在下一个安全 boundary 提交，期间不阻塞；切到窗口更小的模型且已过新启动点时立即后台生成，摘要优先用切换前的模型；恢复会话已过启动点时立即生成（无定时器）。
 - **smart compaction 45K 提交窗口（spec `2026-12-26-context-economics.md` P4，`commitWindow: "auto"`，默认 `"off"`）**：开启后启动点按模型倒推——强制线 `Tn − 12K`、窗口 `min(45K, 12% × Tn)`、启动点 = 强制线 − 窗口 − 本会话摘要期增长 p90（不足 3 个样本取 17K），POL-09 不可行时回退静态比例；摘要就绪后不再一到比例就提交，而是在窗口内等任务 / run / goal 结束或 git 提交（后半段加上测试通过）再提交，到强制线立即提交，期间照常工作。本机 59 个历史压缩点回放：能判定的 36 个里 94% 落在自然边界（任务结束 33、run 结束 1、强制 2），等待期中位多长 4.8K token。
 - **observation-pack 占位符（spec `2026-12-26-context-economics.md` P3）**：占位符写明「结果之前已完整发送过，收起是为了省上下文，不是截断」，不再让模型以为读取被截断而重读整段文件；取回提示随会话工具集变——有 `obs_recall`（`pi.getActiveTools()`）指向它，没有时指向用 `read` 加 `offset` / `limit` 读存档路径。收起时机不变（2 次），占位符生成后逐字不变。配套的 pi-subagents 改动让带 `read` 白名单的子代理自动附带 `obs_recall`（允许但不必需）。
