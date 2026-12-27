@@ -13,6 +13,7 @@
 
 ### Fixed
 
+- **修复（打回 2）**：会话重置（`session_start` / `session_shutdown` / `session_tree`）统一清掉本会话状态（待提交标记、切换前的模型、摘要期增长样本）；`model_select` 只在 `commitWindow: "auto"` 时按窗口计划提前启动，默认 `"off"` 走静态比例；`scripts/sc-report.mjs` 修正 outcome 枚举（`fellthrough` / `served`，新旧两种条目都计）、压缩后长度不再按 outcome 与 compaction 条目各记一次（以 compaction 条目 + 其后首条带 usage 的消息为准，缺失时才用 outcome / applied 行兜底）、`--since` 不再丢掉 `session` 头与 `model_change` 基线（否则跨边界的会话 OBS 重读会错归到无 pack）；契约夹具的假 `bash` / `sc_probe_tool` 按_pi 的 `execute(toolCallId, params, …)` 顺序取参数。
 - **修复（打回 1）：git 提交 / 测试通过信号在真实会话里从不触发**：`signals/commands.ts` 之前只认 `content` 里 `type:"toolResult"` 的块，而 pi 的工具结果是 `toolCallId` / `isError` 在消息上、输出在 text 块里，结果两种信号触发 0 次、切点全部落到强制。现在按真实格式读取，`isError: true` 一律失败，文本只补充识别被管道或尾随命令掩盖的失败（非零计数、runner 失败标记），`0 failed` 不再误判。本机 1119 个会话：git 提交结果 371 个，信号触发 94.9%（未触发的 14 个 isError、5 个 nothing-to-commit）；测试结果 2038 个，触发 64.6%（未触发的 131 个 isError，其余是脚本把失败输出写进日志再 `echo exit=$?` 的掩盖失败）。
 - **修复（打回 1）：切模型后摘要一直用旧模型**：切换前的模型只在新模型装不下当前上下文时写这一次摘要，提交成功或会话重置后清除；新模型装得下就直接用新模型。
 - **修复（打回 1）：`/smart-compact now` 在拒算 / 不可行状态下谎报已开始**：拒算周期可按用户要求重新开始（清掉中点重试）；不可行窗口或控制器降级时如实提示、不再声称在后台生成；生成失败后复位待提交标记，不留悬挂的提交。
