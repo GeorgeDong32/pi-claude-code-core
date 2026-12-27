@@ -1,5 +1,5 @@
 import { COMPACTION_LEDGER_MAX } from "../../../lib/context-budget.ts";
-import { clampDirectiveText, collectDirectives, parseCarriedDirectives, renderDirectiveText, renderDirectives } from "./directives.ts";
+import { clampDirectiveText, collectDirectives, renderDirectiveText, renderDirectives } from "./directives.ts";
 import { goalSection } from "./goal.ts";
 import { bgSection } from "./bg.ts";
 import { scanVerification } from "./verification.ts";
@@ -33,7 +33,6 @@ interface Sections {
 	closed: string[];
 	identities: OpenIdentity[];
 	closedIds: string[];
-	carriedDirectives: LedgerDirective[];
 	renderedDirectives: LedgerDirective[];
 	degradation: LedgerDegradation;
 }
@@ -60,7 +59,7 @@ function clampGoalLine(line: string, chars: number): string {
 
 function buildSections(input: AssembleLedgerInput, level: number): Sections {
 	const { region, providers, settings } = input;
-	const degradation: LedgerDegradation = { tierADegraded: 0, directivesCollapsed: 0, directivesPointerOnly: 0, openOverflow: 0 };
+	const degradation: LedgerDegradation = { tierADegraded: 0, directivesCollapsed: 0, directivesPointerOnly: 0, openOverflow: 0, directivesDropped: 0 };
 	const unavailable = { goal: false, flow: false, bg: false, verification: false };
 	const safeMarked = <T>(label: keyof typeof unavailable, provider: (() => T) | undefined, fallback: T): T => {
 		if (!provider) return fallback;
@@ -122,17 +121,12 @@ function buildSections(input: AssembleLedgerInput, level: number): Sections {
 	const goalIdentities = goal.identities;
 	const keptFlowRuns = flowState?.openRuns ?? [];
 
-	const fresh = collectDirectives(region, settings.standingPatterns);
-	const carried = parseCarriedDirectives(providers.previousSummary);
-	const directiveBudget = {
+	const rendered = renderDirectives(collectDirectives(region), {
 		directivesMax: level >= 3 ? 0 : settings.directivesMax,
 		perDirectiveMax: settings.perDirectiveMax,
 		maxDirectiveLines: settings.maxDirectiveLines,
-		foldHeadChars: 120,
-	};
-	const rendered = renderDirectives([...carried.directives, ...fresh], directiveBudget);
-	degradation.directivesCollapsed = rendered.degradation.collapsed;
-	degradation.directivesPointerOnly = rendered.degradation.pointerOnly;
+	}, { sessionFile: safe("sessionFile", providers.sessionFile, undefined), sessionRecall: providers.sessionRecall ?? false });
+	degradation.directivesDropped = rendered.dropped;
 
 	const verification = safeMarked("verification", providers.verification, undefined)
 		?? scanVerification(region);
@@ -165,7 +159,6 @@ function buildSections(input: AssembleLedgerInput, level: number): Sections {
 		closed: closedLines,
 		identities: [...goalIdentities, ...bg.identities, ...((keptFlowRuns as Array<{ runId: string; stage: string }>).map((run) => ({ source: "flow" as const, id: run.runId, status: run.stage })))],
 		closedIds: [...goal.closedIds, ...(flowState?.closed.map((item) => item.id) ?? [])],
-		carriedDirectives: carried.directives,
 		renderedDirectives: rendered.kept,
 		degradation,
 	};
@@ -226,15 +219,13 @@ function renderBlock(sections: Sections): string {
 	return parts.join("\n");
 }
 
-function selfCheck(sections: Sections, block: string, region: CompressedRegionView, settings: CompactionSettings): { ok: boolean; missing: string[] } {
+function selfCheck(sections: Sections, block: string, settings: CompactionSettings): { ok: boolean; missing: string[] } {
 	const missing: string[] = [];
 	for (const identity of sections.identities) {
 		if (!block.includes(identity.id)) missing.push(`tierA-id:${identity.id}`);
 		if (!block.includes(identity.status)) missing.push(`tierA-status:${identity.id}:${identity.status}`);
 	}
-	const kept = new Set(sections.renderedDirectives);
-	const required = [...sections.carriedDirectives, ...collectDirectives(region, settings.standingPatterns)]
-		.filter((d) => d.class !== "flow-dispatch" && kept.has(d));
+	const required = sections.renderedDirectives;
 	for (const directive of required) {
 		const rendered = sanitizeLedgerLine(renderDirectiveText(clampDirectiveText(directive.text, settings.perDirectiveMax)));
 		const verbatim = block.includes(rendered.slice(0, Math.min(40, rendered.length)));
@@ -266,6 +257,8 @@ function memoizeProviders(providers: LedgerProviders): LedgerProviders {
 		}) as () => T;
 	};
 	return {
+		sessionFile: providers.sessionFile,
+		sessionRecall: providers.sessionRecall,
 		goal: memo("goal", providers.goal) as LedgerProviders["goal"],
 		flow: memo("flow", providers.flow),
 		bg: memo("bg", providers.bg),
@@ -294,7 +287,7 @@ export function assembleLedger(input: AssembleLedgerInput): AssembledLedger {
 			break;
 		}
 	}
-	let check = selfCheck(sections!, block, input.region, input.settings);
+	let check = selfCheck(sections!, block, input.settings);
 	const chars = block.length;
 	if (chars > COMPACTION_LEDGER_MAX) {
 		check = { ok: false, missing: [...check.missing, "ledger-over-budget"] };

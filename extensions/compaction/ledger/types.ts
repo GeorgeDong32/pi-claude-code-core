@@ -3,14 +3,10 @@ import type { SessionEntry } from "@earendil-works/pi-coding-agent";
 import type { GoalRecord } from "../../goal/goal-record.ts";
 import type { GoalLedgerEvent } from "../../goal/goal-ledger.ts";
 
-export type DirectiveClass = "standing" | "normal" | "flow-dispatch";
-
 export interface LedgerDirective {
-	class: DirectiveClass;
 	text: string;
 	entryId: string;
 	time?: string;
-	folded?: "head" | "pointer";
 }
 
 export interface BgItem {
@@ -71,6 +67,7 @@ export interface LedgerDegradation {
 	directivesCollapsed: number;
 	directivesPointerOnly: number;
 	openOverflow: number;
+	directivesDropped: number;
 }
 
 export interface AssembledLedger {
@@ -84,6 +81,8 @@ export interface AssembledLedger {
 }
 
 export interface LedgerProviders {
+	sessionFile?: () => string | undefined;
+	sessionRecall?: boolean;
 	goal?: () => GoalLedgerState | undefined;
 	bg?: () => BgItem[];
 	verification?: () => VerificationData;

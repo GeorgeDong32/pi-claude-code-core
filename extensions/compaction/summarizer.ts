@@ -112,6 +112,7 @@ function customInstructions(closedIds: string[] | undefined, hardened: boolean):
 		"Create a structured checkpoint summary of the work so far.",
 		"Focus on: open work and its current state, decisions made and their rationale, open questions.",
 		"Do NOT re-narrate completed item ids — list them at most as one-line completions.",
+		"Quote the user's most recent request verbatim and state which step of it was reached.",
 	];
 	if (closed.length > 0) lines.push(`Already completed (do not re-narrate): ${closed.join(", ")}.`);
 	if (hardened) {

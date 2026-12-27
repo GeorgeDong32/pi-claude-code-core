@@ -121,6 +121,14 @@ export default function compactionController(pi: ExtensionAPI): void {
 		}
 	};
 
+	const activeToolNames = (): ReadonlySet<string> => {
+		try {
+			return new Set(pi.getActiveTools());
+		} catch {
+			return new Set();
+		}
+	};
+
 	// Summarizer calls never reach the transcript; record them so the footer counts them.
 	const recordedRegistry = (ctx: ExtensionContext) =>
 		withUsageRecording(ctx.modelRegistry, (message) => {
@@ -163,6 +171,14 @@ export default function compactionController(pi: ExtensionAPI): void {
 	};
 
 	const ledgerProviders = (ctx: ExtensionContext, region?: CompressedRegionViewLike) => ({
+		sessionFile: () => {
+			try {
+				return (ctx.sessionManager as { getSessionFile?: () => string | undefined }).getSessionFile?.();
+			} catch {
+				return undefined;
+			}
+		},
+		sessionRecall: activeToolNames().has("session_recall"),
 		goal: (() => {
 			const provider = compactionLedgerProvider("goal");
 			if (!provider) return undefined;

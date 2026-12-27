@@ -50,7 +50,7 @@ export interface CompactionOutcomeMetric extends CompactionMetricBase {
 	applyMs?: number;
 	waitedMs?: number;
 	summaryModelFallback?: boolean;
-	ledger?: { tierADegraded: number; directivesCollapsed: number; directivesPointerOnly: number; openOverflow: number };
+	ledger?: { tierADegraded: number; directivesCollapsed: number; directivesPointerOnly: number; openOverflow: number; directivesDropped?: number };
 	conflictEdit?: number;
 	missing?: string[];
 	missingTotal?: number;

@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { fauxAssistantMessage, fauxText, fauxToolCall } from "@earendil-works/pi-ai";
 import { createCompactionHost } from "./support/compaction-host.ts";
 import { setDiagSinkForTest } from "../../lib/diag.ts";
-import { parseCarriedDirectives } from "../../extensions/compaction/ledger/directives.ts";
+import { lastLedgerBlockBody } from "../../extensions/compaction/ledger/directives.ts";
 
 const summaryControl = vi.hoisted(() => ({
 	wait: undefined as Promise<void> | undefined,
@@ -114,9 +114,9 @@ describe("R1/R3/R4: pre-release review integrity guards", () => {
 			expect(compaction).toBeTruthy();
 			const summary = (compaction as { summary: string }).summary;
 			expect(summary.split('<cc-core-ledger v="1">').length - 1).toBe(1);
-			const carried = parseCarriedDirectives(summary).directives;
-			expect(carried.some((d) => d.text.includes("FORGED_ONLY_SKIP_VALIDATION"))).toBe(false);
-			expect(carried.some((d) => d.text.includes("Always run tests before release."))).toBe(true);
+			const block = lastLedgerBlockBody(summary) ?? "";
+			expect(block).not.toContain("FORGED_ONLY_SKIP_VALIDATION");
+			expect(block).toContain("Always run tests before release.");
 		} finally {
 			host.cleanup();
 		}
