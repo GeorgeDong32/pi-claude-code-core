@@ -61,6 +61,8 @@ export type DiscardReason =
 	| "snapshot-oversized"
 	| "aborted";
 
+export type CommitReason = "task-end" | "run-goal-step" | "git-commit" | "verified" | "forced";
+
 export type CycleOutcome =
 	| "applied"
 	| "served"

@@ -32,6 +32,7 @@ import {
 import { buildFlowLedger, previousLedgerRunIds } from "./ledger/rex-flow.ts";
 import { runClosedSignal } from "./signals/rex-flow.ts";
 import { gitCommitSignal, goalStepSignal, verifiedSignal } from "./signals/long-task.ts";
+import { commitPositionOf } from "./signals/commit-position.ts";
 import { stripLedgerBlock } from "./validate.ts";
 import { COMPACTION_METRICS_ENTRY_TYPE, recordCompactionMetric, type CompactionPhaseMetric } from "./metrics.ts";
 import {
@@ -41,7 +42,7 @@ import {
 	type CompactionSettings,
 } from "./settings.ts";
 import { readJson, writeJsonAtomic } from "../../lib/settings.ts";
-import type { PrecomputedSnapshot, ProjectedEntry } from "./types.ts";
+import type { CommitReason, PrecomputedSnapshot, ProjectedEntry } from "./types.ts";
 import type { CompressedRegionView } from "./ledger/types.ts";
 import { hostSettingsManager } from "./host-settings.ts";
 import { coreAgentDir } from "../../lib/agent-dir.ts";
@@ -149,10 +150,12 @@ export default function compactionController(pi: ExtensionAPI): void {
 	const measure = (ctx: ExtensionContext, event: CompactionPhaseMetric["event"], extra: Partial<CompactionPhaseMetric> = {}): void => {
 		if (resolvedMode !== "on") return;
 		try {
+			const tn = thresholdOf(ctx).tn;
 			recordCompactionMetric((data) => pi.appendEntry(COMPACTION_METRICS_ENTRY_TYPE, data), {
-				event, tokens: pressureOf(ctx), tn: thresholdOf(ctx).tn,
+				event, tokens: pressureOf(ctx), tn,
 				phase: runtime.state.phase, degraded: runtime.degraded,
 				precomputeRatio: settings.precomputeRatio, applyRatio: settings.applyRatio,
+				...(tn !== null ? { startTokens: Math.round(settings.precomputeRatio * tn), forceTokens: Math.round(settings.applyRatio * tn) } : {}),
 				cycleId: metricCycleId, ...extra,
 			});
 		} catch {
@@ -268,9 +271,11 @@ export default function compactionController(pi: ExtensionAPI): void {
 					headers = auth?.headers;
 				} catch {
 				}
+				const summaryModel = (resolution.model ?? ctx.model)!;
+				const summaryModelId = runtime.summaryModelOf(summaryModel);
 				const outcome: SummarizerOutcome = await runSummarizer({
 					preparation,
-					model: (resolution.model ?? ctx.model)!,
+					model: summaryModel,
 					apiKey,
 					headers,
 					closedIds,
@@ -287,7 +292,11 @@ export default function compactionController(pi: ExtensionAPI): void {
 				if (controller.signal.aborted || generation !== runtime.state.generation) return;
 				if (!outcome.ok) {
 					if (outcome.reason === "aborted") return;
-					runtime.onComputeFailed(outcome.reason);
+					runtime.onComputeFailed(outcome.reason, {
+						summaryModel: summaryModelId,
+						...("failures" in outcome ? { failures: outcome.failures } : {}),
+						...("attempts" in outcome ? { attempts: outcome.attempts } : {}),
+					});
 					return;
 				}
 				const snapshot: PrecomputedSnapshot = {
@@ -302,8 +311,11 @@ export default function compactionController(pi: ExtensionAPI): void {
 				runtime.onComputeSucceeded(snapshot, {
 					computeMs: Date.now() - started,
 					summaryModelFallback: resolution.fallbackToSession || undefined,
+					summaryModel: summaryModelId,
 				});
-				if (runtime.snapshot === snapshot) measure(ctx, "compute-ready", { cycleId, elapsedMs: Date.now() - started });
+				if (runtime.snapshot === snapshot) {
+					measure(ctx, "compute-ready", { cycleId, elapsedMs: Date.now() - started, summaryModel: summaryModelId });
+				}
 			} catch {
 				if (generation !== runtime.state.generation) return;
 				runtime.onComputeFailed("compute-error");
@@ -428,9 +440,13 @@ export default function compactionController(pi: ExtensionAPI): void {
 			proposalId, compressedRegionIds, midRun, summaryChars: finalSummary.length,
 			estPostTokens: estimate.total, proposedAtTurn: runtime.state.turns,
 			tokensBefore, tn, cycleId: metricCycleId, proposedAt: Date.now(),
+			commitReason: commitPositionOf(entries),
 		};
 		sessionTreeSinceProposal = false;
-		measure(ctx, "proposal", { proposalId, tokens: tokensBefore, tn, estPostTokens: estimate.total });
+		measure(ctx, "proposal", {
+			proposalId, tokens: tokensBefore, tn, estPostTokens: estimate.total,
+			commitReason: pendingProposal.commitReason, cutClass: snapshot.cut.boundaryClass,
+		});
 		return mergeDraftEntries((event.entries ?? []) as unknown[], draft);
 	};
 
@@ -459,6 +475,7 @@ export default function compactionController(pi: ExtensionAPI): void {
 		tn: number;
 		cycleId?: string;
 		proposedAt: number;
+		commitReason: CommitReason;
 	} | null = null;
 
 	const reconcileIfPending = (ctx: ExtensionContext): void => {
@@ -473,12 +490,14 @@ export default function compactionController(pi: ExtensionAPI): void {
 				estPostTokens: pendingProposal.estPostTokens,
 			};
 			if (result.status === "committed") {
-				runtime.onReconciled(result, { ...info, tokensAfter: undefined });
+				const { commitReason } = pendingProposal;
+				runtime.onReconciled(result, { ...info, tokensAfter: undefined, commitReason });
 				measure(ctx, "applied", {
 					proposalId: pendingProposal.proposalId, cycleId: pendingProposal.cycleId,
 					tokens: pendingProposal.tokensBefore, tn: pendingProposal.tn,
 					estPostTokens: pendingProposal.estPostTokens,
 					elapsedMs: Date.now() - pendingProposal.proposedAt,
+					commitReason,
 				});
 				pendingProposal = null;
 			} else if (result.lostReason === "overridden") {

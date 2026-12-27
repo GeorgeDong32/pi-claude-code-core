@@ -6,12 +6,12 @@ import type { ReconcileResult } from "./apply.ts";
 import { evaluate, initialState, type PolicyEvent, type PolicySettings } from "./policy.ts";
 import type { CompactionSettings } from "./settings.ts";
 import type { CompactionOutcomeMetric } from "./metrics.ts";
-import type { ControllerState, CycleOutcome, DiscardReason, PrecomputedSnapshot } from "./types.ts";
+import type { CommitReason, ControllerState, CycleOutcome, DiscardReason, PrecomputedSnapshot } from "./types.ts";
 
 /** What the runtime reports when a cycle ends; the controller writes it as an
  * `event: "outcome"` row of the single compaction metrics log. */
 export type CompactionOutcomeFields = Omit<CompactionOutcomeMetric, "event" | "v" | "at" | "proposalId">;
-export type LedgerSelfCheckDetail = Pick<CompactionOutcomeFields, "missing" | "missingTotal" | "ledgerChars" | "ledger" | "degradationLevel">;
+export type LedgerSelfCheckDetail = Pick<CompactionOutcomeFields, "missing" | "missingTotal" | "ledgerChars" | "ledger" | "degradationLevel" | "failures" | "attempts" | "summaryModel" | "summaryModelFallback">;
 
 export interface SessionRuntimeDeps {
 	settings: CompactionSettings;
@@ -36,6 +36,7 @@ export class SessionRuntime {
 	snapshot: PrecomputedSnapshot | null = null;
 	computeMs: number | undefined;
 	summaryModelFallback = false;
+	summaryModel: string | undefined;
 	conflictEditTotal = 0;
 	overrideTotal = 0;
 
@@ -68,7 +69,13 @@ export class SessionRuntime {
 		return decision;
 	}
 
-	onComputeSucceeded(snapshot: PrecomputedSnapshot, meta: { computeMs?: number; summaryModelFallback?: boolean } = {}) {
+	summaryModelOf(model: unknown): string | undefined {
+		const record = model as { provider?: unknown; id?: unknown } | undefined;
+		if (!record || typeof record.id !== "string") return undefined;
+		return typeof record.provider === "string" ? `${record.provider}/${record.id}` : record.id;
+	}
+
+	onComputeSucceeded(snapshot: PrecomputedSnapshot, meta: { computeMs?: number; summaryModelFallback?: boolean; summaryModel?: string } = {}) {
 		if (snapshot.generation !== this.state.generation) return;
 		const decision = evaluate(this.state, { type: "compute-ok" }, this.policySettings());
 		this.state = decision.state;
@@ -76,6 +83,7 @@ export class SessionRuntime {
 			this.snapshot = snapshot;
 			this.computeMs = meta.computeMs;
 			this.summaryModelFallback = meta.summaryModelFallback ?? false;
+			this.summaryModel = meta.summaryModel;
 		}
 	}
 
@@ -109,7 +117,7 @@ export class SessionRuntime {
 
 	onReconciled(
 		result: ReconcileResult,
-		info: { midRun: boolean; summaryChars: number; tokensBefore?: number; estPostTokens?: number; applyMs?: number; waitedMs?: number; tokensAfter?: number; cutClass?: string },
+		info: { midRun: boolean; summaryChars: number; tokensBefore?: number; estPostTokens?: number; applyMs?: number; waitedMs?: number; tokensAfter?: number; cutClass?: string; commitReason?: CommitReason },
 	) {
 		if (this.state.phase !== "proposed") return;
 		if (result.status === "committed") {
@@ -135,12 +143,15 @@ export class SessionRuntime {
 				applyMs: info.applyMs,
 				waitedMs: info.waitedMs,
 				cutClass: info.cutClass,
+				commitReason: info.commitReason,
 				computeMs: this.computeMs,
+				summaryModel: this.summaryModel,
 				summaryModelFallback: this.summaryModelFallback || undefined,
 				conflictEdit: result.conflictEdits,
 			});
 			this.computeMs = undefined;
 			this.summaryModelFallback = false;
+			this.summaryModel = undefined;
 			return;
 		}
 		const decision = evaluate(this.state, { type: "reconcile-lost", reason: result.lostReason ?? "dropped" }, this.policySettings());
@@ -157,6 +168,7 @@ export class SessionRuntime {
 		});
 		this.computeMs = undefined;
 		this.summaryModelFallback = false;
+		this.summaryModel = undefined;
 	}
 
 	noteConflictEdits(count: number): void {
@@ -179,6 +191,7 @@ export class SessionRuntime {
 		this.snapshot = null;
 		this.computeMs = undefined;
 		this.summaryModelFallback = false;
+		this.summaryModel = undefined;
 		this.conflictEditTotal = 0;
 		this.overrideTotal = 0;
 	}

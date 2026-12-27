@@ -1,4 +1,4 @@
-import type { ControllerPhase, CycleOutcome } from "./types.ts";
+import type { CommitReason, ControllerPhase, CycleOutcome } from "./types.ts";
 
 export const COMPACTION_METRICS_ENTRY_TYPE = "cc-core-compaction-metrics";
 const PHASE_EVENTS = ["compute-start", "compute-ready", "proposal", "applied", "fallback-start", "fallback-end"] as const;
@@ -18,6 +18,12 @@ export interface CompactionPhaseMetric extends CompactionMetricBase {
 	degraded: boolean;
 	precomputeRatio: number;
 	applyRatio: number;
+	startTokens?: number;
+	forceTokens?: number;
+	windowTokens?: number;
+	commitReason?: CommitReason;
+	cutClass?: string;
+	summaryModel?: string;
 	cycleId?: string;
 	attemptId?: string;
 	reason?: "threshold" | "overflow" | "manual";
@@ -50,6 +56,10 @@ export interface CompactionOutcomeMetric extends CompactionMetricBase {
 	missingTotal?: number;
 	ledgerChars?: number;
 	degradationLevel?: number;
+	failures?: string[];
+	attempts?: number;
+	summaryModel?: string;
+	commitReason?: CommitReason;
 }
 
 export type CompactionMetric = CompactionPhaseMetric | CompactionOutcomeMetric;
