@@ -30,7 +30,7 @@ export function loopTickDetails(job: LoopJob, firedAt: number): LoopTickDetails 
 		loopId: job.id,
 		kind: job.kind,
 		schedule: job.schedule,
-		runNumber: job.runCount,
+		runNumber: job.runCount + 1,
 		...(job.maxRuns !== undefined ? { maxRuns: job.maxRuns } : {}),
 		firedAt,
 		prompt: job.prompt,

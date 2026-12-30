@@ -17,7 +17,7 @@ export function parseDurationMs(raw: string): DurationParse | DurationError {
 	if (!/^(\d+[smhd])+$/.test(text)) {
 		return { ok: false, error: `invalid duration "${raw}" (use forms like 5m, 1h30m, 2d)` };
 	}
-	let lastIndex = UNIT_ORDER.length;
+	let lastIndex: number = UNIT_ORDER.length;
 	let total = 0;
 	for (const match of text.matchAll(/(\d+)(s|m|h|d)/g)) {
 		const unit = match[2] as Unit;

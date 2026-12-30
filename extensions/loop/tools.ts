@@ -41,6 +41,9 @@ export function registerLoopTools(pi: ExtensionAPI, scheduler: LoopScheduler): v
 			if (params.recurring !== undefined && params.interval !== undefined && params.recurring !== true) {
 				return fail("recurring only applies to cron loops; interval loops are always recurring");
 			}
+			if (params.recurring !== undefined && params.delay !== undefined && params.recurring !== false) {
+				return fail("recurring only applies to cron loops; a delay loop runs once");
+			}
 			const runImmediately = params.runImmediately ?? (params.interval !== undefined);
 			const result = scheduler.createJob(
 				{
@@ -132,13 +135,14 @@ export function registerLoopTools(pi: ExtensionAPI, scheduler: LoopScheduler): v
 			id: Type.String({ description: 'Loop id ("lp-1") or "all".' }),
 		}),
 		async execute(_toolCallId, params, _signal, _onUpdate, ctx) {
+			const targets = params.id === "all" ? scheduler.jobs().map((job) => job.id) : [params.id];
 			const result = scheduler.stop(params.id, ctx);
 			if (!result.ok) return fail(result.error);
 			const remaining = scheduler.jobs().length;
 			return {
 				content: [{ type: "text", text: `Removed. ${remaining} loop(s) remain.` }],
-				details: { removed: params.id, remaining },
-				structuredContent: { removed: [params.id], remaining },
+				details: { removed: targets, remaining },
+				structuredContent: { removed: targets, remaining },
 			};
 		},
 	}));

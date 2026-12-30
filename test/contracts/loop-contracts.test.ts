@@ -54,9 +54,31 @@ describe("LOOP-BUS-01: the loop channel publishes only on state transitions", ()
 		const host = new FakeHost();
 		await coreExtension(host.asPi() as never);
 		const bus = coreBus();
-		expect(bus.handleCommand({ kind: "loopStop" }).ok).toBe(false, "nothing to stop");
-		expect(bus.handleCommand({ kind: "loopPause", id: "lp-9" }).ok).toBe(false, "no such loop");
-		expect(bus.handleCommand({ kind: "loopResume" }).ok).toBe(false, "nothing to resume");
+		expect(bus.handleCommand({ kind: "loopStop" }).ok, "nothing to stop").toBe(false);
+		expect(bus.handleCommand({ kind: "loopPause", id: "lp-9" }).ok, "no such loop").toBe(false);
+		expect(bus.handleCommand({ kind: "loopResume" }).ok, "nothing to resume").toBe(false);
+
+		const create = host.tools.get("loop_create")!;
+		const made = (await create.execute("t1", { prompt: "watch the queue", interval: "5m", runImmediately: false }, undefined, undefined, host.makeCtx({ cwd: "/tmp", idle: true }) as never)) as { isError?: boolean; details?: { id?: string } };
+		expect(made.isError).toBeUndefined();
+		const id = made.details!.id!;
+		const revisionOf = (): number | undefined => (globalThis as { __piClaudeCodeCore?: { revision?: number } }).__piClaudeCodeCore?.revision;
+		const loopOf = (): { activeCount?: number; pausedCount?: number } | undefined =>
+			(globalThis as { __piClaudeCodeCore?: { loop?: { activeCount?: number; pausedCount?: number } } }).__piClaudeCodeCore?.loop;
+
+		const before = revisionOf();
+		expect(bus.handleCommand({ kind: "loopPause" }).ok).toBe(true);
+		expect(loopOf()?.pausedCount).toBe(1);
+		expect(loopOf()?.activeCount).toBe(0);
+		expect(revisionOf()).toBe((before ?? 0) + 1);
+
+		expect(bus.handleCommand({ kind: "loopResume", id }).ok).toBe(true);
+		expect(loopOf()?.activeCount).toBe(1);
+		expect(loopOf()?.pausedCount).toBe(0);
+
+		expect(bus.handleCommand({ kind: "loopStop", id }).ok).toBe(true);
+		expect(loopOf()?.activeCount).toBe(0);
+		expect(loopOf()?.pausedCount).toBe(0);
 	});
 });
 
@@ -85,7 +107,7 @@ describe("LOOP-UI-01: the cc-core-loop-tick custom message surface", () => {
 		expect(content).toContain('tools.loop_delete({ id: "lp-3" })');
 		const details = loopTickDetails(job, 42);
 		expect(Object.keys(details).sort()).toEqual(["firedAt", "kind", "loopId", "prompt", "runNumber", "schedule", "v"]);
-		expect(details).toMatchObject({ v: 1, loopId: "lp-3", runNumber: 4, firedAt: 42 });
+		expect(details).toMatchObject({ v: 1, loopId: "lp-3", runNumber: 5, firedAt: 42 });
 	});
 });
 
@@ -95,7 +117,7 @@ describe("LOOP-EXCL-01: goal and loop occupy the session mutually", () => {
 		expect(isGoalOccupyingSession({ goal: { active: false, drafting: true, summary: null } } as CoreSnapshot)).toBe(true);
 		expect(isGoalOccupyingSession({ goal: { active: false, summary: null } } as CoreSnapshot)).toBe(false);
 		expect(isLoopOccupyingSession({ goal: { active: false, summary: null } } as CoreSnapshot)).toBe(false);
-		expect(isLoopOccupyingSession({ goal: { active: false, summary: null }, loop: { active: true, activeCount: 1, pausedCount: 0, nextFireAt: 1, summary: null, jobs: [] } } as CoreSnapshot)).toBe(true);
+		expect(isLoopOccupyingSession({ goal: { active: false, summary: null }, loop: { active: true, activeCount: 1, pausedCount: 0, nextFireAt: 1, summary: null, jobs: [] } } as unknown as CoreSnapshot)).toBe(true);
 	});
 
 	it("fake-host global isolation covers the loop registry symbol", () => {
@@ -123,7 +145,7 @@ describe("LOOP-EXCL-01: goal and loop occupy the session mutually", () => {
 		const restored = (globalThis as Record<symbol, unknown>)[REGISTRY_SYMBOL] as typeof reg;
 		expect(restored.jobs.get("lp-1")?.runCount).toBe(1);
 		restored.jobs.get("lp-1")!.runCount = 99;
-		expect(reg.jobs.get("lp-1")?.runCount).toBe(1, "restored snapshot holds a copy, not the live registry");
+		expect(reg.jobs.get("lp-1")?.runCount).toBe(1);
 	});
 });
 
@@ -138,9 +160,9 @@ describe("tool surface: the loop tools are codemode-only and plan-gated", () => 
 			expect((tool as { promptSnippet?: string }).promptSnippet).toBeUndefined();
 			expect((tool as { promptGuidelines?: string[] }).promptGuidelines).toBeUndefined();
 		}
-		const active = host.piObject().getActiveTools() as string[];
+		const active = (host.piObject() as { getActiveTools: () => string[] }).getActiveTools();
 		for (const name of ["loop_create", "loop_list", "loop_delete"]) {
-			expect(active.includes(name)).toBe(false, `${name} must not be declared to the model`);
+			expect(active.includes(name)).toBe(false);
 		}
 	});
 

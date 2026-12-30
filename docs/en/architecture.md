@@ -107,6 +107,9 @@ TOOL-BUDGET-01) and the two host stability contracts.
 1. `lib/` never imports `extensions/`.
 2. `lib/effort-owner.ts` is the only `pi.setThinkingLevel` call site.
 3. Bus publishes are synchronous, frozen, whole-snapshot, monotonic.
+   Registered exception: the session loop's 1s tick publishes only on a state
+   transition, never on the tick itself, and an idle session's `revision`
+   delta stays exactly 0 (LOOP-BUS-01 in `test/contracts/README.md`).
 4. Rule families register through `modes/rule-families.ts`; keep web-gov
    assembled before mcp-gov; `canonicalizeMcpTool` is the single MCP-shape
    authority.

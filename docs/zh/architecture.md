@@ -77,7 +77,9 @@ UI 适配器。发布形状在 `types/`(JS + 手工维护的声明孪生,由
 
 1. `lib/` 不 import `extensions/`。
 2. `lib/effort-owner.ts` 是唯一的 `pi.setThinkingLevel` 调用点。
-3. 总线发布:同步、冻结、整快照、revision 单调。
+3. 总线发布:同步、冻结、整快照、revision 单调。已登记例外:session loop
+   的 1s tick 只在状态转移时发布, tick 本身零发布, 空闲期 `revision`
+   增量恒为 0(LOOP-BUS-01, 见 `test/contracts/README.md`)。
 4. 规则族经 `modes/rule-families.ts` 注册;web-gov 装配在 mcp-gov 之前;
    `canonicalizeMcpTool` 是 MCP 形态的唯一权威。
 5. 上下文预算切分:rules 40K / memory index 25K / dynamic steer 8K

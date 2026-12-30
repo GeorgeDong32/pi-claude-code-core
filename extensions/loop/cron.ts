@@ -49,6 +49,9 @@ function parsePart(raw: string, min: number, max: number, label: string): number
 		}
 		if (!Number.isInteger(lo) || !Number.isInteger(hi)) throw new Error(`invalid cron ${label} part "${piece}"`);
 		if (lo < min || hi > max || lo > hi) throw new Error(`cron ${label} value out of range (${min}-${max}): "${piece}"`);
+		if (stepRaw !== undefined && range !== "*" && !range.includes("-")) {
+			throw new Error(`cron ${label} step requires * or a range: "${piece}"`);
+		}
 		let step = 1;
 		if (stepRaw !== undefined) {
 			step = Number(stepRaw);
@@ -82,10 +85,9 @@ function normalizeDow(raw: string): string {
 			const [a, b] = m[1]!.split("-");
 			const na = Number(a);
 			const nb = Number(b);
-			if (na === 7 || nb === 7) {
-				if (na === 7 && nb === 7) return "0";
-				throw new Error("cron day-of-week range 7-x is ambiguous; use 0-x (0=Sunday)");
-			}
+			if (na === 7 && nb === 7) return "0";
+			if (na === 7) throw new Error("cron day-of-week range 7-x is ambiguous; use 0-x (0=Sunday)");
+			if (nb === 7) return m[2] !== undefined ? `${a}-6/${m[2]},0` : `${a}-6,0`;
 			return piece;
 		}
 		const hasStep = m[2] !== undefined;

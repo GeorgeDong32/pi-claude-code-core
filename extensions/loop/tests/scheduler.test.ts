@@ -144,13 +144,13 @@ test("FIFO: several due jobs dispatch one at a time", () => {
 	assert.equal(h.sent.length, 1, "one dispatch synchronously at create");
 	assert.ok(String(h.sent[0]!.message.content).includes("[LOOP TICK id=lp-1"));
 	h.scheduler.handleAgentStart();
-	h.scheduler.handleAgentEnd({ type: "agent_end", messages: [{ role: "assistant", stopReason: "stop" }] }, h.ctx);
+	h.scheduler.handleAgentEnd({ type: "agent_end", messages: [{ role: "assistant", stopReason: "stop" }] } as never, h.ctx);
 	stepSeconds(h.clock, 5);
 	assert.equal(h.sent.length, 2, "released window dispatches exactly one due job");
 	assert.ok(String(h.sent[1]!.message.content).includes("[LOOP TICK id=lp-2"), "earliest createdAt wins among due jobs (FIFO)");
 	stepSeconds(h.clock, 60);
 	assert.equal(h.sent.length, 2, "an in-flight loop run blocks the next dispatch");
-	h.scheduler.handleAgentEnd({ type: "agent_end", messages: [{ role: "assistant", stopReason: "stop" }] }, h.ctx);
+	h.scheduler.handleAgentEnd({ type: "agent_end", messages: [{ role: "assistant", stopReason: "stop" }] } as never, h.ctx);
 	stepSeconds(h.clock, 2);
 	assert.equal(h.sent.length, 3, "next window dispatches the next due job");
 	assert.ok(String(h.sent[2]!.message.content).includes("[LOOP TICK id=lp-3"));
@@ -201,7 +201,7 @@ test("agent_end: aborted pauses the loop; two consecutive errors pause; success 
 	const job = h.scheduler.jobs()[0]!;
 
 	const abortedMessage = { role: "assistant", stopReason: "aborted" };
-	h.scheduler.handleAgentEnd({ type: "agent_end", messages: [abortedMessage] }, h.ctx);
+	h.scheduler.handleAgentEnd({ type: "agent_end", messages: [abortedMessage] } as never, h.ctx);
 	assert.equal(job.status, "paused");
 	assert.equal(job.pauseReason, "interrupted by user");
 	assert.ok(h.notifies.some((n) => n.msg.includes("interrupted by user")));
@@ -212,12 +212,12 @@ test("agent_end: aborted pauses the loop; two consecutive errors pause; success 
 	const errorMessage = { role: "assistant", stopReason: "error", errorMessage: "boom" };
 	let run = h.scheduler.runNow("lp-1", h.ctx);
 	assert.ok(run.ok);
-	h.scheduler.handleAgentEnd({ type: "agent_end", messages: [errorMessage] }, h.ctx);
+	h.scheduler.handleAgentEnd({ type: "agent_end", messages: [errorMessage] } as never, h.ctx);
 	assert.equal(job.status, "active", "first error does not pause");
 	assert.equal(job.consecutiveErrors, 1);
 	run = h.scheduler.runNow("lp-1", h.ctx);
 	assert.ok(run.ok);
-	h.scheduler.handleAgentEnd({ type: "agent_end", messages: [errorMessage] }, h.ctx);
+	h.scheduler.handleAgentEnd({ type: "agent_end", messages: [errorMessage] } as never, h.ctx);
 	assert.equal(job.status, "paused");
 	assert.ok(job.pauseReason!.startsWith("provider error: boom"));
 	assert.ok(h.notifies.some((n) => n.msg.includes("consecutive errors")));
@@ -225,7 +225,7 @@ test("agent_end: aborted pauses the loop; two consecutive errors pause; success 
 	h.scheduler.resume("lp-1", h.ctx);
 	run = h.scheduler.runNow("lp-1", h.ctx);
 	assert.ok(run.ok);
-	h.scheduler.handleAgentEnd({ type: "agent_end", messages: [{ role: "assistant", stopReason: "stop" }] }, h.ctx);
+	h.scheduler.handleAgentEnd({ type: "agent_end", messages: [{ role: "assistant", stopReason: "stop" }] } as never, h.ctx);
 	assert.equal(job.consecutiveErrors, 0, "success resets the counter");
 	assert.equal(job.status, "active");
 });
@@ -245,7 +245,7 @@ test("compaction gates dispatch and releases afterwards", async () => {
 	h.scheduler.createJob(intervalSpec(), h.ctx);
 	assert.equal(h.sent.length, 1);
 	h.scheduler.handleAgentStart();
-	h.scheduler.handleAgentEnd({ type: "agent_end", messages: [{ role: "assistant", stopReason: "stop" }] }, h.ctx);
+	h.scheduler.handleAgentEnd({ type: "agent_end", messages: [{ role: "assistant", stopReason: "stop" }] } as never, h.ctx);
 	h.scheduler.setCompacting(true);
 	stepSeconds(h.clock, 400);
 	assert.equal(h.sent.length, 1, "no dispatch while compacting");

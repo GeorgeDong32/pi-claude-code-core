@@ -139,15 +139,15 @@ test("slash-command prompts never enter the loop registry (AC-07 guard)", () => 
 	assert.deepEqual(h.userMessages[0]!.opts, { expandPromptTemplates: true });
 });
 
-test("the 200ms watchdog releases runningLoopId for prompts that start no run", async () => {
+test("the 200ms watchdog releases runningLoopId so a slash prompt cannot stall the next slot (AC-07)", async () => {
 	freshRegistry();
 	const clock = new ManualClock();
 	const ctx = makeCtx({ idle: true }) as never;
-	let releasedViaAgentStart = false;
+	const userMessages: Array<{ text: string }> = [];
 	const scheduler = createLoopScheduler({
 		clock,
 		ui: { sync: () => {}, clear: () => {}, stop: () => {}, dispose: () => {} },
-		api: { sendMessage: () => {}, sendUserMessage: () => {} },
+		api: { sendMessage: () => {}, sendUserMessage: (text) => userMessages.push({ text }) },
 		notify: () => {},
 		publish: () => {},
 		hasBlockingGoal: () => false,
@@ -156,16 +156,20 @@ test("the 200ms watchdog releases runningLoopId for prompts that start no run", 
 	scheduler.handleSessionStart({ type: "session_start", reason: "startup" }, ctx);
 	const created = scheduler.createJob({
 		prompt: "/some-local-command",
-		plan: { kind: "once", schedule: "in 1m", humanSchedule: "in 1m", nextFireAt: clock.nowMs + 60_000 },
-		recurring: false,
+		plan: { kind: "interval", intervalMs: 1_000, schedule: "every 1s", humanSchedule: "every 1s" },
+		recurring: true,
 		runImmediately: true,
 	}, ctx);
 	assert.ok(created.ok);
-	assert.equal(scheduler.jobs().length, 0, "one-shot removed after dispatch");
-	assert.equal(releasedViaAgentStart, false);
+	assert.equal(userMessages.length, 1, "first dispatch rode sendUserMessage");
+	assert.equal(scheduler.jobs().length, 1, "a recurring job stays after its run");
+	assert.equal(scheduler.isRunningLoop("lp-1"), true, "runningLoopId holds the job right after dispatch");
 	await new Promise((resolve) => setTimeout(resolve, 260));
-	assert.ok(true, "watchdog fired without throwing; registry unchanged");
-	assert.equal(scheduler.jobs().length, 0);
+	assert.equal(scheduler.isRunningLoop("lp-1"), false, "the watchdog released runningLoopId: no agent run started");
+	clock.advance(1_000);
+	clock.fireAll();
+	assert.equal(userMessages.length, 2, "the next slot dispatched: the watchdog did not stall the scheduler");
+	assert.equal(scheduler.jobs()[0]!.runCount, 2);
 });
 
 test("AC-08: the three tools register as codemode without prompt surfaces", () => {
@@ -204,7 +208,7 @@ function makeScheduler(): { scheduler: LoopScheduler; clock: ManualClock; ctx: n
 
 test("AC-08: loop tools create, list and delete end to end", async () => {
 	freshRegistry();
-	const tools = new Map<string, { execute: (id: string, params: Record<string, unknown>, signal: undefined, onUpdate: undefined, ctx: never) => Promise<{ content: Array<{ text: string }>; details?: unknown; isError?: boolean; structuredContent?: Record<string, unknown> }> }>();
+	const tools = new Map<string, { execute: (id: string, params: Record<string, unknown>, signal: undefined, onUpdate: undefined, ctx: never) => Promise<{ content: Array<{ text: string }>; details?: Record<string, unknown>; isError?: boolean; structuredContent?: Record<string, unknown> }> }>();
 	const pi = {
 		registerTool: (tool: { name: string; execute: never }) => {
 			tools.set(tool.name, tool as never);
@@ -231,6 +235,65 @@ test("AC-08: loop tools create, list and delete end to end", async () => {
 	void clock;
 });
 
+test("AC-03: tool defaults — interval fires at once, delay/cron wait; cron --once is one-shot; delay+recurring rejected", async () => {
+	freshRegistry();
+	const tools = new Map<string, { execute: (id: string, params: Record<string, unknown>, signal: undefined, onUpdate: undefined, ctx: never) => Promise<{ content: Array<{ text: string }>; details?: { runImmediately?: boolean; recurring?: boolean }; isError?: boolean; structuredContent?: Record<string, unknown> }> }>();
+	const pi = {
+		registerTool: (tool: { name: string; execute: never }) => {
+			tools.set(tool.name, tool as never);
+		},
+	} as never;
+	const { scheduler, ctx } = makeScheduler();
+	registerLoopTools(pi, scheduler);
+	const create = tools.get("loop_create")!;
+
+	const interval = await create.execute("t1", { prompt: "a", interval: "5m" }, undefined, undefined, ctx);
+	assert.equal(interval.details!.runImmediately, true, "interval defaults to runImmediately: true");
+	const delay = await create.execute("t2", { prompt: "b", delay: "30m" }, undefined, undefined, ctx);
+	assert.equal(delay.details!.runImmediately, false, "delay defaults to runImmediately: false");
+	const cron = await create.execute("t3", { prompt: "c", cron: "0 9 * * 1-5" }, undefined, undefined, ctx);
+	assert.equal(cron.details!.runImmediately, false, "cron defaults to runImmediately: false");
+	const cronOnce = await create.execute("t4", { prompt: "d", cron: "0 9 * * 1-5", recurring: false }, undefined, undefined, ctx);
+	assert.equal(cronOnce.details!.recurring, false, "cron recurring: false is a one-shot at the next slot");
+
+	const delayRecurring = await create.execute("t5", { prompt: "e", delay: "30m", recurring: true }, undefined, undefined, ctx);
+	assert.equal(delayRecurring.isError, true, "delay+recurring:true is rejected, not ignored");
+	assert.ok(String(delayRecurring.content[0]!.text).includes("a delay loop runs once"));
+	const created = scheduler.jobs().filter((job) => job.prompt === "e");
+	assert.equal(created.length, 0, "the rejected combination created nothing");
+});
+
+test("loop_delete reports the real removed ids for \"all\"", async () => {
+	freshRegistry();
+	const tools = new Map<string, { execute: (id: string, params: Record<string, unknown>, signal: undefined, onUpdate: undefined, ctx: never) => Promise<{ content: Array<{ text: string }>; details?: unknown; isError?: boolean; structuredContent?: { removed?: string[]; remaining?: number } }> }>();
+	const pi = {
+		registerTool: (tool: { name: string; execute: never }) => {
+			tools.set(tool.name, tool as never);
+		},
+	} as never;
+	const { scheduler, ctx } = makeScheduler();
+	registerLoopTools(pi, scheduler);
+	const create = tools.get("loop_create")!;
+	await create.execute("t1", { prompt: "a", interval: "5m", runImmediately: false }, undefined, undefined, ctx);
+	await create.execute("t2", { prompt: "b", delay: "30m" }, undefined, undefined, ctx);
+	const all = await tools.get("loop_delete")!.execute("t3", { id: "all" }, undefined, undefined, ctx);
+	assert.deepEqual(all.structuredContent!.removed, ["lp-1", "lp-2"], "the real ids, not the literal \"all\"");
+	assert.equal(all.structuredContent!.remaining, 0);
+	assert.equal(scheduler.jobs().length, 0);
+});
+
+test("cc-panels shapeLoopTick keeps prompt lines that start with \"(\" and keeps the full self-stop footer", () => {
+	const content = '[LOOP TICK id=lp-3 schedule="every 5m" run=3/10]\n(art) check deploy\n\n(When done or the stopping condition is met, cancel this loop in codemode with `await tools.loop_delete({ id: "lp-3" })`.)';
+	const parts = shapeLoopTick({ content });
+	assert.ok(parts.summary!.includes("— (art) check deploy"), "a prompt line opening with ( is prompt text, not the footer");
+	assert.equal(parts.body!.length, 2, "prompt line + full footer");
+	const footerLine = parts.body![1]!;
+	assert.ok(typeof footerLine === "object" && footerLine.rest.endsWith('`await tools.loop_delete({ id: "lp-3" })`.)'), "the footer survives to its final )");
+	const oneShot = shapeLoopTick({ content: '[LOOP TICK id=lp-4 schedule="in 30m" run=1]\n(art) remind\n\n(One-shot loop; already completed and removed.)' });
+	assert.ok(oneShot.summary!.includes("— (art) remind"));
+	assert.equal(oneShot.body!.length, 2);
+});
+
 test("LOOP-UI-01: the tick message shape is the contract surface", () => {
 	const j = {
 		id: "lp-7",
@@ -246,7 +309,7 @@ test("LOOP-UI-01: the tick message shape is the contract surface", () => {
 	assert.ok(content.includes("check ci"));
 	assert.ok(content.includes('tools.loop_delete({ id: "lp-7" })'));
 	const details = loopTickDetails({ ...j, status: "active", createdAt: 0, expiresAt: 0, nextFireAt: null, lastFiredAt: null, due: false, consecutiveErrors: 0 } as never, 1234);
-	assert.deepEqual(details, { v: 1, loopId: "lp-7", kind: "interval", schedule: "every 5m", runNumber: 2, maxRuns: 10, firedAt: 1234, prompt: "check ci" });
+	assert.deepEqual(details, { v: 1, loopId: "lp-7", kind: "interval", schedule: "every 5m", runNumber: 3, maxRuns: 10, firedAt: 1234, prompt: "check ci" });
 	assert.equal(LOOP_TICK_CUSTOM_TYPE, "cc-core-loop-tick");
 });
 

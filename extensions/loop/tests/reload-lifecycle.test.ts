@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { createLoopScheduler } from "../scheduler.ts";
-import { ManualClock, makeCtx, freshRegistry } from "./support/harness.ts";
+import { ManualClock, makeCtx, freshRegistry, makeUiFacadeStub } from "./support/harness.ts";
 import { loopRegistry } from "../registry.ts";
 
 function setup(publishOverride?: (loop: unknown) => void) {
@@ -10,17 +10,18 @@ function setup(publishOverride?: (loop: unknown) => void) {
 	const clock = new ManualClock();
 	const notifies: Array<{ msg: string; level: string }> = [];
 	const published: unknown[] = [];
+	const ui = makeUiFacadeStub();
 	const ctx = makeCtx({ idle: true }) as never;
 	const scheduler = createLoopScheduler({
 		clock,
-		ui: { sync: () => {}, clear: () => {}, stop: () => {}, dispose: () => {} },
+		ui,
 		api: { sendMessage: () => {}, sendUserMessage: () => {} },
 		notify: (_ctx, msg, level) => notifies.push({ msg, level }),
 		publish: publishOverride ?? ((loop) => published.push(loop)),
 		hasBlockingGoal: () => false,
 		isSubagentChild: () => false,
 	});
-	return { clock, scheduler, notifies, published, ctx };
+	return { clock, scheduler, notifies, published, ctx, ui };
 }
 
 function addJob(scheduler: ReturnType<typeof createLoopScheduler>, ctx: unknown, opts: { id?: string; prompt?: string } = {}): void {
@@ -29,7 +30,7 @@ function addJob(scheduler: ReturnType<typeof createLoopScheduler>, ctx: unknown,
 		plan: { kind: "interval", intervalMs: 300_000, schedule: "every 5m", humanSchedule: "every 5m" },
 		recurring: true,
 		runImmediately: false,
-	}, ctx);
+	}, ctx as never);
 	assert.ok(result.ok);
 }
 
@@ -41,11 +42,13 @@ test("shutdown(reload) keeps jobs and nextId, stops timers; start(reload) takes 
 	const before = loopRegistry();
 	assert.equal(before.jobs.size, 2);
 	assert.equal(before.nextId, 3);
+	assert.ok(h.clock.handlers.size >= 1, "the 1s tick timer was armed while jobs were active");
 
 	h.scheduler.handleSessionShutdown({ type: "session_shutdown", reason: "reload" });
 	const after = loopRegistry();
 	assert.equal(after.jobs.size, 2, "jobs preserved across reload shutdown");
 	assert.equal(after.nextId, 3, "nextId preserved");
+	assert.equal(h.clock.handlers.size, 0, "AC-10: the old session's tick timer was stopped");
 
 	const ctx2 = makeCtx({ idle: true }) as never;
 	const { scheduler: scheduler2 } = setupKeepRegistry();
@@ -116,6 +119,8 @@ test("shutdown(quit|new|resume|fork) clears everything and publishes the empty s
 		const reg = loopRegistry();
 		assert.equal(reg.jobs.size, 0, `${reason}: jobs cleared`);
 		assert.equal(reg.lastTickAt, null, `${reason}: lastTickAt reset`);
+		assert.equal(h.clock.handlers.size, 0, `${reason}: AC-10 the tick timer was stopped`);
+		assert.ok(h.ui.clears >= 1, `${reason}: AC-10 the widget and status slots were cleared`);
 		assert.ok(h.published.at(-1) !== undefined && (h.published.at(-1) as { activeCount?: number }).activeCount === 0, `${reason}: empty loop channel published`);
 	}
 });

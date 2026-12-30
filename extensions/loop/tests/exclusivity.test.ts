@@ -61,7 +61,7 @@ test("loop-side create/resume are refused while a goal occupies the session", ()
 	assert.ok(!resumed.ok);
 });
 
-function goalCommandsHarness(loopOccupies: boolean): HarnessResult & { handlers: Map<string, (args: string, ctx: unknown) => Promise<void>>; drain: () => Array<{ msg: string; level: string }> } {
+function goalCommandsHarness(loopOccupies: boolean): { handlers: Map<string, (args: string, ctx: unknown) => Promise<void>>; drain: () => Array<{ msg: string; level: string }>; ctx: Record<string, unknown> } {
 	const handlers = new Map<string, (args: string, ctx: unknown) => Promise<void>>();
 	const drain = (): Array<{ msg: string; level: string }> => {
 		const queue = (coreBus().snapshot().notifications ?? []) as Array<{ id: number; level: "info" | "warning" | "error"; msg: string }>;
@@ -144,4 +144,39 @@ test("goal-side gates are open once loops are gone", async () => {
 	const h = goalCommandsHarness(false);
 	await h.handlers.get("goal-focus")!("", h.ctx);
 	assert.ok(h.drain().every((n) => n.msg !== LOOP_MUTEX_MESSAGE));
+});
+
+test("propose_goal_draft is refused while loops occupy the session (AC-09)", async () => {
+	resetCoreBusForTests();
+	const tools = new Map<string, { name: string; execute: (id: string, params: Record<string, unknown>, signal: undefined, onUpdate: undefined, ctx: never) => Promise<{ content: Array<{ text: string }>; details?: { blocked?: string }; isError?: boolean }> }>();
+	const pi = {
+		registerTool: (tool: { name: string; execute: never }) => {
+			tools.set(tool.name, tool as never);
+		},
+	} as never;
+	const { registerGoalTools } = await import("../../goal/goal-tools.ts");
+	const lifecycle = {
+		focused: () => null,
+		isDrafting: false,
+		confirmationIntent: null,
+		handle: () => undefined,
+	} as unknown as GoalLifecycle;
+	registerGoalTools(pi, {
+		lifecycle,
+		isLoopOccupying: () => true,
+		reconcileFocusedGoalFromDisk: () => true,
+		syncGoalPromptFromDisk: () => false,
+		syncGoalTools: () => {},
+		goalForDisplay: () => null,
+		openGoals: () => [],
+		getRunningGoalId: () => null,
+		accountProgress: () => {},
+		replaceGoal: () => {},
+		pendingAchievement: { flush: () => null, arm: () => {} },
+	} as never);
+	const propose = tools.get("propose_goal_draft")!;
+	const result = await propose.execute("t1", { objective: "Ship it:\n[C1] evidence" }, undefined, undefined, { hasUI: false } as never);
+	assert.equal(result.isError, true, "the draft proposal is refused");
+	assert.equal(result.details!.blocked, "loops");
+	assert.ok(String(result.content[0]!.text).includes(LOOP_MUTEX_MESSAGE));
 });

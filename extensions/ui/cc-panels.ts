@@ -182,27 +182,25 @@ export function panelRenderer(shape: PanelShaper): (message: PanelMessage, optio
 }
 
 const LOOP_TICK_HEADER = /^\[LOOP TICK id=(\S+) schedule="([^"]*)" run=([^\]]*)\]/;
+// The dispatch footer is one trailing line; a real prompt line may also open with "(",
+// so only the footer sentence is stripped, matched to its final ")".
+const LOOP_TICK_FOOTER = /\((?:One-shot loop; already completed and removed\.|When done[\s\S]*)\)\.?$/;
 
 export function shapeLoopTick(message: PanelMessage): CcPanelParts {
 	const text = contentText(message);
 	const lines = text.split("\n");
 	const header = lines.find((line) => line.startsWith("[LOOP TICK"));
 	const match = header?.match(LOOP_TICK_HEADER);
-	const promptLines = lines.filter((line) => !line.startsWith("[LOOP TICK") && line.trim().length > 0 && !line.startsWith("(") );
-	const promptFirst = promptLines[0] ?? "";
+	const footer = text.match(LOOP_TICK_FOOTER)?.[0];
+	const promptLines = lines.filter((line) => !line.startsWith("[LOOP TICK") && line.trim().length > 0);
+	const bodyLines = footer !== undefined && promptLines[promptLines.length - 1] === footer ? promptLines.slice(0, -1) : promptLines;
+	const promptFirst = bodyLines[0] ?? "";
 	if (!match) return { body: lines };
 	const [, id, schedule, run] = match as unknown as [string, string, string, string];
 	const summary = `⟳ Loop ${id} · ${schedule} · #${run} — ${promptFirst}`;
-	const body: BodyLine[] = promptLines.map((line) => ({ strong: "", rest: line }));
-	return { summary, body: expandedLoopBody(body, text) };
-}
-
-function expandedLoopBody(body: BodyLine[], text: string): BodyLine[] {
-	const selfStop = text.includes("One-shot loop; already completed")
-		? "One-shot loop; already completed and removed."
-		: text.match(/\(When done[^)]*\)/)?.[0];
-	if (selfStop) body.push({ strong: "", rest: selfStop });
-	return body;
+	const body: BodyLine[] = bodyLines.map((line) => ({ strong: "", rest: line }));
+	if (footer !== undefined) body.push({ strong: "", rest: footer });
+	return { summary, body };
 }
 
 export const CC_PANEL_SHAPERS: Readonly<Record<string, PanelShaper>> = {

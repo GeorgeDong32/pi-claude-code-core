@@ -127,8 +127,8 @@ export function createLoopScheduler(deps: LoopSchedulerDeps) {
 
 	function syncTimer(): void {
 		const shouldRun = activeJobs().length > 0;
-		if (shouldRun && !tickTimer) tickTimer = deps.clock.setInterval(tick, TICK_MS);
-		else if (!shouldRun && tickTimer) {
+		if (shouldRun && tickTimer === null) tickTimer = deps.clock.setInterval(tick, TICK_MS);
+		else if (!shouldRun && tickTimer !== null) {
 			deps.clock.clearInterval(tickTimer);
 			tickTimer = null;
 		}
@@ -229,7 +229,7 @@ export function createLoopScheduler(deps: LoopSchedulerDeps) {
 	}
 
 	function clearWatchdog(): void {
-		if (watchdog) {
+		if (watchdog !== null) {
 			clearTimeout(watchdog);
 			watchdog = null;
 		}
@@ -294,7 +294,7 @@ export function createLoopScheduler(deps: LoopSchedulerDeps) {
 	}
 
 	function scheduleNextDispatch(): void {
-		if (nextDispatchTimer) return;
+		if (nextDispatchTimer !== null) return;
 		nextDispatchTimer = setTimeout(() => {
 			nextDispatchTimer = null;
 			dispatchNext();
@@ -581,12 +581,12 @@ export function createLoopScheduler(deps: LoopSchedulerDeps) {
 	}
 
 	function stopTimers(): void {
-		if (tickTimer) {
+		if (tickTimer !== null) {
 			deps.clock.clearInterval(tickTimer);
 			tickTimer = null;
 		}
 		clearWatchdog();
-		if (nextDispatchTimer) {
+		if (nextDispatchTimer !== null) {
 			clearTimeout(nextDispatchTimer);
 			nextDispatchTimer = null;
 		}

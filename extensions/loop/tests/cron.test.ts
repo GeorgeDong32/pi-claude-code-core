@@ -4,7 +4,7 @@ import test from "node:test";
 import { cronToHuman, nextCronRunMs, parseCronExpression } from "../cron.ts";
 
 const at = (y: number, m: number, d: number, h: number, min: number) => new Date(y, m - 1, d, h, min, 0, 0).getTime();
-const show = (ms: number) => (ms === null ? "null" : new Date(ms).toString());
+const show = (ms: number | null) => (ms === null ? "null" : new Date(ms).toString());
 
 test("parseCronExpression validates fields strictly", () => {
 	assert.ok(parseCronExpression("*/5 * * * *"));
@@ -117,4 +117,12 @@ test("cronToHuman summarizes common shapes and falls back verbatim", () => {
 	assert.equal(cronToHuman("15 6 * * 1"), "Mon 06:15");
 	assert.equal(cronToHuman("0,30 * * * *"), "every 30m", ":00/:30 uniform minute pairs read as every 30m");
 	assert.equal(cronToHuman("0 9 1 * *"), "0 9 1 * *", "monthly not simplified → verbatim");
+});
+
+test("strict syntax: a step on a bare value is rejected; dow ranges ending in 7 wrap Sunday", () => {
+	assert.throws(() => parseCronExpression("5/2 * * * *"), /step requires/, "vixie 5/2 = 5-max/2 is out of the strict grammar");
+	assert.throws(() => parseCronExpression("* 1/2 * * *"), /step requires/);
+	const wrap = parseCronExpression("0 9 * * 5-7");
+	assert.deepEqual([...wrap.dow.values].sort((a, b) => a - b), [0, 5, 6], "5-7 = Fri, Sat, Sun(0)");
+	assert.equal(nextCronRunMs("0 9 * * 0-7", at(2026, 12, 31, 10, 0)), at(2027, 1, 1, 9, 0), "0-7 is the whole week");
 });
