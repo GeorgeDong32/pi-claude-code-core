@@ -31,6 +31,7 @@ function recordingPorts() {
 		readActiveGoalPool: () => diskPool,
 		appendStateEntry: (goal) => calls.push(`state-entry${goal ? "" : ":null"}`),
 		beginClock: () => calls.push("begin-clock"),
+		onDraftingChanged: () => calls.push("drafting-changed"),
 	};
 	let diskPool = new Map<string, GoalRecord>();
 	const setDisk = (m: Map<string, GoalRecord>) => {

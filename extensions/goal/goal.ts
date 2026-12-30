@@ -22,6 +22,7 @@ import { notify as uiNotify } from "../ui/notify.ts";
 import { isSubagentChildProcess } from "../../lib/subagent.ts";
 import { diag } from "../../lib/diag.ts";
 import { coreBus } from "../bus.ts";
+import { isLoopOccupyingSession, LOOP_MUTEX_MESSAGE } from "../../lib/session-exclusivity.ts";
 import { registerCompactionLedgerProvider, registerCompactionSubscriber, type CompactionGoalLedgerView } from "../../lib/compaction-seam.ts";
 
 import { footerStatus, truncateText, displayObjectiveTitle, pauseReasonLabel, buildGoalRunningNotification } from "./goal-core.ts";
@@ -131,6 +132,7 @@ export default function goalExtension(pi: ExtensionAPI, deps: { now?: () => numb
 			notePersistedUsage(goal);
 		},
 		beginClock: () => beginAccounting(),
+		onDraftingChanged: () => publishGoalChannel(),
 	}), (kind, goal, goalId, extra) => {
 		const reason = extra?.reason;
 		if (kind === "active") {
@@ -455,10 +457,19 @@ export default function goalExtension(pi: ExtensionAPI, deps: { now?: () => numb
 			goal: {
 				active: !!goal,
 				...(goal ? { paused: goal.status === "paused" } : {}),
+				...(lifecycle.isDrafting ? { drafting: true } : {}),
 				summary: goal ? displayObjectiveTitle(goal.objective) : null,
 				...(widget ? { widget } : {}),
 			},
 		});
+	}
+
+	function isLoopOccupying(): boolean {
+		try {
+			return isLoopOccupyingSession(coreBus().snapshot());
+		} catch {
+			return false;
+		}
 	}
 
 	function updateUI(ctx: ExtensionContext): void {
@@ -571,6 +582,7 @@ export default function goalExtension(pi: ExtensionAPI, deps: { now?: () => numb
 
 	const { focusGoalCommand } = createGoalCommands(pi, {
 		lifecycle,
+		isLoopOccupying,
 		reconcileFocusedGoalFromDisk: (ctx, opts) => reconcileFocusedGoalFromDisk(ctx, opts),
 		syncGoalPromptFromDisk: (ctx, readCtx) => syncGoalPromptFromDisk(ctx, readCtx),
 		persist: (ctx, readCtx) => persist(ctx, readCtx),
@@ -596,6 +608,7 @@ export default function goalExtension(pi: ExtensionAPI, deps: { now?: () => numb
 
 	registerGoalTools(pi, {
 		lifecycle,
+		isLoopOccupying,
 		reconcileFocusedGoalFromDisk: (ctx, opts) => reconcileFocusedGoalFromDisk(ctx, opts),
 		syncGoalPromptFromDisk: (ctx, readCtx) => syncGoalPromptFromDisk(ctx, readCtx),
 		syncGoalTools: () => syncGoalTools(),
@@ -699,7 +712,12 @@ export default function goalExtension(pi: ExtensionAPI, deps: { now?: () => numb
 		if (event.reason === "resume" && lifecycle.focused()?.status === "paused" && ctx.hasUI) {
 			const current = lifecycle.focused()!;
 			const shouldResume = await ctx.ui.confirm("Resume paused goal?", `Goal: ${current.objective}`);
-			if (shouldResume) lifecycle.activate(ctx);
+			if (shouldResume && !isLoopOccupying()) lifecycle.activate(ctx);
+			else if (shouldResume) uiNotify(ctx, LOOP_MUTEX_MESSAGE, "warning");
+		}
+		if (isLoopOccupying()) {
+			if (lifecycle.focused()) uiNotify(ctx, LOOP_MUTEX_MESSAGE, "warning");
+			return;
 		}
 		beginAccounting();
 		queueContinuation(ctx, true);

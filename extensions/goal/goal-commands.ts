@@ -14,9 +14,11 @@ import { goalTweakDraftingPrompt } from "./prompts/goal-prompts.ts";
 import { detailedSummary } from "./goal-summary.ts";
 import type { GoalLifecycle } from "./goal-lifecycle.ts";
 import { handleGoalSettings } from "./goal-settings.ts";
+import { LOOP_MUTEX_MESSAGE } from "../../lib/session-exclusivity.ts";
 
 export interface GoalCommandsDeps {
 	lifecycle: GoalLifecycle;
+	isLoopOccupying: () => boolean;
 	reconcileFocusedGoalFromDisk: (ctx: ExtensionContext, opts?: { captureDiskGoal?: { goal: GoalRecord | null } }) => boolean;
 	syncGoalPromptFromDisk: (ctx: ExtensionContext, readCtx?: { goal: GoalRecord | null }) => boolean;
 	persist: (ctx?: ExtensionContext, readCtx?: { goal: GoalRecord | null }) => void;
@@ -37,6 +39,7 @@ export interface GoalCommandsDeps {
 export function createGoalCommands(pi: ExtensionAPI, deps: GoalCommandsDeps): { focusGoalCommand: (ctx: ExtensionContext) => Promise<void> } {
 	const {
 		lifecycle,
+		isLoopOccupying,
 		reconcileFocusedGoalFromDisk,
 		syncGoalPromptFromDisk,
 		persist,
@@ -174,6 +177,10 @@ async function chooseOpenGoal(ctx: ExtensionContext, title: string): Promise<Goa
 }
 
 async function focusGoalCommand(ctx: ExtensionContext): Promise<void> {
+	if (isLoopOccupying()) {
+		uiNotify(ctx, LOOP_MUTEX_MESSAGE, "warning");
+		return;
+	}
 	const open = openGoals();
 	if (open.length === 0) {
 		uiNotify(ctx, "No open goals. Use /goals to discuss, or /goals-set to start immediately.", "warning");
@@ -206,6 +213,10 @@ async function focusGoalCommand(ctx: ExtensionContext): Promise<void> {
 
 async function handleGoalCommandTopic(rawTopic: string, ctx: ExtensionContext, opts: { replace: boolean }): Promise<void> {
 	const topic = rawTopic.trim();
+	if (isLoopOccupying()) {
+		uiNotify(ctx, LOOP_MUTEX_MESSAGE, "warning");
+		return;
+	}
 	if (opts.replace) {
 		const replacementTarget = await chooseOpenGoal(ctx, "Replace which open goal?");
 		if (openGoals().length > 0 && !replacementTarget) return;
@@ -218,6 +229,10 @@ function handleDirectGoalSet(rawObjective: string, ctx: ExtensionContext): void 
 	const objective = rawObjective.trim();
 	if (!objective) {
 		uiNotify(ctx, "No objective provided. Use /goals-set <objective>.", "warning");
+		return;
+	}
+	if (isLoopOccupying()) {
+		uiNotify(ctx, LOOP_MUTEX_MESSAGE, "warning");
 		return;
 	}
 	clearContinuationState();
@@ -263,6 +278,10 @@ async function handleGoalPause(ctx: ExtensionContext, rawNote?: string): Promise
 }
 
 async function handleGoalResume(ctx: ExtensionContext, rawNote?: string): Promise<void> {
+	if (isLoopOccupying()) {
+		uiNotify(ctx, LOOP_MUTEX_MESSAGE, "warning");
+		return;
+	}
 	reconcileFocusedGoalFromDisk(ctx);
 	if (!lifecycle.focused() && openGoals().length > 0) {
 		const selected = await chooseOpenGoal(ctx, "Resume or focus open goal");

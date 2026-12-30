@@ -48,6 +48,7 @@ export interface GoalLifecyclePorts {
 	readActiveGoalPool(ctx: LifecycleCtx): ReadonlyMap<string, GoalRecord>;
 	appendStateEntry(goal: GoalRecord | null): void;
 	beginClock(): void;
+	onDraftingChanged(): void;
 }
 
 export interface TransitionReport {
@@ -279,14 +280,17 @@ export function createGoalLifecycle(ports: GoalLifecyclePorts): GoalLifecycle {
 				} else {
 					tweakDraftingFor = event.goalId;
 				}
+				ports.onDraftingChanged();
 				return;
 			case "draft-cancel":
 				if (!event.kind || event.kind === "goal") confirmationIntent = null;
 				if (!event.kind || event.kind === "tweak") tweakDraftingFor = null;
+				ports.onDraftingChanged();
 				return;
 			case "draft-applied":
 				if (event.kind === "goal") confirmationIntent = null;
 				else tweakDraftingFor = null;
+				ports.onDraftingChanged();
 				return;
 			case "nudge-reset":
 				resetNudge(event.goalId);

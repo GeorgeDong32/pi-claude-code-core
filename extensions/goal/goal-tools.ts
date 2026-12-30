@@ -28,6 +28,7 @@ import {
 	validatePauseGoal,
 } from "./goal-policy.ts";
 import type { GoalLifecycle } from "./goal-lifecycle.ts";
+import { LOOP_MUTEX_MESSAGE } from "../../lib/session-exclusivity.ts";
 import { createPendingAchievementSlot, runCompletionAudit } from "./goal-audit-flow.ts";
 
 function StringEnum<T extends readonly string[]>(values: T, options?: { description?: string; default?: T[number] }) {
@@ -38,6 +39,7 @@ export const COMPLETE_STATUS = "complete";
 
 export interface GoalToolsDeps {
 	lifecycle: GoalLifecycle;
+	isLoopOccupying: () => boolean;
 	reconcileFocusedGoalFromDisk: (ctx: ExtensionContext, opts?: { captureDiskGoal?: { goal: GoalRecord | null } }) => boolean;
 	syncGoalPromptFromDisk: (ctx: ExtensionContext, readCtx?: { goal: GoalRecord | null }) => boolean;
 	syncGoalTools: () => void;
@@ -55,6 +57,7 @@ export interface GoalToolsDeps {
 export function registerGoalTools(pi: ExtensionAPI, deps: GoalToolsDeps): void {
 	const {
 		lifecycle,
+		isLoopOccupying,
 		reconcileFocusedGoalFromDisk,
 		syncGoalPromptFromDisk,
 		syncGoalTools,
@@ -118,6 +121,13 @@ pi.registerTool(defineTool({
 	}),
 	executionMode: "sequential",
 	async execute(_toolCallId, params, _signal, _onUpdate, ctx) {
+		if (isLoopOccupying()) {
+			return {
+				content: [{ type: "text", text: `error: ${LOOP_MUTEX_MESSAGE}` }],
+				details: { blocked: "loops" },
+				isError: true,
+			};
+		}
 		const validation = validateGoalDraftProposal({
 			intent: lifecycle.confirmationIntent,
 			hasUnfinishedGoal: (() => { const g = lifecycle.focused(); return !!g && g.status !== "complete"; })(),
