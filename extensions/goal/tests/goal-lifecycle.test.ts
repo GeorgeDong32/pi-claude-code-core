@@ -159,7 +159,7 @@ test("create on empty: full effect order (setGoal leg + clock + nudge + intent c
 		"halt", "pause-clock",
 		`entry:${report.nextGoalId}:created`,
 		"write", "state-entry", "sync", "ui", "ui",
-		"begin-clock", "ledger:goal_created",
+		"begin-clock", "drafting-changed", "ledger:goal_created",
 	]);
 	assert.ok(report.effects.includes(`nudge-reset:${report.nextGoalId}`));
 	assert.ok(report.effects.includes("draft-applied:goal"));
@@ -177,7 +177,7 @@ test("create A -> B (focus change): full effect order, focus entry only with rea
 		"halt", "pause-clock",
 		`entry:${report.nextGoalId}:created`,
 		"write", "state-entry", "sync", "ui", "ui",
-		"begin-clock", "ledger:goal_created",
+		"begin-clock", "drafting-changed", "ledger:goal_created",
 	]);
 	assert.ok(report.effects.includes(`nudge-reset:${a.id}`));
 	assert.ok(report.effects.includes("release-stale-tweak-gate"));
@@ -453,7 +453,7 @@ test("applyTweak: authoritative write (no objective re-read), gate clear, fresh 
 	assert.equal(rec.lc.getGoalNudgeCount(a.id), 0, "fresh nudge chain");
 	assert.equal(rec.lc.turnStoppedFor, a.id, "C9: tweak locks the turn");
 	assert.equal(rec.mergeCalls(), 0, "the tweak write is upstream of the disk — NO objective merge re-read");
-	assert.deepEqual(rec.calls, ["write", "state-entry", "sync", "ui"]);
+	assert.deepEqual(rec.calls, ["write", "state-entry", "drafting-changed", "sync", "ui"]);
 	assert.ok(report.effects.includes(`write-active-file:${a.id}`));
 });
 

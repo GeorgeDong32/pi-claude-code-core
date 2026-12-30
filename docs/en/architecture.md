@@ -9,7 +9,7 @@ exports the assembly function and runs the module factories in a fixed order
 against one shared `ExtensionAPI` instance:
 
 ```
-bus → modes → effort → goal → review → rules → protected-writes → notes → rule families(core-tools → web → mcp) → bg-shell → compaction → ui panels → economy(action-fusion, observation-pack)
+bus → modes → effort → goal → review → rules → protected-writes → notes → rule families(core-tools → web → mcp) → bg-shell → compaction → ui panels → loop → economy(action-fusion, observation-pack)
 ```
 
 Order matters in two places:
@@ -67,6 +67,7 @@ Details: [bus.md](bus.md).
 | `notes` | new (2026-11-28, replaces `memory`; notes-index and session-recall merged 2026-11-29) | index injection of this machine's project directory in the agent-notes vault (`<vault>/<LocalHostName>-<project>`) at session start plus the `session_recall` tool; nothing else |
 | `web-gov` | new (P4) | webfetch(domain:host) family + preapproved domains |
 | `mcp-gov` | new (P4) | MCP rule family, broker mirror, /core panel |
+| `loop` | new (2026-12-31) | in-session `/loop` scheduler (interval/once/5-field local cron), idle dispatch state machine, `CoreSnapshot.loop` + footer pill, goal↔loop mutual exclusion |
 | `action-fusion` | NVlabs/SoL-Pi port | edit + `then_run` in one turn |
 | `observation-pack` | NVlabs/SoL-Pi port | large tool results → placeholder + obs_recall paging |
 | `bg-shell` | gvanderclay/pi-bg-bash v0.2.1 (vendored) | background shell tasks: `bg-<n>` logs, /tasks, TaskOutput/TaskStop (+ TaskList behind codemode) |

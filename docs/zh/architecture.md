@@ -8,7 +8,7 @@ pi 对每个 manifest 条目只加载一个工厂。`extensions/index.ts` 默认
 函数,按固定顺序对同一个 `ExtensionAPI` 实例依次调用各模块工厂:
 
 ```
-bus → modes → effort → goal → review → rules → protected-writes → notes → 规则族(core-tools → web → mcp) → bg-shell → compaction → ui panels → economy(action-fusion, observation-pack)
+bus → modes → effort → goal → review → rules → protected-writes → notes → 规则族(core-tools → web → mcp) → bg-shell → compaction → ui panels → loop → economy(action-fusion, observation-pack)
 ```
 
 顺序在两处有讲究:
@@ -61,6 +61,7 @@ UI 适配器。发布形状在 `types/`(JS + 手工维护的声明孪生,由
 | `notes` | 新写(2026-11-28,替代 `memory`;2026-11-29 并入 session-recall) | 会话开始把 agent-notes vault 里本机本项目目录(`<vault>/<LocalHostName>-<项目>`)的索引注入 system prompt + `session_recall` 工具;只做这两件事 |
 | `web-gov` | 新写(P4) | webfetch(domain:host) 规则族 + 预批准域名 |
 | `mcp-gov` | 新写(P4) | MCP 规则族、broker 镜像、/core 面板 |
+| `loop` | 新写(2026-12-31) | 会话内 `/loop` 调度器（间隔/一次性/5 字段本地 cron）、空闲派发状态机、`CoreSnapshot.loop` + footer pill、goal↔loop 严格互斥 |
 | `action-fusion` | NVlabs/SoL-Pi 移植 | edit + `then_run` 同轮融合 |
 | `observation-pack` | NVlabs/SoL-Pi 移植 | 大工具结果 → 占位符 + obs_recall 翻页 |
 | `bus` | 新写(P1) | 能力快照 |

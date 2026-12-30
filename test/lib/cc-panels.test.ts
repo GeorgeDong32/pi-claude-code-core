@@ -239,7 +239,7 @@ describe("renderer safety + registration", () => {
 		expect(strip(rows[1]!)).toBe("⏺ mcp-gov · green — adapter connected, servers: exa");
 	});
 
-	it("registerCcPanels: registers all 9 core-owned customTypes exactly once", () => {
+	it("registerCcPanels: registers all 9 core-owned customTypes plus the loop tick exactly once", () => {
 		const registered = new Map<string, unknown>();
 		const fakePi = {
 			registerMessageRenderer(customType: string, renderer: unknown) {
@@ -250,6 +250,7 @@ describe("renderer safety + registration", () => {
 		registerCcPanels(fakePi);
 		expect([...registered.keys()].sort()).toEqual(
 			[
+				"cc-core-loop-tick",
 				"model-profile-list",
 				"modes-execute",
 				"permissions-list",
