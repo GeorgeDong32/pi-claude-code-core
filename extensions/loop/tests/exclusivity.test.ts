@@ -123,12 +123,13 @@ test("goal-side creation/focus/resume commands are refused while loops occupy th
 	await h.handlers.get("goals-set")!("ship the thing", h.ctx);
 	await h.handlers.get("goal-focus")!("", h.ctx);
 	await h.handlers.get("goal-resume")!("", h.ctx);
+	await h.handlers.get("goal")!("ship the thing", h.ctx);
 	const notes = h.drain();
 	for (const n of notes) {
 		assert.equal(n.msg, LOOP_MUTEX_MESSAGE);
 		assert.equal(n.level, "warning");
 	}
-	assert.equal(notes.length, 4, "all four entry points refused");
+	assert.equal(notes.length, 5, "all five entry points refused, including /goal <topic>");
 });
 
 test("read-only goal queries still work while loops occupy the session", async () => {

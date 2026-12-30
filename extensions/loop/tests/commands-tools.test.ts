@@ -292,6 +292,13 @@ test("cc-panels shapeLoopTick keeps prompt lines that start with \"(\" and keeps
 	const oneShot = shapeLoopTick({ content: '[LOOP TICK id=lp-4 schedule="in 30m" run=1]\n(art) remind\n\n(One-shot loop; already completed and removed.)' });
 	assert.ok(oneShot.summary!.includes("— (art) remind"));
 	assert.equal(oneShot.body!.length, 2);
+	const embedded = shapeLoopTick({ content: '[LOOP TICK id=lp-5 schedule="every 5m" run=1]\naudit (When done, summarize) the logs\n\n(When done or the stopping condition is met, cancel this loop in codemode with `await tools.loop_delete({ id: "lp-5" })`.)' });
+	assert.ok(embedded.summary!.includes("— audit (When done, summarize) the logs"), "a prompt containing \"(When done\" stays intact in the summary");
+	assert.equal(embedded.body!.length, 2, "prompt line + real footer, no duplicated block");
+	const embeddedPrompt = embedded.body![0]!;
+	const embeddedFooter = embedded.body![1]!;
+	assert.ok(typeof embeddedPrompt === "object" && embeddedPrompt.rest.startsWith("audit (When done"), "the prompt line is not mistaken for the footer");
+	assert.ok(typeof embeddedFooter === "object" && embeddedFooter.rest.endsWith('`await tools.loop_delete({ id: "lp-5" })`.)'));
 });
 
 test("LOOP-UI-01: the tick message shape is the contract surface", () => {

@@ -182,16 +182,25 @@ export function panelRenderer(shape: PanelShaper): (message: PanelMessage, optio
 }
 
 const LOOP_TICK_HEADER = /^\[LOOP TICK id=(\S+) schedule="([^"]*)" run=([^\]]*)\]/;
-// The dispatch footer is one trailing line; a real prompt line may also open with "(",
-// so only the footer sentence is stripped, matched to its final ")".
-const LOOP_TICK_FOOTER = /\((?:One-shot loop; already completed and removed\.|When done[\s\S]*)\)\.?$/;
+// The dispatch footer is always the last non-empty line of the message; a prompt line may
+// itself contain "(When done", so only that final line is matched, never a span across lines.
+const LOOP_TICK_FOOTER = /^\((?:One-shot loop; already completed and removed\.|When done.*)\)\.?$/;
+
+function footerLineOf(lines: ReadonlyArray<string>): string | undefined {
+	for (let i = lines.length - 1; i >= 0; i--) {
+		const line = lines[i]!;
+		if (line.trim().length === 0) continue;
+		return LOOP_TICK_FOOTER.test(line) ? line : undefined;
+	}
+	return undefined;
+}
 
 export function shapeLoopTick(message: PanelMessage): CcPanelParts {
 	const text = contentText(message);
 	const lines = text.split("\n");
 	const header = lines.find((line) => line.startsWith("[LOOP TICK"));
 	const match = header?.match(LOOP_TICK_HEADER);
-	const footer = text.match(LOOP_TICK_FOOTER)?.[0];
+	const footer = footerLineOf(lines);
 	const promptLines = lines.filter((line) => !line.startsWith("[LOOP TICK") && line.trim().length > 0);
 	const bodyLines = footer !== undefined && promptLines[promptLines.length - 1] === footer ? promptLines.slice(0, -1) : promptLines;
 	const promptFirst = bodyLines[0] ?? "";
