@@ -34,22 +34,37 @@ export const CORE_GLOBAL_KEYS = [
 	"__piClaudeCodeCoreCmd",
 ] as const;
 
+export const LOOP_REGISTRY_KEY = Symbol.for("cc-core.loop.registry");
+
 export function clearCoreGlobals(): void {
 	const g = globalThis as Record<string, unknown>;
 	for (const key of CORE_GLOBAL_KEYS) delete g[key];
+	delete (globalThis as Record<symbol, unknown>)[LOOP_REGISTRY_KEY];
 }
 
 export function snapshotCoreGlobals(): Record<string, unknown> {
 	const g = globalThis as Record<string, unknown>;
 	const out: Record<string, unknown> = {};
 	for (const key of CORE_GLOBAL_KEYS) if (key in g) out[key] = g[key];
+	const loopRegistry = (globalThis as Record<symbol, unknown>)[LOOP_REGISTRY_KEY];
+	if (loopRegistry !== undefined && typeof loopRegistry === "object") {
+		const holder = loopRegistry as { jobs?: Map<string, unknown>; nextId?: unknown; lastTickAt?: unknown };
+		out[LOOP_REGISTRY_KEY.description!] = {
+			jobs: new Map([...(holder.jobs ?? new Map())].map(([id, job]) => [id, { ...(job as object) }])),
+			nextId: holder.nextId,
+			lastTickAt: holder.lastTickAt,
+		};
+	}
 	return out;
 }
 
 export function restoreCoreGlobals(snapshot: Record<string, unknown>): void {
 	clearCoreGlobals();
 	const g = globalThis as Record<string, unknown>;
-	for (const [key, value] of Object.entries(snapshot)) g[key] = value;
+	for (const [key, value] of Object.entries(snapshot)) {
+		if (key === LOOP_REGISTRY_KEY.description!) (g as Record<symbol, unknown>)[LOOP_REGISTRY_KEY] = value;
+		else g[key] = value;
+	}
 }
 
 export function snapshotEnv(extra: string[] = []): Record<string, string | undefined> {
