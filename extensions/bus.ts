@@ -32,8 +32,11 @@ export interface ObservationPatch {
 export interface FusionPatch {
 	fusion?: { fusedCount: number };
 }
+export interface LoopPatch {
+	loop: CoreSnapshot["loop"];
+}
 
-export type CorePatch = ModesPatch | EffortPatch | GoalPatch | ReviewPatch | DisplayPatch | ContextBudgetPatch | NotificationsPatch | ObservationPatch | FusionPatch;
+export type CorePatch = ModesPatch | EffortPatch | GoalPatch | ReviewPatch | DisplayPatch | ContextBudgetPatch | NotificationsPatch | ObservationPatch | FusionPatch | LoopPatch;
 
 type CommandHandler = (cmd: CoreCommand) => CoreCommandResult;
 
