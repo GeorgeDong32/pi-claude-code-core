@@ -181,6 +181,30 @@ export function panelRenderer(shape: PanelShaper): (message: PanelMessage, optio
 	};
 }
 
+const LOOP_TICK_HEADER = /^\[LOOP TICK id=(\S+) schedule="([^"]*)" run=([^\]]*)\]/;
+
+export function shapeLoopTick(message: PanelMessage): CcPanelParts {
+	const text = contentText(message);
+	const lines = text.split("\n");
+	const header = lines.find((line) => line.startsWith("[LOOP TICK"));
+	const match = header?.match(LOOP_TICK_HEADER);
+	const promptLines = lines.filter((line) => !line.startsWith("[LOOP TICK") && line.trim().length > 0 && !line.startsWith("(") );
+	const promptFirst = promptLines[0] ?? "";
+	if (!match) return { body: lines };
+	const [, id, schedule, run] = match as unknown as [string, string, string, string];
+	const summary = `⟳ Loop ${id} · ${schedule} · #${run} — ${promptFirst}`;
+	const body: BodyLine[] = promptLines.map((line) => ({ strong: "", rest: line }));
+	return { summary, body: expandedLoopBody(body, text) };
+}
+
+function expandedLoopBody(body: BodyLine[], text: string): BodyLine[] {
+	const selfStop = text.includes("One-shot loop; already completed")
+		? "One-shot loop; already completed and removed."
+		: text.match(/\(When done[^)]*\)/)?.[0];
+	if (selfStop) body.push({ strong: "", rest: selfStop });
+	return body;
+}
+
 export const CC_PANEL_SHAPERS: Readonly<Record<string, PanelShaper>> = {
 	"pi-core-status": shapeCoreStatus,
 	"pi-review-agents": shapeReviewAgents,
@@ -190,6 +214,7 @@ export const CC_PANEL_SHAPERS: Readonly<Record<string, PanelShaper>> = {
 	"plan-complete": shapePlanComplete,
 	"pi-rules-list": shapeRulesList,
 	"pi-rules-activate": shapeRulesActivate,
+	"cc-core-loop-tick": shapeLoopTick,
 };
 
 export function registerCcPanels(pi: Pick<ExtensionAPI, "registerMessageRenderer">): void {

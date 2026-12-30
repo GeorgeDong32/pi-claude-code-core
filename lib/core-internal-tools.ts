@@ -13,6 +13,9 @@ export const CORE_INTERNAL_TOOL_NAMES: ReadonlySet<string> = new Set([
 	"obs_recall",
 	"pi_review_report",
 	"TaskList",
+	"loop_create",
+	"loop_list",
+	"loop_delete",
 ]);
 
 /** Every named tool core registers, in any module (bg-shell's `bash` override

@@ -14,6 +14,9 @@ export const PLAN_MODE_CODEMODE_TOOLS: ReadonlySet<string> = new Set([
 	"get_goal",
 	"pi_review_report",
 	"TaskList",
+	"loop_create",
+	"loop_list",
+	"loop_delete",
 ]);
 
 export interface PlanGateFacts {

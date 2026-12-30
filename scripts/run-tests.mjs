@@ -45,6 +45,7 @@ const nodeTestDirs = [
 	join(root, "extensions", "economy", "observation-pack", "tests"),
 	join(root, "extensions", "bg-shell", "tests"),
 	join(root, "extensions", "compaction", "tests"),
+	join(root, "extensions", "loop", "tests"),
 ].filter(existsSync);
 
 for (const dir of nodeTestDirs) {

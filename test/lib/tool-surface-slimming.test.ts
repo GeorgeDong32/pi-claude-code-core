@@ -20,6 +20,9 @@ const CODEMODE_ONLY = [
 	"propose_goal_draft",
 	"session_recall",
 	"update_goal",
+	"loop_create",
+	"loop_delete",
+	"loop_list",
 ];
 const TOOL_CAPS = { bash: 288, TaskOutput: 120, TaskStop: 50, edit: 453, obs_recall: 115 } as const;
 const NET_CAPS = { bash: 140, edit: 90 } as const;
@@ -68,7 +71,7 @@ describe("tool surface slimming (spec 2026-12-10-tool-surface-slimming)", () => 
 
 			const raw = await rawDefinitions();
 			expect(raw.some((tool) => tool.name === "write")).toBe(false);
-			for (const name of ["plan_ready", "pi_review_report", "get_goal", "propose_goal_draft", "TaskList"]) {
+			for (const name of ["plan_ready", "pi_review_report", "get_goal", "propose_goal_draft", "TaskList", "loop_create", "loop_list", "loop_delete"]) {
 				const tool = raw.find((t) => t.name === name)!;
 				expect(tool.exposure, name).toBe("codemode");
 				expect(tool.promptSnippet, `${name} carries no promptSnippet`).toBeUndefined();

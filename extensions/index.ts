@@ -11,6 +11,7 @@ import compactionController from "./compaction/index.ts";
 import registerBuiltinRuleFamilies from "./modes/families/index.ts";
 import bgShell from "./bg-shell/index.ts";
 import economyExtension from "./economy/index.ts";
+import loopExtension from "./loop/index.ts";
 import { registerCcPanels } from "./ui/cc-panels.ts";
 
 type ModuleFactory = (pi: ExtensionAPI) => void | Promise<void>;
@@ -32,6 +33,7 @@ const moduleFactories: ModuleFactory[] = [
 	function ccPanels(pi: ExtensionAPI) {
 		registerCcPanels(pi);
 	},
+	loopExtension,
 	economyExtension,
 ];
 
