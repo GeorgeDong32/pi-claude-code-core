@@ -126,7 +126,8 @@ test("GH-05: parent session (no child env) still adopts and continues — zero b
 		const ch = coreBus().snapshot().goal;
 		assert.equal(ch.active, true, "parent must adopt as before");
 		assert.ok(ch.summary && ch.summary.includes("ship the decoder"));
-		await new Promise((resolve) => setTimeout(resolve, 20));
+		const contDeadline = Date.now() + 2000;
+		while (f.continuationMessages().length === 0 && Date.now() < contDeadline) await new Promise((resolve) => setTimeout(resolve, 5));
 		assert.ok(f.continuationMessages().length > 0, "parent continuation still sent");
 	} finally {
 		f.cleanup();

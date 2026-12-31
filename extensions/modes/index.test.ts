@@ -2442,7 +2442,8 @@ describe("W-C3: /permissions import-cc removed, cycleMode toast silent (spec 202
 		const ctx = makeCtx(pi, { cwd: projDir, ui: { notify: (m: string) => notices.push(m), select: async () => "Block" } })
 		expect(ctx.hasUI).toBe(true)
 		await pi.simulateShortcut("shift+tab", ctx)
-		await new Promise((r) => setTimeout(r, 20))
+		const planDeadline = Date.now() + 2000
+		while (coreBus().snapshot().modes.mode !== "plan" && Date.now() < planDeadline) await new Promise((r) => setTimeout(r, 5))
 		expect(coreBus().snapshot().modes.mode).toBe("plan")
 		expect((coreBus().snapshot().notifications ?? []).map((n) => n.msg).filter((m) => m.startsWith("Mode: "))).toEqual([])
 		expect(notices.filter((m) => m.startsWith("Mode: "))).toEqual([])

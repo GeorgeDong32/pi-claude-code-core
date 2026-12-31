@@ -67,10 +67,14 @@ test("audit emissions carry details.viewOnly; agent_settled flush too; context d
 		}
 
 		await f.host.fire("agent_settled", {}, f.ctx);
-		await new Promise((resolve) => setTimeout(resolve, 10));
-		const approved = f.host.sentMessages
-			.map((m) => m.message as { customType?: string; details?: { phase?: string; viewOnly?: boolean } })
-			.find((m) => m.customType === "pi-goal-audit-event" && m.details?.phase === "approved");
+		let approved: { customType?: string; details?: { phase?: string; viewOnly?: boolean } } | undefined;
+		const approvedDeadline = Date.now() + 2000;
+		do {
+			await new Promise((resolve) => setTimeout(resolve, 5));
+			approved = f.host.sentMessages
+				.map((m) => m.message as { customType?: string; details?: { phase?: string; viewOnly?: boolean } })
+				.find((m) => m.customType === "pi-goal-audit-event" && m.details?.phase === "approved");
+		} while (approved === undefined && Date.now() < approvedDeadline);
 		assert.ok(approved, "approved marker flushed after agent_settled");
 		assert.equal(approved.details?.viewOnly, true, "approved marker is view-only");
 

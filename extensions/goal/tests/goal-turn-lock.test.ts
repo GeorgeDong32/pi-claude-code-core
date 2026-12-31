@@ -265,7 +265,8 @@ test("L7 (D3=A): a run that only called obs_recall still queues an agent_end con
 		await toolCall(f, "obs_recall", { id: "obs-7" });
 		await f.host.fire("turn_end", { message: { role: "assistant", content: [{ type: "text", text: "recalled context" }] } }, f.ctx);
 		await f.host.fire("agent_end", { messages: [] }, f.ctx);
-		await new Promise((r) => setTimeout(r, 40));
+		const nudgeDeadline = Date.now() + 2000;
+		while (f.host.sentMessages.filter((m) => m.message.customType === "pi-goal-event").length === 0 && Date.now() < nudgeDeadline) await new Promise((r) => setTimeout(r, 5));
 		const followUps = f.host.sentMessages.filter((m) => m.message.customType === "pi-goal-event");
 		assert.ok(followUps.length >= 1, "agent_end continuation must still fire (loop rhythm unchanged by D3=A)");
 	} finally {

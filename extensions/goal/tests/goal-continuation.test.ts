@@ -45,12 +45,19 @@ function harness(overrides: Partial<ContinuationDeps> = {}, probeOverrides: Part
 }
 
 const tick = () => new Promise<void>((resolve) => setTimeout(resolve, 5));
+const until = async (cond: () => boolean, ms = 2000): Promise<void> => {
+	const start = Date.now();
+	while (!cond()) {
+		if (Date.now() - start > ms) throw new Error("condition not reached");
+		await tick();
+	}
+};
 
 test("idle probe: queue dispatches the follow-up once (delay 0)", async () => {
 	const h = harness();
 	const loop = createContinuationLoop(h.deps);
 	loop.queue(h.probe);
-	await tick();
+	await until(() => h.sent.length >= 1);
 	assert.equal(h.sent.length, 1);
 	assert.equal(h.sent[0]?.prompt, "next: ship it");
 	assert.equal(loop.queuedFor, "g1");
@@ -89,7 +96,7 @@ test("busy probe retries until idle, then dispatches", async () => {
 	assert.equal(h.sent.length, 0, "busy: no dispatch yet");
 	assert.equal(loop.scheduledFor, "g1");
 	h.probe.isIdle = () => true;
-	await new Promise<void>((resolve) => setTimeout(resolve, 25));
+	await until(() => h.sent.length >= 1);
 	assert.equal(h.sent.length, 1);
 });
 
@@ -108,7 +115,7 @@ test("duplicate queue without force is a no-op; force re-arms", async () => {
 	const h = harness();
 	const loop = createContinuationLoop(h.deps);
 	loop.queue(h.probe, true);
-	await tick();
+	await until(() => h.sent.length >= 1);
 	assert.equal(h.sent.length, 1);
 	loop.queue(h.probe);
 	await tick();
@@ -145,6 +152,6 @@ test("clearQueued re-arms the loop for a fresh queue (turn-end path)", async () 
 	assert.equal(h.sent.length, 1);
 	loop.clearQueued();
 	loop.queue(h.probe);
-	await tick();
+	await until(() => h.sent.length >= 2);
 	assert.equal(h.sent.length, 2);
 });

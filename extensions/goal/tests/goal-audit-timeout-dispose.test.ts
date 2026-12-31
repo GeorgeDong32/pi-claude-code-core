@@ -64,7 +64,8 @@ test("BH-E6: audit timeout with a never-settling prompt still aborts and dispose
 		});
 		assert.equal(outcome.verdict, "rejected");
 		assert.match(outcome.rejectionText, /timed out/);
-		await new Promise((resolve) => setTimeout(resolve, 50));
+		const abortDeadline = Date.now() + 2000;
+		while (!log.includes("abort") && Date.now() < abortDeadline) await new Promise((resolve) => setTimeout(resolve, 5));
 		assert.ok(log.includes("abort"), "the timeout must abort the auditor session");
 		assert.equal(log.filter((c) => c === "dispose").length, 1, `the session must be disposed exactly once (log: ${log.join(" → ")})`);
 		assert.equal(log.filter((c) => c === "unsubscribe").length, 1, "unsubscribe runs with the dispose");

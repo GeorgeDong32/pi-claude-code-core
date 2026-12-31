@@ -193,7 +193,8 @@ test("AU-T02: abort immediately after registration — rejected, no unhandled re
 		},
 		timeoutMs: 10_000,
 	});
-	await new Promise((r) => setTimeout(r, 5));
+	const signalDeadline = Date.now() + 2000;
+	while (auditorSignal === null && Date.now() < signalDeadline) await new Promise((r) => setTimeout(r, 2));
 	controller.abort();
 	const outcome = await outcomePromise;
 	assert.equal(outcome.verdict, "rejected");
