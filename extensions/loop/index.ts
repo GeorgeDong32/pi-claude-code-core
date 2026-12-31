@@ -30,6 +30,13 @@ export default function loopExtension(pi: ExtensionAPI): void {
 			}
 		},
 		isSubagentChild: isSubagentChildProcess,
+		currentMode: () => {
+			try {
+				return coreBus().snapshot().modes.mode;
+			} catch {
+				return "";
+			}
+		},
 	});
 
 	registerLoopCommand(pi, scheduler);

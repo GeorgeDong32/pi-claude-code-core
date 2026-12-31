@@ -1,5 +1,6 @@
 import type { ExtensionContext, Theme } from "@earendil-works/pi-coding-agent";
 import { truncateToWidth, visibleWidth, type Component, type TUI } from "@earendil-works/pi-tui";
+import { promptPreview } from "./scheduler.ts";
 import type { LoopJob } from "./types.ts";
 
 const WIDGET_KEY = "loop";
@@ -11,13 +12,30 @@ export function formatEta(nextFireAt: number | null, now: number): string {
 	if (nextFireAt === null) return "";
 	const rem = Math.max(0, nextFireAt - now);
 	if (rem < 60_000) return "<1m";
-	if (rem < 3_600_000) return `${Math.ceil(rem / 60_000)}m`;
-	if (rem < 86_400_000) {
-		const h = Math.floor(rem / 3_600_000);
-		const m = Math.ceil((rem % 3_600_000) / 60_000);
+	const totalMins = Math.ceil(rem / 60_000);
+	if (totalMins < 60) return `${totalMins}m`;
+	if (totalMins < 1440) {
+		const h = Math.floor(totalMins / 60);
+		const m = totalMins % 60;
 		return m > 0 ? `${h}h${m}m` : `${h}h`;
 	}
-	return `${Math.floor(rem / 86_400_000)}d`;
+	return `${Math.floor(totalMins / 1440)}d`;
+}
+
+export function formatWidgetEta(nextFireAt: number | null, now: number): string {
+	if (nextFireAt === null) return "";
+	const rem = Math.max(0, nextFireAt - now);
+	if (rem < 60_000) {
+		const secs = Math.ceil(rem / 1_000);
+		return secs <= 0 ? "due" : `${secs}s`;
+	}
+	if (rem < 3_600_000) {
+		const totalSec = Math.ceil(rem / 1_000);
+		const m = Math.floor(totalSec / 60);
+		const s = totalSec % 60;
+		return s === 0 ? `${m}m` : `${m}m${s}s`;
+	}
+	return formatEta(nextFireAt, now);
 }
 
 export function loopStatusText(jobs: readonly LoopJob[], now: number): string | undefined {
@@ -33,9 +51,9 @@ export function loopStatusText(jobs: readonly LoopJob[], now: number): string | 
 }
 
 function jobLine(job: LoopJob, now: number): string {
-	const status = job.status === "paused" ? " ⏸" : "";
+	const status = job.status === "paused" ? ` ⏸${job.pauseReason ? ` ${job.pauseReason}` : ""}` : "";
 	const runs = job.maxRuns !== undefined ? ` · ${job.runCount}/${job.maxRuns}` : ` · ${job.runCount}`;
-	const next = job.status === "active" && job.nextFireAt !== null ? ` · next ${formatEta(job.nextFireAt, now)}` : "";
+	const next = job.status === "active" && job.nextFireAt !== null ? ` · next ${formatWidgetEta(job.nextFireAt, now)}` : "";
 	return `lp-${job.id.replace(/^lp-/, "")} ${job.schedule}${runs}${next}${status}`;
 }
 
@@ -46,19 +64,26 @@ export function renderLoopWidgetLines(jobs: readonly LoopJob[], theme: Theme, wi
 	const pausedCount = jobs.length - activeCount;
 	const lines: string[] = [];
 	if (activeCount > 0) {
-		const next = activeCount > 0
-			? jobs.filter((j) => j.status === "active").reduce<number | null>((best, job) => (job.nextFireAt !== null && (best === null || job.nextFireAt < best) ? job.nextFireAt : best), null)
-			: null;
-		const eta = formatEta(next, now);
+		const next = jobs.filter((j) => j.status === "active").reduce<number | null>((best, job) => (job.nextFireAt !== null && (best === null || job.nextFireAt < best) ? job.nextFireAt : best), null);
+		const eta = formatWidgetEta(next, now);
 		const meta = `${activeCount === 1 ? "1 active" : `${activeCount} active`}${pausedCount > 0 ? ` · ${pausedCount} paused` : ""}${eta ? ` · next ${eta}` : ""}`;
 		lines.push(`${theme.fg("accent", "⟳")} ${theme.fg("accent", theme.bold("Loop"))} ${theme.fg("dim", "· ")}${theme.fg("muted", meta)}`);
 	} else {
 		lines.push(`${theme.fg("warning", "◐")} ${theme.fg("warning", theme.bold("Loop"))} ${theme.fg("dim", "· ")}${theme.fg("muted", `${pausedCount} paused`)}`);
 	}
 	const shown = jobs.slice(0, MAX_JOB_LINES);
-	const body = shown.map((job) => theme.fg("muted", jobLine(job, now)));
-	if (jobs.length > MAX_JOB_LINES) {
-		body.push(theme.fg("dim", `+${jobs.length - MAX_JOB_LINES} more · run /loop to manage`));
+	const body: string[] = [];
+	if (jobs.length === 1) {
+		const only = jobs[0]!;
+		body.push(theme.fg("muted", jobLine(only, now)));
+		body.push(theme.fg("dim", promptPreview(only.prompt)));
+	} else {
+		for (const job of shown) {
+			body.push(theme.fg("muted", `${jobLine(job, now)} · ${promptPreview(job.prompt)}`));
+		}
+		if (jobs.length > MAX_JOB_LINES) {
+			body.push(theme.fg("dim", `+${jobs.length - MAX_JOB_LINES} more · run /loop to manage`));
+		}
 	}
 	for (const [index, content] of body.entries()) {
 		const prefix = index === body.length - 1 ? "└─" : "├─";

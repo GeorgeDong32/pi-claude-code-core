@@ -10,7 +10,7 @@ import { formatLoopTickContent, loopTickDetails, LOOP_TICK_CUSTOM_TYPE } from ".
 import { resetLoopRegistryForTests } from "../registry.ts";
 import { coreBus, resetCoreBusForTests } from "../../bus.ts";
 
-function setup(opts: { idle?: boolean; hasUI?: boolean } = {}) {
+function setup(opts: { idle?: boolean; hasUI?: boolean; currentMode?: () => string } = {}) {
 	freshRegistry();
 	resetCoreBusForTests();
 	const busNotes = (): Array<{ msg: string; level: string }> => {
@@ -34,6 +34,7 @@ function setup(opts: { idle?: boolean; hasUI?: boolean } = {}) {
 		publish: () => {},
 		hasBlockingGoal: () => false,
 		isSubagentChild: () => false,
+		currentMode: opts.currentMode,
 	});
 	const commands: Map<string, { handler: (args: string, ctx: never) => Promise<void> }> = new Map();
 	const pi = {
@@ -333,4 +334,104 @@ test("cc-panels shapeLoopTick renders collapsed and expanded views", () => {
 
 test("tokenizeLoopArgs keeps cron quoting intact", () => {
 	assert.deepEqual(tokenizeLoopArgs('cron "0 9 * * 1-5" hi'), ["cron", "0 9 * * 1-5", "hi"]);
+});
+
+test("F1: /loop preserves the prompt verbatim — quotes, apostrophes, newlines, unquoted cron, comma cron", async () => {
+	const h = setup({ idle: false });
+	h.scheduler.handleSessionStart({ type: "session_start", reason: "startup" }, h.ctx);
+	const run = (args: string) => h.commands.get("loop")!.handler(args, h.ctx);
+
+	await run(`5m check today's PR and run "npm test"`);
+	assert.equal(h.scheduler.jobs().at(-1)!.prompt, `check today's PR and run "npm test"`);
+	await run("5m line 1\nline 2");
+	assert.equal(h.scheduler.jobs().at(-1)!.prompt, "line 1\nline 2");
+	await run("cron */5 * * * * check ci");
+	const unquoted = h.scheduler.jobs().at(-1)!;
+	assert.equal(unquoted.kind, "cron");
+	assert.equal(unquoted.cron, "*/5 * * * *");
+	assert.equal(unquoted.prompt, "check ci");
+	await run("0 9,18 * * 1-5 check deploy");
+	const comma = h.scheduler.jobs().at(-1)!;
+	assert.equal(comma.kind, "cron");
+	assert.equal(comma.cron, "0 9,18 * * 1-5");
+	assert.equal(comma.prompt, "check deploy");
+	await run('--once cron "0 9,18 * * 1-5" standup');
+	const onceCron = h.scheduler.jobs().at(-1)!;
+	assert.equal(onceCron.cron, "0 9,18 * * 1-5");
+	assert.equal(onceCron.recurring, false);
+	await run("cron '0 9 * * 1-5' standup");
+	const single = h.scheduler.jobs().at(-1)!;
+	assert.equal(single.cron, "0 9 * * 1-5");
+	assert.equal(single.prompt, "standup");
+});
+
+test("F2: trailing every binds only at the end; out-of-range tail errors instead of defaulting", async () => {
+	const h = setup({ idle: false });
+	h.scheduler.handleSessionStart({ type: "session_start", reason: "startup" }, h.ctx);
+	const run = (args: string) => h.commands.get("loop")!.handler(args, h.ctx);
+
+	await run("check every 5m report to me");
+	const mid = h.scheduler.jobs().at(-1)!;
+	assert.equal(mid.intervalMs, 600_000, "mid-string every is prompt text → default 10m");
+	assert.equal(mid.prompt, "check every 5m report to me");
+
+	const before = h.scheduler.jobs().length;
+	await run("check deploy every 30s");
+	assert.equal(h.scheduler.jobs().length, before, "every 30s rejected");
+	assert.ok(h.notes().some((n) => n.msg.includes("below the 60s minimum")));
+
+	await run("check deploy every 20m");
+	const tail = h.scheduler.jobs().at(-1)!;
+	assert.equal(tail.intervalMs, 1_200_000);
+	assert.equal(tail.prompt, "check deploy");
+
+	await run("check every PR");
+	const pr = h.scheduler.jobs().at(-1)!;
+	assert.equal(pr.intervalMs, 600_000);
+	assert.equal(pr.prompt, "check every PR");
+});
+
+test("F10: cron notify shows human+raw only when they differ", async () => {
+	const h = setup({ idle: false });
+	h.scheduler.handleSessionStart({ type: "session_start", reason: "startup" }, h.ctx);
+	await h.commands.get("loop")!.handler('cron "0 9 * * 1-5" standup', h.ctx);
+	assert.ok(h.notes().some((n) => n.msg.includes("weekdays 09:00 (0 9 * * 1-5)")), "human plus raw schedule");
+
+	await h.commands.get("loop")!.handler('cron "* 9 * * *" star-hour', h.ctx);
+	const lp2 = h.notes().filter((n) => n.msg.includes("lp-2")).at(-1)!;
+	assert.ok(lp2.msg.includes("* 9 * * *"));
+	assert.ok(!lp2.msg.includes("(* 9 * * *)"), "no duplicated parens when human === schedule");
+});
+
+test("F10: /loop creation in ask mode appends the permission notice", async () => {
+	const h = setup({ idle: false, currentMode: () => "ask" });
+	h.scheduler.handleSessionStart({ type: "session_start", reason: "startup" }, h.ctx);
+	await h.commands.get("loop")!.handler("5m check ci", h.ctx);
+	assert.ok(h.notes().some((n) => n.msg.includes("permission mode is ask")), "ask-mode note appended");
+});
+
+test("F10: loop_create result carries the ask-mode notice", async () => {
+	freshRegistry();
+	const tools = new Map<string, { execute: (id: string, params: Record<string, unknown>, signal: undefined, onUpdate: undefined, ctx: never) => Promise<{ content: Array<{ text: string }> }> }>();
+	const pi = {
+		registerTool: (tool: { name: string; execute: never }) => {
+			tools.set(tool.name, tool as never);
+		},
+	} as never;
+	const clock = new ManualClock();
+	const ctx = makeCtx({ idle: true }) as never;
+	const scheduler = createLoopScheduler({
+		clock,
+		ui: { sync: () => {}, clear: () => {}, stop: () => {}, dispose: () => {} },
+		api: { sendMessage: () => {}, sendUserMessage: () => {} },
+		notify: () => {},
+		publish: () => {},
+		hasBlockingGoal: () => false,
+		isSubagentChild: () => false,
+		currentMode: () => "ask",
+	});
+	scheduler.handleSessionStart({ type: "session_start", reason: "startup" }, ctx);
+	registerLoopTools(pi, scheduler);
+	const result = await tools.get("loop_create")!.execute("t1", { prompt: "watch", interval: "5m", runImmediately: false }, undefined, undefined, ctx);
+	assert.ok(result.content[0]!.text.includes("permission mode is ask"));
 });

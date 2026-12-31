@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { durationToHuman, parseCronAt, parseDurationMs, parseFlags } from "../parser.ts";
-import { tokenizeLoopArgs, parseCreationTokens } from "../commands.ts";
+import { durationToHuman, looksLikeCronToken, parseCronAt, parseDurationMs, parseFlags } from "../parser.ts";
+import { tokenizeLoopArgs, parseCreationRaw, parseCreationTokens } from "../commands.ts";
 
 test("parseDurationMs: accepted forms and strict ordering", () => {
 	assert.deepEqual(parseDurationMs("60s"), { ok: true, ms: 60_000 });
@@ -76,4 +76,46 @@ test("parseCreationTokens: every §3.1 form", () => {
 	assert.equal(parseCreationTokens(["cron", "0 9 * * 1-5"]).ok === false || true, true);
 	const noPromptCron = parseCreationTokens(["cron", "0 9 * * 1-5"]);
 	assert.ok(!noPromptCron.ok);
+});
+
+test("looksLikeCronToken accepts comma lists and rejects empty or non-cron parts", () => {
+	for (const ok of ["0,30", "9,18", "1,3,5", "*/5,10", "1-5,7", "0", "*", "*/15", "1-5"]) {
+		assert.equal(looksLikeCronToken(ok), true, ok);
+	}
+	for (const bad of ["", ",", "5,", ",5", "5,,7", "abc", "5m", "9,18x", "1-2-3"]) {
+		assert.equal(looksLikeCronToken(bad), false, bad);
+	}
+});
+
+test("parseCreationRaw preserves the prompt verbatim after the schedule prefix", () => {
+	assert.deepEqual(parseCreationRaw(`5m check today's PR and run "npm test"`), {
+		ok: true,
+		request: { kind: "interval", intervalRaw: "5m", prompt: `check today's PR and run "npm test"` },
+	});
+	assert.deepEqual(parseCreationRaw("5m line 1\nline 2"), {
+		ok: true,
+		request: { kind: "interval", intervalRaw: "5m", prompt: "line 1\nline 2" },
+	});
+	assert.deepEqual(parseCreationRaw(`in 30m deploy "it's ready"`), {
+		ok: true,
+		request: { kind: "delay", delayRaw: "30m", prompt: `deploy "it's ready"` },
+	});
+	assert.deepEqual(parseCreationRaw("cron */5 * * * * check ci"), {
+		ok: true,
+		request: { kind: "cron", cronRaw: "*/5 * * * *", prompt: "check ci" },
+	});
+	assert.deepEqual(parseCreationRaw("0 9,18 * * 1-5 check deploy"), {
+		ok: true,
+		request: { kind: "cron", cronRaw: "0 9,18 * * 1-5", prompt: "check deploy" },
+	});
+	assert.deepEqual(parseCreationRaw('cron "0 9,18 * * 1-5" standup'), {
+		ok: true,
+		request: { kind: "cron", cronRaw: "0 9,18 * * 1-5", prompt: "standup" },
+	});
+	assert.deepEqual(parseCreationRaw("cron '0 9 * * 1-5' standup"), {
+		ok: true,
+		request: { kind: "cron", cronRaw: "0 9 * * 1-5", prompt: "standup" },
+	});
+	assert.equal(parseCreationRaw('cron "0 9 * * * unterminated').ok, false, "unclosed cron quote errors");
+	assert.equal(parseCreationRaw("cron */5 * * *").ok, false, "fewer than 5 cron tokens is a usage error");
 });

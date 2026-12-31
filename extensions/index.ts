@@ -22,6 +22,7 @@ const moduleFactories: ModuleFactory[] = [
 	},
 	permissionModesExtension,
 	effortExtension,
+	loopExtension,
 	goalExtension,
 	reviewExtension,
 	createRulesExtension(),
@@ -33,7 +34,6 @@ const moduleFactories: ModuleFactory[] = [
 	function ccPanels(pi: ExtensionAPI) {
 		registerCcPanels(pi);
 	},
-	loopExtension,
 	economyExtension,
 ];
 

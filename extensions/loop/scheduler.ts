@@ -50,6 +50,7 @@ export interface LoopSchedulerDeps {
 	}) => void;
 	hasBlockingGoal: () => boolean;
 	isSubagentChild: () => boolean;
+	currentMode?: () => string;
 }
 
 export interface CreateJobSpec {
@@ -73,6 +74,8 @@ export function promptPreview(prompt: string): string {
 	const firstLine = prompt.split("\n", 1)[0] ?? prompt;
 	return firstLine.length > 80 ? `${firstLine.slice(0, 79)}…` : firstLine;
 }
+
+export const ASK_MODE_NOTE = "Note: permission mode is ask — tool calls needing approval will pause for confirmation.";
 
 export function createLoopScheduler(deps: LoopSchedulerDeps) {
 	const reg = loopRegistry();
@@ -222,7 +225,11 @@ export function createLoopScheduler(deps: LoopSchedulerDeps) {
 		}
 	}
 
-	function pickDueJob(): LoopJob | undefined {
+	function pickDueJob(overrideId?: string): LoopJob | undefined {
+		if (overrideId !== undefined) {
+			const job = reg.jobs.get(overrideId);
+			return job !== undefined && job.due ? job : undefined;
+		}
 		return activeJobs()
 			.filter((job) => job.due)
 			.sort((a, b) => (a.nextFireAt ?? Infinity) - (b.nextFireAt ?? Infinity) || a.createdAt - b.createdAt)[0];
@@ -259,10 +266,10 @@ export function createLoopScheduler(deps: LoopSchedulerDeps) {
 		watchdog.unref?.();
 	}
 
-	function dispatchNext(): void {
+	function dispatchNext(overrideId?: string): void {
 		const ctx = ctxRef;
 		if (!ctx || !canDispatchNow(ctx)) return;
-		const job = pickDueJob();
+		const job = pickDueJob(overrideId);
 		if (!job) return;
 		const now = deps.clock.now();
 		runningLoopId = job.id;
@@ -346,6 +353,7 @@ export function createLoopScheduler(deps: LoopSchedulerDeps) {
 	}
 
 	function createJob(spec: CreateJobSpec, ctx: ExtensionContext | null): { ok: true; job: LoopJob } | { ok: false; error: string } {
+		if (ctx) ctxRef = ctx;
 		if (deps.isSubagentChild()) return { ok: false, error: "loops are disabled in subagent child processes (PI_SUBAGENT_CHILD=1)" };
 		if (deps.hasBlockingGoal()) return { ok: false, error: GOAL_MUTEX_MESSAGE };
 		if (reg.jobs.size >= MAX_JOBS) return { ok: false, error: `too many loops (max ${MAX_JOBS}); stop one with /loop stop <id> first` };
@@ -388,6 +396,7 @@ export function createLoopScheduler(deps: LoopSchedulerDeps) {
 	}
 
 	function pause(target: string | undefined, ctx: ExtensionContext | null): JobOpResult {
+		if (ctx) ctxRef = ctx;
 		const found = resolveTargets(target);
 		if (typeof found === "string") return { ok: false, error: found };
 		const actionable = found.filter((job) => job.status === "active");
@@ -406,6 +415,7 @@ export function createLoopScheduler(deps: LoopSchedulerDeps) {
 	}
 
 	function resume(target: string | undefined, ctx: ExtensionContext | null): JobOpResult {
+		if (ctx) ctxRef = ctx;
 		if (deps.hasBlockingGoal()) return { ok: false, error: GOAL_MUTEX_MESSAGE };
 		const found = resolveTargets(target);
 		if (typeof found === "string") return { ok: false, error: found };
@@ -413,6 +423,7 @@ export function createLoopScheduler(deps: LoopSchedulerDeps) {
 		if (found.length === 0) return { ok: false, error: "no loops to resume" };
 		if (actionable.length === 0) return { ok: false, error: "no paused loops to resume" };
 		const now = deps.clock.now();
+		let missedOnce = 0;
 		for (const job of actionable) {
 			job.status = "active";
 			delete job.pauseReason;
@@ -422,7 +433,12 @@ export function createLoopScheduler(deps: LoopSchedulerDeps) {
 				continue;
 			}
 			if (job.kind === "once") {
-				job.due = true;
+				if (job.nextFireAt === null || job.nextFireAt <= now) {
+					job.due = true;
+					missedOnce += 1;
+				} else {
+					job.due = false;
+				}
 			} else if (job.kind === "interval") {
 				job.nextFireAt = now + (job.intervalMs ?? 0);
 				job.due = false;
@@ -439,12 +455,14 @@ export function createLoopScheduler(deps: LoopSchedulerDeps) {
 		publishLoop();
 		syncTimer();
 		updateUi();
-		notify(ctx, actionable.length === 1 ? `Loop ${actionable[0]!.id} resumed.` : `Resumed ${actionable.length} loops.`, "info");
+		const missedNote = missedOnce > 0 ? ` · ${missedOnce === 1 ? "one one-shot loop" : `${missedOnce} one-shot loops`} missed ${missedOnce === 1 ? "its" : "their"} slot while paused and will run once now` : "";
+		notify(ctx, `${actionable.length === 1 ? `Loop ${actionable[0]!.id} resumed.` : `Resumed ${actionable.length} loops.`}${missedNote}`, "info");
 		dispatchNext();
 		return { ok: true };
 	}
 
 	function stop(target: string | undefined, ctx: ExtensionContext | null): JobOpResult {
+		if (ctx) ctxRef = ctx;
 		const found = resolveTargets(target);
 		if (typeof found === "string") return { ok: false, error: found };
 		if (found.length === 0) return { ok: false, error: "no loops to stop" };
@@ -467,9 +485,10 @@ export function createLoopScheduler(deps: LoopSchedulerDeps) {
 		} catch {
 			return { ok: false, error: "cannot read agent state right now" };
 		}
+		ctxRef = ctx;
 		job.due = true;
 		updateUi();
-		dispatchNext();
+		dispatchNext(job.id);
 		return { ok: true };
 	}
 
@@ -495,6 +514,7 @@ export function createLoopScheduler(deps: LoopSchedulerDeps) {
 						job.due = false;
 						notify(ctx, `Loop ${job.id} paused (interrupted by user).`, "warning");
 						publishLoop();
+						syncTimer();
 						updateUi();
 					}
 				} else if (stopReason === "error") {
@@ -505,6 +525,7 @@ export function createLoopScheduler(deps: LoopSchedulerDeps) {
 						job.due = false;
 						notify(ctx, `Loop ${job.id} paused after ${CONSECUTIVE_ERROR_LIMIT} consecutive errors.`, "warning");
 						publishLoop();
+						syncTimer();
 						updateUi();
 					}
 				} else {
@@ -626,6 +647,7 @@ export function createLoopScheduler(deps: LoopSchedulerDeps) {
 		syncTimer,
 		publishLoop,
 		isRunningLoop: (id: string) => runningLoopId === id,
+		currentMode: () => deps.currentMode?.() ?? "",
 	};
 }
 

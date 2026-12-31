@@ -347,3 +347,101 @@ test("pause/resume/stop manage state and publish", () => {
 	const resumedMissing = h.scheduler.resume("lp-1", h.ctx);
 	assert.ok(!resumedMissing.ok);
 });
+
+test("F3: runNow on a paused loop fires once and keeps it paused", () => {
+	const h = harness();
+	h.scheduler.handleSessionStart({ type: "session_start", reason: "startup" }, h.ctx);
+	h.scheduler.createJob({ ...intervalSpec(), runImmediately: false }, h.ctx);
+	h.scheduler.pause("lp-1", h.ctx);
+	assert.equal(h.clock.handlers.size, 0, "paused: no tick timer");
+	h.sent.length = 0;
+	const result = h.scheduler.runNow("lp-1", h.ctx);
+	assert.ok(result.ok);
+	assert.equal(h.sent.length, 1, "the paused loop ran once");
+	const job = h.scheduler.jobs()[0]!;
+	assert.equal(job.runCount, 1);
+	assert.equal(job.status, "paused", "still paused after the manual run");
+	assert.equal(job.due, false);
+	assert.equal(h.clock.handlers.size, 0, "no tick timer armed for a paused job");
+});
+
+test("F3: runNow on a paused loop while busy refuses without dirtying due", () => {
+	const h = harness({ idle: false });
+	h.scheduler.handleSessionStart({ type: "session_start", reason: "startup" }, h.ctx);
+	h.scheduler.createJob({ ...intervalSpec(), runImmediately: false }, h.ctx);
+	h.scheduler.pause("lp-1", h.ctx);
+	const result = h.scheduler.runNow("lp-1", h.ctx);
+	assert.ok(!result.ok);
+	assert.equal(h.scheduler.jobs()[0]!.due, false, "no dirty due flag left behind");
+	assert.equal(h.sent.length, 0);
+});
+
+test("F4: resume keeps a future once job scheduled until its original slot", () => {
+	const h = harness();
+	h.scheduler.handleSessionStart({ type: "session_start", reason: "startup" }, h.ctx);
+	const t0 = h.clock.nowMs;
+	h.scheduler.createJob({
+		prompt: "remind",
+		plan: { kind: "once", schedule: "in 30m", humanSchedule: "in 30m", nextFireAt: t0 + 30 * 60_000 },
+		recurring: false,
+		runImmediately: false,
+	}, h.ctx);
+	h.clock.advance(60_000);
+	h.scheduler.pause("lp-1", h.ctx);
+	h.clock.advance(60_000);
+	h.scheduler.resume("lp-1", h.ctx);
+	const job = h.scheduler.jobs()[0]!;
+	assert.equal(job.due, false, "future once stays scheduled");
+	assert.equal(job.nextFireAt, t0 + 30 * 60_000, "original nextFireAt kept");
+	h.sent.length = 0;
+	stepSeconds(h.clock, 28 * 60);
+	assert.equal(h.sent.length, 1, "fires at the original slot");
+	assert.equal(h.scheduler.jobs().length, 0, "one-shot removed after its run");
+});
+
+test("F4: a once job whose slot passed while paused fires once on resume", () => {
+	const h = harness();
+	h.scheduler.handleSessionStart({ type: "session_start", reason: "startup" }, h.ctx);
+	const t0 = h.clock.nowMs;
+	h.scheduler.createJob({
+		prompt: "remind",
+		plan: { kind: "once", schedule: "in 5m", humanSchedule: "in 5m", nextFireAt: t0 + 5 * 60_000 },
+		recurring: false,
+		runImmediately: false,
+	}, h.ctx);
+	h.clock.advance(60_000);
+	h.scheduler.pause("lp-1", h.ctx);
+	h.clock.advance(9 * 60_000);
+	h.scheduler.resume("lp-1", h.ctx);
+	assert.equal(h.sent.length, 1, "missed one-shot fired once on resume");
+	assert.equal(h.scheduler.jobs().length, 0, "removed after the catch-up run");
+	assert.ok(h.notifies.some((n) => n.msg.includes("missed its slot")), "resume explained the catch-up");
+});
+
+test("F6: auto-pause on abort and on consecutive errors releases the tick timer", () => {
+	const h = harness();
+	h.scheduler.handleSessionStart({ type: "session_start", reason: "startup" }, h.ctx);
+	h.scheduler.createJob(intervalSpec(), h.ctx);
+	assert.ok(h.clock.handlers.size >= 1, "tick armed while a job is active");
+	h.scheduler.handleAgentEnd({ type: "agent_end", messages: [{ role: "assistant", stopReason: "aborted" }] } as never, h.ctx);
+	assert.equal(h.scheduler.jobs()[0]!.status, "paused");
+	assert.equal(h.clock.handlers.size, 0, "aborted auto-pause released the tick timer");
+
+	const h2 = harness();
+	h2.scheduler.handleSessionStart({ type: "session_start", reason: "startup" }, h2.ctx);
+	h2.scheduler.createJob(intervalSpec(), h2.ctx);
+	const err = { role: "assistant", stopReason: "error", errorMessage: "boom" };
+	h2.scheduler.handleAgentEnd({ type: "agent_end", messages: [err] } as never, h2.ctx);
+	assert.equal(h2.scheduler.jobs()[0]!.status, "active", "first error keeps running");
+	assert.ok(h2.scheduler.runNow("lp-1", h2.ctx).ok);
+	h2.scheduler.handleAgentEnd({ type: "agent_end", messages: [err] } as never, h2.ctx);
+	assert.equal(h2.scheduler.jobs()[0]!.status, "paused");
+	assert.equal(h2.clock.handlers.size, 0, "error-limit auto-pause released the tick timer");
+});
+
+test("F11: createJob with runImmediately dispatches even before session_start (ctxRef sync)", () => {
+	const h = harness();
+	const created = h.scheduler.createJob(intervalSpec(), h.ctx);
+	assert.ok(created.ok);
+	assert.equal(h.sent.length, 1, "immediate dispatch works without a prior session_start");
+});

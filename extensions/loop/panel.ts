@@ -41,6 +41,7 @@ export async function openLoopPanel(ctx: ExtensionCommandContext, scheduler: Loo
 		return manageNonTui(ctx, scheduler, job);
 	}
 	while (true) {
+		if (readJobs().length === 0) return { action: "closed" };
 		const selectedAtStart = readJobs()[0]?.id;
 		const pick = await ctx.ui.custom<{ action: "pause" | "resume" | "run" | "delete" | "detail"; id: string } | undefined>((tui, theme, _keys, done) =>
 			loopPanelList(selectedAtStart, tui, theme, done, scheduler, ctx),
@@ -130,6 +131,7 @@ function loopPanelList(
 		build(current()?.id, Math.max(0, jobs.indexOf(current() as LoopJob)));
 		tui.requestRender();
 	}, 1_000);
+	timer.unref?.();
 	const finish = (pick: { action: "pause" | "resume" | "run" | "delete" | "detail"; id: string } | undefined): void => {
 		clearInterval(timer);
 		done(pick);

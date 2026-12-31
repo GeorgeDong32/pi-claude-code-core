@@ -87,7 +87,14 @@ function normalizeDow(raw: string): string {
 			const nb = Number(b);
 			if (na === 7 && nb === 7) return "0";
 			if (na === 7) throw new Error("cron day-of-week range 7-x is ambiguous; use 0-x (0=Sunday)");
-			if (nb === 7) return m[2] !== undefined ? `${a}-6/${m[2]},0` : `${a}-6,0`;
+			if (nb === 7) {
+				if (na < 0 || na > 7) throw new Error(`cron day-of-week value out of range (0-7): "${piece}"`);
+				const step = m[2] !== undefined ? Number(m[2]) : 1;
+				if (!Number.isInteger(step) || step < 1) throw new Error(`cron day-of-week step must be >= 1: "${piece}"`);
+				const values: number[] = [];
+				for (let v = na; v <= 7; v += step) values.push(v === 7 ? 0 : v);
+				return values.join(",");
+			}
 			return piece;
 		}
 		const hasStep = m[2] !== undefined;
@@ -241,12 +248,10 @@ function describeWeekdays(fields: CronFields): string {
 function describeTimes(fields: CronFields): string | null {
 	const hours = [...fields.hour.values].sort((a, b) => a - b);
 	const minutes = [...fields.minute.values].sort((a, b) => a - b);
-	if (fields.hourWildcard) return null;
-	if (fields.minuteWildcard) {
-		if (hours.length === 1) return `hourly at :${String(hours[0]!).padStart(2, "0")}`;
-		return null;
+	if (fields.hourWildcard && !fields.minuteWildcard && minutes.length === 1) {
+		return `hourly at :${String(minutes[0]!).padStart(2, "0")}`;
 	}
-	if (hours.length === 1 && minutes.length === 1) {
+	if (!fields.hourWildcard && !fields.minuteWildcard && hours.length === 1 && minutes.length === 1) {
 		return `${String(hours[0]!).padStart(2, "0")}:${String(minutes[0]!).padStart(2, "0")}`;
 	}
 	return null;

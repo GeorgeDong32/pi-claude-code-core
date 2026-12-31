@@ -126,3 +126,20 @@ test("strict syntax: a step on a bare value is rejected; dow ranges ending in 7 
 	assert.deepEqual([...wrap.dow.values].sort((a, b) => a - b), [0, 5, 6], "5-7 = Fri, Sat, Sun(0)");
 	assert.equal(nextCronRunMs("0 9 * * 0-7", at(2026, 12, 31, 10, 0)), at(2027, 1, 1, 9, 0), "0-7 is the whole week");
 });
+
+test("F8: describeTimes — hourly-at-minute vs star-hour vs fixed time", () => {
+	assert.equal(cronToHuman("9 * * * *"), "hourly at :09", "minute fixed + hour wildcard");
+	assert.equal(cronToHuman("* 9 * * *"), "* 9 * * *", "star minute + fixed hour stays verbatim");
+	assert.equal(cronToHuman("0 9 * * *"), "daily 09:00");
+	assert.equal(cronToHuman("30 8 * * 0,6"), "weekends 08:30");
+});
+
+test("F8: normalizeDow expands a-7/step without inventing Sunday", () => {
+	const dow = (expr: string) => [...parseCronExpression(expr).dow.values].sort((a, b) => a - b);
+	assert.deepEqual(dow("* * * * 4-7/2"), [4, 6], "4-7/2 = Thu,Sat — 7 is not in the step set");
+	assert.deepEqual(dow("* * * * 5-7/2"), [0, 5], "5-7/2 = Fri,Sun(0)");
+	assert.deepEqual(dow("* * * * 1-7"), [0, 1, 2, 3, 4, 5, 6]);
+	assert.deepEqual(dow("* * * * 0-7"), [0, 1, 2, 3, 4, 5, 6]);
+	assert.deepEqual(dow("* * * * 7"), [0]);
+	assert.equal(nextCronRunMs("* * * * 4-7/2", at(2027, 1, 3, 12, 0)), at(2027, 1, 7, 0, 0), "no spurious Sunday: next is Thursday");
+});

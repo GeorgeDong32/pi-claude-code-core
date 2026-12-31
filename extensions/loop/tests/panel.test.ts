@@ -2,8 +2,10 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { openLoopPanel } from "../panel.ts";
+import { handleLoopCommand } from "../commands.ts";
 import { createLoopScheduler } from "../scheduler.ts";
 import { ManualClock, makeCtx, freshRegistry } from "./support/harness.ts";
+import { coreBus, resetCoreBusForTests } from "../../bus.ts";
 
 type Pick = { action: "pause" | "resume" | "run" | "delete" | "detail"; id: string } | undefined;
 type Keyed = { handleInput: (data: string) => void };
@@ -20,11 +22,14 @@ const fakeTheme = {
 function panelSetup(drives: Drive[], opts: { confirmAnswer?: boolean; selectAnswers?: number[] } = {}) {
 	const selectAnswers = [...(opts.selectAnswers ?? [])];
 	freshRegistry();
+	resetCoreBusForTests();
 	const clock = new ManualClock();
 	const ctx = makeCtx({ idle: true, hasUI: true }) as never as { mode: string; ui: Record<string, unknown>; isIdle: () => boolean; hasPendingMessages: () => boolean };
 	ctx.mode = "tui";
+	let customs = 0;
 	ctx.ui.custom = async (factory: (tui: never, theme: never, keys: undefined, done: (pick: Pick) => void) => Keyed): Promise<Pick> =>
 		new Promise<Pick>((resolve) => {
+			customs += 1;
 			const done = (pick: Pick): void => resolve(pick);
 			const component = factory(fakeTui, fakeTheme, undefined, done);
 			const drive = drives.shift();
@@ -46,7 +51,7 @@ function panelSetup(drives: Drive[], opts: { confirmAnswer?: boolean; selectAnsw
 	});
 	scheduler.handleSessionStart({ type: "session_start", reason: "startup" }, ctx as never);
 	scheduler.createJob({ prompt: "check ci", plan: { kind: "interval", intervalMs: 300_000, schedule: "every 5m", humanSchedule: "every 5m" }, recurring: true, runImmediately: false }, ctx as never);
-	return { ctx: ctx as never, scheduler };
+	return { ctx: ctx as never, scheduler, customs: () => customs };
 }
 
 test("panel: p pauses the selected loop and q closes the reopened panel", async () => {
@@ -115,4 +120,45 @@ test("panel: a non-TUI process falls back to ui.select and can pause", async () 
 	const result = await openLoopPanel(ctx, scheduler);
 	assert.deepEqual(result, { action: "closed" });
 	assert.equal(scheduler.jobs()[0]!.status, "paused", "the select fallback paused the loop");
+});
+
+test("panel: deleting the only loop closes immediately without a second panel", async () => {
+	const { ctx, scheduler, customs } = panelSetup(
+		[(component) => component.handleInput("x"), (component) => component.handleInput("q")],
+		{ confirmAnswer: true },
+	);
+	const result = await openLoopPanel(ctx, scheduler);
+	assert.deepEqual(result, { action: "closed" });
+	assert.equal(customs(), 1, "the panel never reopened after the registry emptied");
+	assert.equal(scheduler.jobs().length, 0);
+});
+
+test("panel: a failed run surfaces the scheduler error instead of swallowing it", async () => {
+	freshRegistry();
+	resetCoreBusForTests();
+	const clock = new ManualClock();
+	const ctx = makeCtx({ idle: false, hasUI: true }) as never as { mode: string; ui: Record<string, unknown> };
+	ctx.mode = "tui";
+	ctx.ui.custom = async (factory: (tui: never, theme: never, keys: undefined, done: (pick: Pick) => void) => Keyed): Promise<Pick> =>
+		new Promise<Pick>((resolve) => {
+			const done = (pick: Pick): void => resolve(pick);
+			const component = factory(fakeTui, fakeTheme, undefined, done);
+			component.handleInput("r");
+		});
+	ctx.ui.confirm = async () => false;
+	const scheduler = createLoopScheduler({
+		clock,
+		ui: { sync: () => {}, clear: () => {}, stop: () => {}, dispose: () => {} },
+		api: { sendMessage: () => {}, sendUserMessage: () => {} },
+		notify: () => {},
+		publish: () => {},
+		hasBlockingGoal: () => false,
+		isSubagentChild: () => false,
+	});
+	scheduler.handleSessionStart({ type: "session_start", reason: "startup" }, ctx as never);
+	scheduler.createJob({ prompt: "check ci", plan: { kind: "interval", intervalMs: 300_000, schedule: "every 5m", humanSchedule: "every 5m" }, recurring: true, runImmediately: false }, ctx as never);
+	handleLoopCommand("", ctx as never, scheduler);
+	await new Promise((resolve) => setTimeout(resolve, 30));
+	const notes = coreBus().snapshot().notifications ?? [];
+	assert.ok(notes.some((n) => n.level === "warning" && n.msg.includes("the agent is busy")), "runNow error surfaced");
 });

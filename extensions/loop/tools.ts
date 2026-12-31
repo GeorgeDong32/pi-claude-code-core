@@ -1,7 +1,7 @@
 import { Type } from "typebox";
 import { defineTool, type ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { planSchedule } from "./parser.ts";
-import type { LoopScheduler } from "./scheduler.ts";
+import { ASK_MODE_NOTE, type LoopScheduler } from "./scheduler.ts";
 
 const RECURSION_RE = /^\/(loop|goal|goals)\b/i;
 
@@ -63,10 +63,11 @@ export function registerLoopTools(pi: ExtensionAPI, scheduler: LoopScheduler): v
 			if (!result.ok) return fail(result.error);
 			const job = result.job;
 			const selfStop = params.maxRuns !== undefined ? `auto-stops after ${params.maxRuns} run(s)` : job.recurring ? `auto-expires ${new Date(job.expiresAt).toLocaleString()} (7d); stop early with tools.loop_delete({ id: "${job.id}" })` : "one-shot: removed after its run";
+			const askNote = scheduler.currentMode() === "ask" ? ` ${ASK_MODE_NOTE}` : "";
 			return {
 				content: [{
 					type: "text",
-					text: `Created ${job.id} (${job.schedule}) — ${runImmediately ? "first run due now while idle" : `first fire ${new Date(plan.plan.nextFireAt).toLocaleString()}`}; ${selfStop}.`,
+					text: `Created ${job.id} (${job.schedule}) — ${runImmediately ? "first run due now while idle" : `first fire ${new Date(plan.plan.nextFireAt).toLocaleString()}`}; ${selfStop}.${askNote}`,
 				}],
 				details: {
 					id: job.id,

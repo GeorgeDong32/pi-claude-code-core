@@ -67,7 +67,7 @@ const CRON_FIELD = /^(\*|\*\/\d+|\d+|-\d+|\d+-\d+|\d+(?:-\d+)?\/\d+)$/;
 const CRON_TOKEN = /^(?:\*|\*\/\d+|\d+(?:-\d+)?(?:\/\d+)?)$/;
 
 export function looksLikeCronToken(token: string): boolean {
-	return CRON_TOKEN.test(token);
+	return token.split(",").every((part) => CRON_TOKEN.test(part));
 }
 
 export const CRON_FIELD_RE = CRON_FIELD;
@@ -153,7 +153,8 @@ export interface Flags {
 
 export type FlagsError = { ok: false; error: string };
 
-export function parseFlags(tokens: string[]): { ok: true; flags: Flags; rest: string[] } | FlagsError {	const flags: Flags = {};
+export function parseFlags(tokens: string[]): { ok: true; flags: Flags; rest: string[] } | FlagsError {
+	const flags: Flags = {};
 	let index = 0;
 	while (index < tokens.length) {
 		const token = tokens[index]!;
