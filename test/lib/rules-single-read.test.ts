@@ -16,11 +16,11 @@ import { join } from "node:path";
 import { createRulesExtension } from "../../extensions/rules/index.ts";
 import { FakeHost, clearCoreGlobals, snapshotCoreGlobals } from "../contracts/fake-host.ts";
 
-let globalsSnapshot: Record<string, unknown>;
+let _globalsSnapshot: Record<string, unknown>;
 let project: string;
 
 beforeEach(() => {
-	globalsSnapshot = snapshotCoreGlobals();
+	_globalsSnapshot = snapshotCoreGlobals();
 	clearCoreGlobals();
 	project = mkdtempSync(join(tmpdir(), "rules-read-"));
 	readCalls.length = 0;

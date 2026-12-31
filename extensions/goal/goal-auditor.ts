@@ -1,4 +1,3 @@
-import * as fs from "node:fs";
 import { readJsonCached, writeJsonAtomic } from "../../lib/settings.js";
 import * as path from "node:path";
 import type { ThinkingLevel } from "@earendil-works/pi-agent-core";
@@ -117,7 +116,7 @@ export function parseBlockers(report: string): string[] | null {
 	for (let i = start + 1; i < lines.length; i++) {
 		const line = lines[i]!.trim();
 		if (!line.startsWith("-")) break;
-		const item = line.replace(/^\-\s*/, "").replace(/^\[[Bb]\d+\]\s*/, "").trim();
+		const item = line.replace(/^-\s*/, "").replace(/^\[[Bb]\d+\]\s*/, "").trim();
 		if (item === "(none)" || item === "") continue;
 		out.push(item);
 	}

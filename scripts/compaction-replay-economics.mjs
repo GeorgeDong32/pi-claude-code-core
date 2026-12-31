@@ -3,9 +3,9 @@ import { readFileSync } from "node:fs";
 
 import { estimateTokens } from "@earendil-works/pi-coding-agent";
 import { selectCut } from "../extensions/compaction/cutpoint.ts";
-import { estimatePost, evaluate, initialState, jointFeasibility } from "../extensions/compaction/policy.ts";
+import { evaluate, initialState, jointFeasibility } from "../extensions/compaction/policy.ts";
 import { DEFAULT_COMPACTION_CORE_SETTINGS } from "../extensions/compaction/settings.ts";
-import { BURST_FLOOR_TOKENS, cutView, dynamicEstimate, minimalPrecomputeRatio, sessionThreshold, summaryLatencyMs, triggerLevel } from "./compaction-replay-core.mjs";
+import { cutView, dynamicEstimate, minimalPrecomputeRatio, sessionThreshold, summaryLatencyMs, triggerLevel } from "./compaction-replay-core.mjs";
 
 export const GUARDRAILS = { m1b: 0.95, m6b: 0.95 };
 export const RECOMMENDATION = { minM6bGain: 0.03, minCostSaving: 0.15, minCrossings: 20 };

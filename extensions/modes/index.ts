@@ -32,12 +32,7 @@ import {
 import {
   readCustomEntryData,
   readGitBranch,
-  readSessionId,
 } from "../../lib/session-branch.ts";
-import {
-  accumulateBranchStats,
-  emptyBranchStatsState,
-} from "./branch-stats.ts";
 import { loadMergedPermissionRules } from "./permissions-loader.ts";
 import {
   formatMergedRulesForDisplay,
@@ -55,10 +50,8 @@ import {
 } from "./mode-prompt.ts";
 import {
 	createPermissionAdjudicator,
-	type ToolCallRequest,
 } from "./adjudicate.ts";
 import { interpretDecision } from "./interpret.ts";
-import { pathToolMatchesRuleContent } from "./path-permission-match.ts";
 import { createAdjudicationFacts } from "./adjudication-facts.ts";
 import { createApprovalFlow, type Block } from "./approval-flow.ts";
 import { createForwardingResponder } from "./forwarding-responder.ts";

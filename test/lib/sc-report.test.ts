@@ -7,9 +7,8 @@ import { buildScReport, percentile, readSessions, renderScReport, summarizeScRep
 const phase = (event: string, data: Record<string, unknown>) => ({ type: "custom", customType: "cc-core-compaction-metrics", timestamp: 0, data: { v: 1, at: 0, ...data, event } });
 const outcome = (data: Record<string, unknown>) => ({ type: "custom", customType: "cc-core-compaction-metrics", timestamp: 0, data: { v: 1, at: 0, event: "outcome", ...data } });
 const legacyOutcome = (data: Record<string, unknown>) => ({ type: "custom", customType: "cc-core-compaction", timestamp: 0, data: { v: 1, at: 0, ...data } });
-const user = () => ({ type: "message", timestamp: 0, message: { role: "user", content: "hi" } });
 const assistant = (model: string, usage?: { input: number; cacheRead: number }) => ({ type: "message", timestamp: 0, message: { role: "assistant", provider: "p", model, content: [{ type: "text", text: "ok" }], ...(usage ? { usage } : {}) } });
-const readCall = (id: string, path: string, turnText: string) => ({ type: "message", timestamp: 0, message: { role: "assistant", provider: "p", model: "m-a", content: [{ type: "toolCall", id, name: "read", arguments: { path, offset: 1, limit: 400 } }], stopReason: "toolUse" } });
+const readCall = (id: string, path: string, _turnText: string) => ({ type: "message", timestamp: 0, message: { role: "assistant", provider: "p", model: "m-a", content: [{ type: "toolCall", id, name: "read", arguments: { path, offset: 1, limit: 400 } }], stopReason: "toolUse" } });
 const readResult = (id: string, lines: number) => ({ type: "message", timestamp: 0, message: { role: "toolResult", toolCallId: id, toolName: "read", content: [{ type: "text", text: Array.from({ length: lines }, () => "x".repeat(60)).join("\n") }], isError: false } });
 
 describe("SC §5.2 backtest report (scripts/sc-report.mjs)", () => {

@@ -1,7 +1,5 @@
 import { readCoreStatus } from "mini-core/types";
-const cases = [
-  [undefined, () => ({ modes: { mode: "ask", workingStats: null }, version: 1 })],
-];
+
 const s1 = readCoreStatus(); // no global set → defaults
 if (s1.modes.mode !== "") throw new Error("default failed: " + JSON.stringify(s1));
 const fakeGlobal = { __miniCore: { version: 1, modes: { mode: "plan", workingStats: "x" } } };

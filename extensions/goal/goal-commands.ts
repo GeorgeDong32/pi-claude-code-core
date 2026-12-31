@@ -3,7 +3,7 @@ import { GOAL_EVENT_ENTRY } from "./goal-record.ts";
 import { notify as uiNotify } from "../ui/notify.ts";
 import { oneLineSummary, truncateText } from "./goal-core.ts";
 import { buildGoalListText, buildUnfocusedOpenGoalsSummary, goalSelectorLabel, otherOpenGoalCount } from "./goal-pool.ts";
-import type { DraftingFocus, GoalCreationConfig, GoalEventDetails, GoalRecord } from "./goal-record.ts";
+import type { GoalCreationConfig, GoalEventDetails, GoalRecord } from "./goal-record.ts";
 import {
 	abortGoalCommandMessage,
 	clearGoalCommandMessage,

@@ -4,12 +4,11 @@ import { dirname, join } from "node:path";
 import { enforceGateOutput, type VerdictPolicy } from "./gate-enforce.js";
 import { liftJson } from "../../../lib/json-lift.ts";
 import { buildReportFromWorkflow, renderReport } from "./report.js";
-import { readManifest, RunManifest } from "./review-report.js";
+import { RunManifest } from "./review-report.js";
 import { removeWorkspaceRoot } from "./target-workspace.js";
 import type {
 	GateDisposition,
 	Issue,
-	ReviewerOutput,
 	Verdict,
 } from "./types.js";
 
@@ -52,20 +51,6 @@ function normalizeIssue(issue: Issue): Issue {
 function clampConfidence(value: unknown): number {
 	const n = typeof value === "number" && Number.isFinite(value) ? value : 5;
 	return Math.max(1, Math.min(10, Math.round(n)));
-}
-
-function isCoverage(v: unknown): v is ReviewerOutput["coverage"] {
-	return (
-		!!v &&
-		typeof v === "object" &&
-		Array.isArray((v as { filesChecked?: unknown }).filesChecked) &&
-		Array.isArray((v as { commandsRun?: unknown }).commandsRun) &&
-		Array.isArray((v as { limitations?: unknown }).limitations)
-	);
-}
-
-function emptyCoverage(): ReviewerOutput["coverage"] {
-	return { filesChecked: [], commandsRun: [], limitations: [] };
 }
 
 export function runReportTool(input: ReportToolInput): ReportToolResult {

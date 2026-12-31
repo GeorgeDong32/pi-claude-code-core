@@ -129,7 +129,7 @@ describe("checkBashDenyHit (W4, all modes)", () => {
 });
 
 describe("win32 command forms (spec 2026-12-20 X1.3)", () => {
-	const unrelated = [denyRule("Edit(./other)")];
+	
 	const sshRule = [denyRule("Edit(~/.ssh/**)")];
 
 	it("argv[0] with a Windows path and suffix is the bare command", () => {
@@ -343,7 +343,7 @@ describe("P1-3 (2026-11-08): full sed extractor", () => {
 
 describe("P1-4 (2026-11-08): pi-own protected paths", () => {
 	it("write onto permission-modes.json / rules dir / settings.json matches", () => {
-		const home = process.env.HOME ?? "/Users/x";
+		
 		expect(checkBashProtectedWrite("echo x > ~/.pi/agent/permission-modes.json", CWD)).toMatchObject({ kind: "modes-permissions-file" });
 		expect(checkBashProtectedWrite("rm ~/.pi/agent/settings.json", CWD)).toMatchObject({ kind: "host-settings-file" });
 		expect(checkBashProtectedWrite("tee ~/.pi/agent/rules/r.md", CWD)).toMatchObject({ kind: "global-rules-dir" });

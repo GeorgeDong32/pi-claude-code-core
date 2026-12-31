@@ -8,13 +8,12 @@
  */
 import {
 	FALSE_POSITIVE_GUIDANCE,
-	LEAN_BUDGETS,
 	LEAN_GATE_AGENT,
 	leanAgentName,
 	toolBudgetForReviewer,
 	type LeanBudgetSpec,
 } from "./lean-agents.js";
-import type { ReviewerSpec, ReviewTarget } from "./types.js";
+import type { ReviewerSpec } from "./types.js";
 
 export function buildWorkflowScript(input: {
 	reviewers: ReviewerSpec[];
@@ -36,7 +35,6 @@ export function buildWorkflowScript(input: {
 		reviewers,
 		gateModelWithThinking,
 		gateThinking,
-		gateModel,
 		budgets,
 		lite,
 		gateEnabled = true,

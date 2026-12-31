@@ -117,7 +117,7 @@ test("E13a pin: goal tools are the LAST six tool registrations (questionnaire to
 });
 
 test("E13a pin: all fifteen pi.on handlers register in original order", () => {
-	const { host, pi, rec } = record();
+	const { host, pi, } = record();
 	goalExtension(pi as never);
 	assert.deepEqual([...host.handlers.keys()], PI_EVENTS);
 });
@@ -134,7 +134,7 @@ test("E13a pin: full registration sequence — renderers, commands, questionnair
 });
 
 test("E13a pin: factory-time setActiveTools only re-asserts the work tools (no goal tool is declared, spec 2026-12-10)", () => {
-	const { host, pi, rec } = record();
+	const { host, pi, } = record();
 	goalExtension(pi as never);
 	assert.equal(host.activeToolsCalls.length, 1);
 	assert.deepEqual(host.activeToolsCalls[0], FACTORY_ACTIVE_TOOLS);

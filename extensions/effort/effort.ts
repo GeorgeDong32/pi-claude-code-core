@@ -8,7 +8,7 @@ import {
   type EffortLevel,
   type EffortModel,
 } from "../../lib/effort-owner.js";
-import { readJson, readJsonCached, writeJsonAtomic } from "../../lib/settings.js";
+import { readJsonCached, writeJsonAtomic } from "../../lib/settings.js";
 
 export {
   ALL_LEVELS,
@@ -51,7 +51,7 @@ function levenshteinDistance(a: string, b: string): number {
   if (m === 0) return n;
   if (n === 0) return m;
 
-  const dp: number[] = new Array(n + 1);
+  const dp: number[] = Array.from({length: n + 1});
   for (let j = 0; j <= n; j++) dp[j] = j;
 
   for (let i = 1; i <= m; i++) {

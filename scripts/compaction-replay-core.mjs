@@ -116,7 +116,7 @@ export function extractSession(entries) {
 		if (Number.isFinite(entryTs)) prevEntryTs = entryTs;
 	}
 	for (let i = 1; i < turns.length; i += 1) turns[i].increment = Math.max(0, turns[i].tokens - turns[i - 1].tokens);
-	turns[0] && (turns[0].increment = turns[0].tokens);
+	if (turns.length > 0) turns[0].increment = turns[0].tokens;
 	return { turns, compactions, messages, entryTsById, controllerCommits: compactions.filter((c) => c.fromHook).length, modelChanges, metricsTn, metricsComputeStart, summarizerUsage };
 }
 
@@ -568,12 +568,6 @@ export function sessionRateMetrics(session) {
 	};
 }
 
-
-function quantile(sorted, q) {
-	if (sorted.length === 0) return null;
-	const idx = Math.min(sorted.length - 1, Math.max(0, Math.round(q * (sorted.length - 1))));
-	return sorted[idx];
-}
 
 export function aggregate(perSession) {
 	const totals = {

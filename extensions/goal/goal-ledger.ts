@@ -1,7 +1,7 @@
 import * as fs from "node:fs";
 import { readCommittedLines } from "../../lib/live-jsonl.ts";
 import * as path from "node:path";
-import { normalizeRelPath, nowIso, safeIdPart, type GoalRecord } from "./goal-record.ts";
+import { normalizeRelPath, safeIdPart } from "./goal-record.ts";
 
 export const GOAL_LEDGER_FILE = ".pi/goals/goal_events.jsonl";
 

@@ -113,7 +113,7 @@ export function forgetGroup(pid: number): void {
 export async function endSession(): Promise<void> {
 	const registry = getRegistry();
 	stopTimers(registry);
-	while (registry.launching.size > 0) await Promise.all([...registry.launching]);
+	while (registry.launching.size > 0) await Promise.all(registry.launching);
 	const tasks = [...registry.tasks.values()];
 	for (const task of tasks) {
 		task.notified = true;

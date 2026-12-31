@@ -20,7 +20,7 @@ function settings(over: Partial<CompactionSettings> = {}): CompactionSettings {
 	return { ...DEFAULT_COMPACTION_CORE_SETTINGS, ...over };
 }
 
-function regionWithSentinel(runId = "r2"): CompressedRegionView {
+function regionWithSentinel(): CompressedRegionView {
 	return {
 		entries: [
 			userEntry("kick off"),
@@ -29,7 +29,6 @@ function regionWithSentinel(runId = "r2"): CompressedRegionView {
 			assistantEntry("work continues"),
 		],
 	};
-	void runId;
 }
 
 function gitCwd(repo: string): string {

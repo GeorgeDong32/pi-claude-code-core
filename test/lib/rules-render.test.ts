@@ -103,7 +103,7 @@ describe("P3-RU-03 @include forms", () => {
 		const { rules } = collectRules(baseInput(files));
 		const host = rules.find((r) => r.name === "host");
 		expect(host?.content).toContain("inc-body");
-		expect(host?.content.indexOf("inc-body")).toBeLessThan(host?.content.indexOf("start")!);
+		expect(host?.content.indexOf("inc-body")).toBeLessThan(host?.content.indexOf("start") ?? Infinity);
 		expect(host?.content).toContain("end");
 	});
 

@@ -530,7 +530,7 @@ describe("a foreground bash call that is not promoted", () => {
 
 	it("is promoted at 120 s even with a longer timeout, and finishing before the deadline completes normally", async () => {
 		const s = session();
-		const call = s.toolCall("bash", { command: "slow-build", timeout: 300 });
+		void s.toolCall("bash", { command: "slow-build", timeout: 300 });
 		const proc = await launched();
 		await clock.advance(200_000);
 		assert.equal(getRegistry().tasks.size, 1, "an explicit timeout no longer blocks auto-promotion (BH-R4)");

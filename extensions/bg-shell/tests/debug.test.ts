@@ -13,7 +13,6 @@ import {
 	restoreProcesses,
 	session,
 	start,
-	stateHome,
 	text,
 	logsRoot,
 } from "./harness.ts";

@@ -6,7 +6,7 @@ import type { ReconcileResult } from "./apply.ts";
 import { evaluate, initialState, type PolicyEvent, type PolicySettings } from "./policy.ts";
 import type { CompactionSettings } from "./settings.ts";
 import type { CompactionOutcomeMetric } from "./metrics.ts";
-import type { CommitReason, ControllerState, CycleOutcome, DiscardReason, PrecomputedSnapshot } from "./types.ts";
+import type { CommitReason, ControllerState, DiscardReason, PrecomputedSnapshot } from "./types.ts";
 
 /** What the runtime reports when a cycle ends; the controller writes it as an
  * `event: "outcome"` row of the single compaction metrics log. */

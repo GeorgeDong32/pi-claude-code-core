@@ -246,14 +246,10 @@ async function launchRunner(options: LaunchOptions & { shell: Shell; finalArgs: 
 		windowsHide: true,
 		stdio: ["ignore", options.fd, options.fd],
 	});
-	try {
-		await new Promise<void>((resolve, reject) => {
-			child.once("spawn", resolve);
-			child.once("error", reject);
-		});
-	} catch (error) {
-		throw error;
-	}
+	await new Promise<void>((resolve, reject) => {
+		child.once("spawn", resolve);
+		child.once("error", reject);
+	});
 	child.on("error", (error) => debugError("runner-error", error, { pid: child.pid }));
 	child.unref();
 	if (child.pid === undefined) throw new Error(`could not start the background runner for ${JSON.stringify(options.command)}`);

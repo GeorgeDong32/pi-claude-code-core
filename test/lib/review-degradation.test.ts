@@ -6,17 +6,16 @@ import { describe, expect, it, beforeEach, afterEach } from "vitest";
 import {
 	FakeHost,
 	clearCoreGlobals,
-	restoreCoreGlobals,
 	snapshotCoreGlobals,
 } from "../contracts/fake-host.ts";
 import { targets } from "../contracts/targets.ts";
 import { defaultRunCmd, resetRunCmd, setRunCmd, type RunCmd } from "../../extensions/review/src/run-cmd.ts";
 
-let globalsSnapshot: Record<string, unknown>;
+let _globalsSnapshot: Record<string, unknown>;
 let testCwd = "";
 
 beforeEach(() => {
-	globalsSnapshot = snapshotCoreGlobals();
+	_globalsSnapshot = snapshotCoreGlobals();
 	clearCoreGlobals();
 	(globalThis as Record<string, unknown>).__piCcTui = CCTUI_LIVE;
 	testCwd = mkdtempSync(join(tmpdir(), "pi-review-degradation-"));

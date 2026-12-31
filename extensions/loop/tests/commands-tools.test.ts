@@ -2,12 +2,11 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { createLoopScheduler, type LoopScheduler } from "../scheduler.ts";
-import { registerLoopCommand, handleLoopCommand, tokenizeLoopArgs } from "../commands.ts";
+import { registerLoopCommand, tokenizeLoopArgs } from "../commands.ts";
 import { registerLoopTools } from "../tools.ts";
 import { ManualClock, makeCtx, freshRegistry } from "./support/harness.ts";
 import { shapeLoopTick } from "../../ui/cc-panels.ts";
 import { formatLoopTickContent, loopTickDetails, LOOP_TICK_CUSTOM_TYPE } from "../dispatch.ts";
-import { resetLoopRegistryForTests } from "../registry.ts";
 import { coreBus, resetCoreBusForTests } from "../../bus.ts";
 
 function setup(opts: { idle?: boolean; hasUI?: boolean; currentMode?: () => string } = {}) {

@@ -42,7 +42,7 @@ function isLegalCut(entries: ProjectedEntry[], i: number): boolean {
 }
 
 export function suffixTokenSums(entries: ProjectedEntry[]): number[] {
-	const suffix: number[] = new Array(entries.length + 1).fill(0);
+	const suffix: number[] = Array.from({ length: entries.length + 1 }, () => 0);
 	for (let i = entries.length - 1; i >= 0; i--) {
 		let tokens = 0;
 		for (const message of entries[i].messages) tokens += estimateTokens(message as never);

@@ -12,7 +12,6 @@ import {
 import { join } from "node:path";
 import { writeJsonAtomic } from "../../lib/settings.ts";
 import { coreAgentDir } from "../../lib/agent-dir.ts";
-import { resolveParentSessionId } from "../../lib/subagent.ts";
 
 export const PERMISSION_FORWARDING_POLL_INTERVAL_MS = 250;
 export const PERMISSION_FORWARDING_TIMEOUT_MS = 600_000;

@@ -216,7 +216,7 @@ function economicsOf(run, baseline, alpha, prices) {
 	};
 }
 
-function summarizeSensitivity(prepared, candidate, options, baseline, alpha) {
+function summarizeSensitivity(prepared, candidate, options, _baseline, _alpha) {
 	const out = {};
 	for (const mode of ["p90", "linear"]) {
 		const latency = latencyModel(options.profile, mode);

@@ -67,7 +67,7 @@ export function unquoteLiteral(token: string): string | null {
 function resolveToken(token: string): string | null {
 	if (token === "") return null
 	if (token.includes("'") || token.includes('"')) return unquoteLiteral(token)
-	if (/[`$*?\[\]]/.test(token)) return null
+	if (/[`$*?[\]]/.test(token)) return null
 	return token
 }
 
@@ -235,12 +235,6 @@ function analyzeSed(operands: string[], postDashStart: number): SedAnalysis {
 		if (resolved !== null) paths.push(resolved)
 	}
 	return { inPlace, paths }
-}
-
-function sedInPlace(segment: string): boolean {
-	const parsed = parseSegment(segment)
-	if (!parsed || parsed.base !== "sed") return false
-	return analyzeSed(parsed.operands, parsed.postDashStart).inPlace
 }
 
 interface ChainNode {
@@ -442,7 +436,7 @@ function pathArgsFor(parsed: ParsedSegment): string[] {
 			const op = parsed.operands[i]!
 			const postDash = parsed.postDashStart !== -1 && i >= parsed.postDashStart
 			if (!postDash && op.startsWith("-") && op !== "-") break
-			if (/[`$*?\[\]"']/.test(op)) continue
+			if (/[`$*?[\]"']/.test(op)) continue
 			out.push(op)
 		}
 		return out
@@ -451,7 +445,7 @@ function pathArgsFor(parsed: ParsedSegment): string[] {
 	return parsed.args
 }
 
-const FLAG_SENSITIVE_MOVE_COMMANDS = new Set(["mv", "cp"])
+
 
 const MOVE_CP_HARMLESS_SHORT = new Set([
 	"r", "R",

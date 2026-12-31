@@ -5,7 +5,7 @@ import { setupTarget } from "./helpers.ts";
 import { targets } from "./targets.ts";
 
 const ALLOWED_STATUS_SLOTS = new Set(["modes", "pi-effort-thinking", "pi-effort-fast", "goal"]);
-const ALLOWED_CLEANUP_SLOTS = new Set(["effort"]);
+
 const ALLOWED_WIDGET_KEYS = new Set(["plan-todos", "goal"]);
 const ALLOWED_ENTRY_TYPES = new Set([
 	"modes",

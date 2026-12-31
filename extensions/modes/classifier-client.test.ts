@@ -11,7 +11,6 @@ import {
 	invalidateClassifierVerdictCache,
 	readAgentsMdForClassifier,
 	resolveClassifierStage,
-	type ClassifierCompleteOptions,
 	type ClassifierRegistry,
 	type ClassifierSessionContext,
 } from "./classifier-client.ts"

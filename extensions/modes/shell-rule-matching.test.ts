@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest"
 import {
-	hasWildcards,
 	matchWildcardPattern,
 	parsePermissionRule,
 	matchShellRule,

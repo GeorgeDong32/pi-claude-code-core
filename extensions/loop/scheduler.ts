@@ -2,7 +2,6 @@ import type { AgentEndEvent, ExtensionContext, SessionShutdownEvent, SessionStar
 import { diag } from "../../lib/diag.ts";
 import { GOAL_MUTEX_MESSAGE } from "../../lib/session-exclusivity.ts";
 import { lastAssistantStopReason } from "../goal/goal-turn-usage.ts";
-import { notify as uiNotify } from "../ui/notify.ts";
 import { dispatchPrompt, type LoopDispatchApi } from "./dispatch.ts";
 import { nextCronRunMs } from "./cron.ts";
 import { loopRegistry } from "./registry.ts";
@@ -622,7 +621,7 @@ export function createLoopScheduler(deps: LoopSchedulerDeps) {
 		listText: (): string => {
 			const all = jobs().sort((a, b) => a.createdAt - b.createdAt);
 			if (all.length === 0) return "No session loops.";
-			const now = deps.clock.now();
+			
 			const lines = all.map((job) => {
 				const runs = job.maxRuns !== undefined ? `${job.runCount}/${job.maxRuns}` : `${job.runCount}`;
 				const next = job.status === "active" && job.nextFireAt !== null ? ` · next ${new Date(job.nextFireAt).toLocaleTimeString()}` : "";

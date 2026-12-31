@@ -70,7 +70,7 @@ function pathEscapesCwdViaSymlink(target: string, cwdAbs: string, platform: Plat
 export function commandTargetsOutsideCwd(command: string, cwd: string, platform: Platform = process.platform): boolean {
 	if (!command || !command.trim()) return false;
 
-	if (/(^|[\s;&|('])(\/[A-Za-z0-9_\-])/.test(command)) return true;
+	if (/(^|[\s;&|('])(\/[A-Za-z0-9_-])/.test(command)) return true;
 
 	if (/(^|[\s;&|()])(~|\$HOME|\$TMPDIR|\$TMP|\$PWD\b)/.test(command)) return true;
 

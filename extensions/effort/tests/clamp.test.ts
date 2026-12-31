@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
-import { clampToSupported, type EffortLevel, type EffortModel } from "../effort.ts";
+import { clampToSupported, type EffortModel } from "../effort.ts";
 
 function mapModel(mapping: Record<string, string | null>): EffortModel {
 	return { id: "m", reasoning: true, thinkingLevelMap: mapping } as EffortModel;

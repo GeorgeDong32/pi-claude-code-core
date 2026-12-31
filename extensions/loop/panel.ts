@@ -79,11 +79,6 @@ async function manageNonTui(ctx: ExtensionCommandContext, scheduler: LoopSchedul
 	return { action: "closed" };
 }
 
-function currentJob(scheduler: LoopScheduler, id: string | undefined): LoopJob | undefined {
-	const jobs = scheduler.jobs();
-	return jobs.find((job) => job.id === id) ?? jobs[0];
-}
-
 function loopPanelList(
 	selectedId: string | undefined,
 	tui: TUI,

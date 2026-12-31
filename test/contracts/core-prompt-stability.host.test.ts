@@ -17,7 +17,7 @@ describe("core on a real host: mode switches, a blocked call, an injection signa
 		try {
 			const eventCaptures: Array<{ events: string[]; tools: string[] }> = [];
 			const prompts: string[] = [];
-			let current: { events: string[] } = { events: [] };
+			let _current: { events: string[] } = { events: [] };
 			host = await createCompactionHost({
 				extraFactories: [coreExtension],
 				postFactories: [
@@ -29,7 +29,7 @@ describe("core on a real host: mode switches, a blocked call, an injection signa
 								const d = message.details;
 								events.push(d?.kind === "mode" ? `mode:${d.mode}${d.phase ? `/${d.phase}` : ""}` : (d?.kind ?? "?"));
 							}
-							current = { events };
+							_current = { events };
 							eventCaptures.push({ events, tools: [...host!.session.getActiveToolNames()].sort() });
 						});
 						// The host emits context_with_system once per run start; every
@@ -96,7 +96,7 @@ describe("core on a real host: mode switches, a blocked call, an injection signa
 			const tools = eventCaptures[0]!.tools;
 			expect(tools.filter((name) => CORE_DECLARED_TOOL_NAMES.has(name)).sort()).toEqual(["TaskOutput", "TaskStop", "obs_recall"]);
 			expect(tools).toEqual(expect.arrayContaining(["bash", "edit", "write"]));
-			const properties = (name: string) => Object.keys((host!.session.getToolDefinition(name)?.parameters as { properties?: Record<string, unknown> }).properties ?? {});
+			const properties = (name: string) => Object.keys((host!.session.getToolDefinition(name)?.parameters as { properties?: Record<string, unknown> } | undefined)?.properties ?? {});
 			expect(properties("edit")).toContain("then_run");
 			expect(properties("write")).not.toContain("then_run");
 			expect(tools).not.toContain("plan_ready");

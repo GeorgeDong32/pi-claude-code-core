@@ -1,5 +1,5 @@
 
-import { existsSync, mkdirSync } from "node:fs"
+import { existsSync } from "node:fs"
 import { readJson, writeJsonAtomic } from "../../lib/settings.ts"
 import { parseModelId as parseModelIdShared } from "../../lib/model-id.ts"
 import { join } from "node:path"

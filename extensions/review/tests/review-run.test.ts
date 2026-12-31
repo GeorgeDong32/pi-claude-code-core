@@ -188,7 +188,6 @@ describe("prepareRun — PR cross-repo workspace", () => {
 	test("does not write project permissions.local.json", () => {
 		const cwd = setup();
 		const permsFile = join(cwd, ".pi", "projects", "x", "permissions.local.json");
-		readFileSync;
 		assert.equal(existsSync(permsFile), false);
 		assert.equal(existsSync(join(cwd, ".pi", "pi-review", "runs")), false);
 	});

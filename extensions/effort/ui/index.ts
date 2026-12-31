@@ -2,7 +2,7 @@ import type { Theme } from "@earendil-works/pi-coding-agent";
 import type { EffortModel } from "../effort.js";
 import { createEffortPickerComponent, type EffortPickerResult } from "../effort-picker.js";
 import { showComponentOverlay, type CustomOverlayContext } from "../../../lib/overlay.js";
-import { notify as notifyOnce, type NotificationLevel } from "../../ui/notify.js";
+import { notify as notifyOnce } from "../../ui/notify.js";
 
 export interface EffortCtxLike {
 	hasUI: boolean;

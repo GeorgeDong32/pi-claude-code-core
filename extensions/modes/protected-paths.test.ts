@@ -56,7 +56,7 @@ describe("[C4] protected paths", () => {
 
 describe("[C4] protected paths on win32 (explicit platform)", () => {
 	const win: ProtectedPathsInput = { home: "C:\\Users\\Alice", cwd: "C:\\Work\\Repo", platform: "win32" };
-	const agent = "C:\\Users\\Alice\\.pi\\agent";
+	
 
 	it("single files match across case and separator differences", () => {
 		const saved = process.env.HOME;

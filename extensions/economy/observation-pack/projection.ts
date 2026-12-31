@@ -76,7 +76,7 @@ export async function projectContext(args: {
 	const firstReplacementSites: Array<{ tool: string; id: string; avoidedTokens: number; toolCallId?: string }> = [];
 	const failOpenReasons: string[] = [];
 
-	const priorAssistantCounts = new Array<number>(args.messages.length);
+	const priorAssistantCounts = Array.from<number>({ length: args.messages.length });
 	let assistantCount = 0;
 	for (let index = args.messages.length - 1; index >= 0; index -= 1) {
 		priorAssistantCounts[index] = assistantCount;

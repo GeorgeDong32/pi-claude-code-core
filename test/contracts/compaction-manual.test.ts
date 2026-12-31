@@ -73,7 +73,7 @@ describe("SC §2.3: /smart-compact now tells the truth (SC-CMD-NOW)", () => {
 			await host.session.prompt("one");
 			await host.session.prompt("two");
 			await host.session.prompt("/smart-compact now");
-			await waitFor(host, () => metricRows(host).some((row) => host.sessionManager.getBranch().some((e) => (e as { customType?: string }).customType === "cc-core-compaction" && (e as { data?: { outcome?: string } }).data?.outcome === "refused")));
+			await waitFor(host, () => metricRows(host).some((_row) => host.sessionManager.getBranch().some((e) => (e as { customType?: string }).customType === "cc-core-compaction" && (e as { data?: { outcome?: string } }).data?.outcome === "refused")));
 			expect(metricRows(host).filter((row) => row.event === "compute-start").length).toBe(1);
 			await host.session.prompt("three");
 			expect(metricRows(host).some((row) => row.event === "proposal"), "a failed on-demand generation leaves nothing pending").toBe(false);

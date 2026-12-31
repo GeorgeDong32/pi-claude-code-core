@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { after, describe, it } from "node:test";
 
 import { mkdirSync } from "node:fs";
-import { GOAL_LEDGER_FILE, GoalLedgerContext, goalLedgerPath, readGoalLedger } from "../goal-ledger.ts";
+import { GoalLedgerContext, goalLedgerPath, readGoalLedger } from "../goal-ledger.ts";
 
 const dir = mkdtempSync(join(tmpdir(), "ledger-live-"));
 after(() => rmSync(dir, { recursive: true, force: true }));

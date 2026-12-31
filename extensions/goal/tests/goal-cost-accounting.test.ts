@@ -20,12 +20,6 @@ function setup(opts: { ui?: boolean } = {}) {
 	return { cwd, host, ctx, cleanup: () => rmSync(cwd, { recursive: true, force: true }) };
 }
 
-const focusEntry = (goalId: string) => ({
-	type: "custom",
-	customType: "pi-goal-focus",
-	data: { version: 1, focusedGoalId: goalId },
-});
-
 async function activeGoal(f: ReturnType<typeof setup>): Promise<ReturnType<typeof readActiveGoalFiles>[number] | undefined> {
 	return readActiveGoalFiles({ cwd: f.cwd })[0];
 }

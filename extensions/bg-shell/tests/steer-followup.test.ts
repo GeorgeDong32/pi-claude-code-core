@@ -210,7 +210,7 @@ describe("completion batching", () => {
 
 	it("a deadline kill outside the poll flushes at once, not on the next tick", async () => {
 		const s = session();
-		const id = await start(s, "sleep 100", { timeout: 1 });
+		await start(s, "sleep 100", { timeout: 1 });
 		await clock.tick(2);
 		assert.equal(s.sent.length, 1);
 		assert.match(s.sent[0]!.message.content, /killed \(timed out\)/);

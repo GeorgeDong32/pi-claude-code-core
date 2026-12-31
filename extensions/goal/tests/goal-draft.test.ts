@@ -18,15 +18,6 @@ function intent(overrides: Partial<GoalConfirmationIntentLike> = {}): GoalConfir
 	};
 }
 
-function stepObjective(count: number): string {
-	return [
-		"=== Sisyphus Goal ===",
-		"Objective: do the requested sequence",
-		"Steps:",
-		...Array.from({ length: count }, (_, i) => `${i + 1}. step ${i + 1} — done when: evidence ${i + 1}`),
-	].join("\n");
-}
-
 test("buildDraftConfirmationText previews auto-continue, original topic, and proposed goal as plain text", () => {
 	const summary = buildDraftConfirmationText({
 		originalTopic: "first line\nsecond line",

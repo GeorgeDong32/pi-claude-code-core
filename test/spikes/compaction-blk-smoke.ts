@@ -5,7 +5,6 @@
  */
 import { fauxAssistantMessage, fauxText, fauxThinking } from "@earendil-works/pi-ai";
 import type { CompactionEntry } from "@earendil-works/pi-coding-agent";
-import assert from "node:assert/strict";
 import { createCompactionHost, compactionDraft, contextCapturingResponse } from "../contracts/support/compaction-host.ts";
 
 function bigText(chars: number): string {
@@ -126,7 +125,7 @@ async function steerSurvival() {
 	const host = await createCompactionHost({
 		probe: {
 			registerTestTool: true,
-			turnEndDraft: (event, ctx) => {
+			turnEndDraft: (event, _ctx) => {
 				if (event.message?.stopReason === "toolUse") {
 					try {
 						void host.session.steer("steered direction");

@@ -8,10 +8,10 @@ import { resetCoreBusForTests } from "../../extensions/bus.ts";
 import { targets } from "../contracts/targets.ts";
 import { normalizeGoalRecord } from "../../extensions/goal/goal-record.ts";
 
-let globalsSnapshot: Record<string, unknown>;
+let _globalsSnapshot: Record<string, unknown>;
 
 beforeEach(() => {
-	globalsSnapshot = snapshotCoreGlobals();
+	_globalsSnapshot = snapshotCoreGlobals();
 	clearCoreGlobals();
 	resetCoreBusForTests();
 });

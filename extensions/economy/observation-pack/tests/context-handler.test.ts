@@ -6,7 +6,7 @@ import test from "node:test";
 
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 
-import { coreBus, resetCoreBusForTests } from "../../../bus.ts";
+import { resetCoreBusForTests } from "../../../bus.ts";
 import { setDiagSinkForTest } from "../../../../lib/diag.ts";
 import createObservationPackExtension from "../index.ts";
 

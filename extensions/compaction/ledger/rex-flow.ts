@@ -32,7 +32,7 @@ interface BoardFile {
 }
 
 const SENTINEL = /===FLOW-REPORT===/;
-const RUN_DONE = /\brun-done\b|\brun_done\b/;
+
 const RUN_ID = /\br([0-9][0-9a-z_-]*)\b/;
 
 export interface SessionObservation {

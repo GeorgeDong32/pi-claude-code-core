@@ -2,7 +2,7 @@ import { existsSync, readFileSync, readdirSync, rmSync, statSync } from "node:fs
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 
-import { DEFAULT_CONFIG, loadConfig, resolveModel } from "./config.js";
+import { loadConfig, resolveModel } from "./config.js";
 import { runCmd } from "./run-cmd.js";
 import { buildReviewDirective } from "./directive.js";
 import { resolveLeanBudgets } from "./lean-agents.js";
@@ -403,10 +403,6 @@ export function adaptiveSkips(profile: ChangeProfile): Array<[string, string]> {
 		out.push(["history-context", "no git history available in the target workspace"]);
 	}
 	return out;
-}
-
-function safeRead(path: string): string {
-	return existsSync(path) ? readFileSync(path, "utf-8") : "";
 }
 
 export function pruneLegacyFlatArtifacts(cwd: string): string[] {

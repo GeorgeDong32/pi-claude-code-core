@@ -2,7 +2,7 @@ import type { Theme } from "@earendil-works/pi-coding-agent";
 import { Text } from "@earendil-works/pi-tui";
 
 import { formatDuration, formatTokenValue, formatCostValue, oneLineSummary, truncateText } from "./goal-core.ts";
-import { asRecord, type DraftingFocus, type GoalEventDetails, type GoalEventKind, type GoalRecord, type GoalStateEntry, type GoalStatus } from "./goal-record.ts";
+import { asRecord, type DraftingFocus, type GoalEventDetails, type GoalEventKind, type GoalStateEntry, type GoalStatus } from "./goal-record.ts";
 
 export function renderGoalResult(result: { details?: unknown; content: Array<{ type: string; text?: string }> }, theme: Theme): Text {
 	const first = result.content.find((item) => item.type === "text" && typeof item.text === "string");

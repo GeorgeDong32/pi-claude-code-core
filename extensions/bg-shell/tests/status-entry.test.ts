@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { after, afterEach, beforeEach, describe, it } from "node:test";
 
-import { appendStatusEntry, STATUS_ENTRY_TYPE, statusData, type TaskStatusData } from "../status-entry.ts";
+import { appendStatusEntry, STATUS_ENTRY_TYPE, type TaskStatusData } from "../status-entry.ts";
 import type { Task } from "../registry.ts";
 
 import {

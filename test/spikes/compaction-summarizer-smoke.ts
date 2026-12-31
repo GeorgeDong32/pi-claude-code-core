@@ -7,14 +7,11 @@
  */
 import {
 	compact,
-	estimateTokens,
 	findCutPoint,
 	buildSessionProjection,
-	SettingsManager,
 	SessionManager,
 } from "@earendil-works/pi-coding-agent";
 import { fauxProvider, fauxText, fauxThinking } from "@earendil-works/pi-ai";
-import assert from "node:assert/strict";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";

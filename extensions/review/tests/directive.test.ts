@@ -60,7 +60,7 @@ function baseInput(overrides: Partial<Parameters<typeof buildReviewDirective>[0]
 }
 
 describe("buildReviewDirective — user-facing copy", () => {
-	const reviewers = DIMENSIONS.map(fakeReviewer);
+	
 	const WORKFLOW = join(mkdtempSync(join(tmpdir(), "pi-review-directive-")), "workflow.js");
 
 	test("emits exactly one subagent call that names the prepared workflow file", () => {

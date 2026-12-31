@@ -33,10 +33,10 @@ import { setAgentDirForTests } from "../permission-forwarding.ts";
 import { registerRuleFamily } from "../rule-families.ts";
 import { setModelsPath } from "../profiles.ts";
 
-let globalsSnapshot: Record<string, unknown>;
+let _globalsSnapshot: Record<string, unknown>;
 
 beforeEach(() => {
-	globalsSnapshot = snapshotCoreGlobals();
+	_globalsSnapshot = snapshotCoreGlobals();
 	clearCoreGlobals();
 	resetCoreBusForTests();
 	clearRuleFamilies();
@@ -143,7 +143,7 @@ describe("P4-FAM-04 gate end-to-end (real modes gate)", () => {
 	it("ask mode: Allow for this session grants; later calls pass without prompting", async () => {
 		const { host, ctx } = setupModesWithFamilies("ask");
 		await host.fire("session_start", {}, ctx);
-		const ctx2 = host.makeCtx({ cwd: (host.flags as Record<string, string>)._project, ui: true });
+		
 		const denied = await host.fire("tool_call", { toolName: "mcp__exa__search", input: { query: "x" } }, ctx);
 		expect(denied).toMatchObject({ block: true });
 		grantSession("mcp_exa_search");

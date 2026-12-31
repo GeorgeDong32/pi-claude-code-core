@@ -274,7 +274,7 @@ test("OB-T02: zero constructions during full-send; ONE at the first replacement;
 	await runRequests(1, messages, state, ports.ports);
 	assert.equal(state.placeholderConstructions, 1, "first replacement constructs once");
 	await runRequests(5, messages, state, ports.ports);
-	assert.equal(state.placeholderConstructions, 5 === 5 ? 1 : 1, "hot requests never re-construct");
+	assert.equal(state.placeholderConstructions, 1, "hot requests never re-construct");
 });
 
 test("OB-T03: isolation — same call id under different tools, multiple roots, fresh state", async () => {

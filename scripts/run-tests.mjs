@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { execFileSync } from "node:child_process";
+import { spawn } from "node:child_process";
 import { existsSync, readdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -22,21 +22,26 @@ const cli = (packageName, entry) => {
 	return file;
 };
 const testFiles = (dir) => readdirSync(dir).filter((f) => f.endsWith(".test.ts")).sort().map((f) => join(dir, f));
+const run = (args) => new Promise((resolve) => {
+	const child = spawn(process.execPath, args, { stdio: "inherit", cwd: root });
+	child.on("close", resolve);
+});
 
 let failed = false;
 
 const vitestTargets = [join(root, "test", "lib"), join(root, "extensions", "modes")].filter(existsSync);
 if (vitestTargets.length > 0) {
 	console.log(`[run-tests] vitest → ${vitestTargets.join(", ")}`);
-	try {
-		execFileSync(process.execPath, [cli("vitest", "vitest.mjs"), "run", ...vitestTargets], { stdio: "inherit", cwd: root });
-	} catch {
-		failed = true;
-	}
+	const code = await run([cli("vitest", "vitest.mjs"), "run", ...vitestTargets]);
+	if (code !== 0) failed = true;
 } else {
 	console.log("[run-tests] no vitest targets yet");
 }
 
+// One `tsx --test` process for every node:test directory: the runner forks a
+// child per file with the same default concurrency it uses for plain `node
+// --test`, so per-directory tsx cold starts and their serial spawn cost go
+// away. File-level isolation keeps suites from sharing globals.
 const nodeTestDirs = [
 	join(root, "extensions", "effort", "tests"),
 	join(root, "extensions", "goal", "tests"),
@@ -48,21 +53,16 @@ const nodeTestDirs = [
 	join(root, "extensions", "loop", "tests"),
 ].filter(existsSync);
 
-for (const dir of nodeTestDirs) {
-	const files = testFiles(dir);
-	if (files.length === 0) {
-		console.log(`\n[run-tests] node:test → ${dir}: no *.test.ts files, skipped`);
-		continue;
-	}
-	console.log(`\n[run-tests] node:test → ${dir}`);
-	try {
-		// The preload keeps node:test runs off the real agent dir's diag log, as test/support/diag-sink.ts does for vitest.
-		// A file URL keeps the preload importable on Windows, where a bare C:\… path reads as a URL scheme.
-		const preload = pathToFileURL(join(root, "test", "support", "diag-sink.ts")).href;
-		execFileSync(process.execPath, [cli("tsx", "dist/cli.mjs"), "--test", "--import", preload, ...files], { stdio: "inherit", cwd: root });
-	} catch {
-		failed = true;
-	}
+const nodeFiles = nodeTestDirs.flatMap(testFiles);
+if (nodeFiles.length > 0) {
+	console.log(`[run-tests] node:test → ${nodeTestDirs.join(", ")}`);
+	// The preload keeps node:test runs off the real agent dir's diag log, as test/support/diag-sink.ts does for vitest.
+	// A file URL keeps the preload importable on Windows, where a bare C:\… path reads as a URL scheme.
+	const preload = pathToFileURL(join(root, "test", "support", "diag-sink.ts")).href;
+	const code = await run([cli("tsx", "dist/cli.mjs"), "--test", "--import", preload, ...nodeFiles]);
+	if (code !== 0) failed = true;
+} else {
+	console.log("[run-tests] node:test → no *.test.ts files, skipped");
 }
 
 process.exit(failed ? 1 : 0);

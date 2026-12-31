@@ -14,7 +14,6 @@ import type {
 	BgItem,
 	CompressedRegionView,
 	GoalLedgerState,
-	LedgerDirective,
 	LedgerProviders,
 } from "../ledger/types.ts";
 import type { AgentMessage } from "@earendil-works/pi-agent-core";

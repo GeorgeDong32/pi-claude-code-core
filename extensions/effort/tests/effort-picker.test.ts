@@ -1,7 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createEffortPickerComponent, type EffortPickerResult } from "../effort-picker.ts";
-import { visibleWidth } from "@earendil-works/pi-tui";
 
 const LEVELS_5 = ["minimal", "low", "medium", "high", "xhigh"];
 const LEVELS_3 = ["low", "medium", "high"];
@@ -68,21 +67,21 @@ test("ArrowRight advances selection", () => {
 });
 
 test("ArrowLeft at index 0 is a no-op", () => {
-  const { component, getResult, handleInput } = newPicker(LEVELS_5, "minimal");
+  const { getResult, handleInput } = newPicker(LEVELS_5, "minimal");
   handleInput(ARROW_LEFT);
   handleInput(ENTER);
   assert.deepEqual(getResult(), { action: "confirm", level: "minimal" });
 });
 
 test("ArrowRight past the last index is a no-op", () => {
-  const { component, getResult, handleInput } = newPicker(LEVELS_5, "xhigh");
+  const { getResult, handleInput } = newPicker(LEVELS_5, "xhigh");
   handleInput(ARROW_RIGHT);
   handleInput(ENTER);
   assert.deepEqual(getResult(), { action: "confirm", level: "xhigh" });
 });
 
 test("Tab behaves like ArrowRight", () => {
-  const { component, getResult, handleInput } = newPicker(LEVELS_5, "low");
+  const { getResult, handleInput } = newPicker(LEVELS_5, "low");
   handleInput(TAB);
   handleInput(TAB);
   handleInput(ENTER);
@@ -91,13 +90,13 @@ test("Tab behaves like ArrowRight", () => {
 
 
 test("Enter confirms the currently selected level", () => {
-  const { component, getResult, handleInput } = newPicker(LEVELS_5, "high");
+  const { getResult, handleInput } = newPicker(LEVELS_5, "high");
   handleInput(ENTER);
   assert.deepEqual(getResult(), { action: "confirm", level: "high" });
 });
 
 test("Escape cancels without a level", () => {
-  const { component, getResult, handleInput } = newPicker(LEVELS_5, "high");
+  const { getResult, handleInput } = newPicker(LEVELS_5, "high");
   handleInput(ESCAPE);
   assert.deepEqual(getResult(), { action: "cancel" });
 });

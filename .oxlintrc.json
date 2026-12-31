@@ -1,0 +1,15 @@
+{
+	"rules": {
+		"no-control-regex": "off",
+		"typescript/no-this-alias": "off",
+		"unicorn/no-useless-spread": "off"
+	},
+	"overrides": [
+		{
+			"files": ["test/contracts/support/codemode-shim.ts"],
+			"rules": {
+				"no-eval": "off"
+			}
+		}
+	]
+}

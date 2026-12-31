@@ -1,7 +1,7 @@
 import { truncateToWidth, visibleWidth, wrapTextWithAnsi } from "@earendil-works/pi-tui";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 
-import type { IssueSeverity, Verdict } from "./types.js";
+import type { Verdict } from "./types.js";
 
 interface SeverityTotals {
 	blocker: number;

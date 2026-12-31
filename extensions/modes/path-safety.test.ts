@@ -1,5 +1,5 @@
 import { describe, expect, it, beforeEach, afterEach } from "vitest";
-import { mkdtempSync, writeFileSync, mkdirSync, rmSync, symlinkSync, existsSync } from "node:fs";
+import { mkdtempSync, writeFileSync, mkdirSync, rmSync, symlinkSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { commandReferencesSensitivePath, commandTargetsOutsideCwd, findProjectRoot, getProjectId, hashPath, isCcSafetyPath, isInsideProject, isOutsideCwd, isSensitivePath, expandUserPath } from "./path-safety.ts";

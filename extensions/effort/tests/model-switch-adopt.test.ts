@@ -1,6 +1,5 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import type { ThinkingLevel } from "@earendil-works/pi-ai";
 import { newEffortOwner, type EffortOwner, type OwnerEffortLevel } from "../../../lib/effort-owner.ts";
 
 /** pi's ThinkingLevel does not carry "off"; the owner's union does. */

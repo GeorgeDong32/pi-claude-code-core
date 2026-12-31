@@ -9,7 +9,7 @@ import { diag } from "../../lib/diag.ts";
 import { compactionLedgerProvider, notifyAfter, notifyBefore } from "../../lib/compaction-seam.ts";
 import { appendSessionUsage, withUsageRecording } from "../../lib/usage-report.ts";
 import type { GoalLedgerState } from "./ledger/types.ts";
-import { SessionRuntime, OVERRIDE_DEGRADE_AFTER, type CompactionOutcomeFields } from "./state.ts";
+import { SessionRuntime, type CompactionOutcomeFields } from "./state.ts";
 import {
 	applyPointSafe,
 	commitWindowPlan,
@@ -23,7 +23,7 @@ import {
 } from "./policy.ts";
 import type { PolicySettings } from "./policy.ts";
 import { selectCut } from "./cutpoint.ts";
-import { buildPreparation, computeFileLists } from "./preparation.ts";
+import { buildPreparation } from "./preparation.ts";
 import { runSummarizer, resolveSummaryModel, type SummarizerOutcome } from "./summarizer.ts";
 import { buildDraft, mergeDraftEntries, reconcile, runPrechecks } from "./apply.ts";
 import { auditNativeSummary, buildSupplyCompaction, decideFallback, hardFitLimitFor } from "./fallback.ts";
@@ -432,7 +432,7 @@ export default function compactionController(pi: ExtensionAPI): void {
 		}
 	};
 
-	let lastFlowTrusted = false;
+	let _lastFlowTrusted = false;
 
 	const composeFinalSummary = (ctx: ExtensionContext, cut: { firstKeptEntryIndex: number }, rawSummary: string) => {
 		try {
@@ -478,7 +478,7 @@ export default function compactionController(pi: ExtensionAPI): void {
 			runtime.onDiscarded("v6-summary-invalid", { reason, ...detail });
 			return undefined;
 		}
-		lastFlowTrusted = composed.flowTrusted;
+		_lastFlowTrusted = composed.flowTrusted;
 		const finalSummary = composed.summary;
 
 		const keptMessages = entries.slice(snapshot.cut.firstKeptEntryIndex).flatMap((entry) => entry.messages);
@@ -658,7 +658,7 @@ export default function compactionController(pi: ExtensionAPI): void {
 				if (P >= settings.applyRatio) return tryPropose(event, ctx, midRun, applySafe);
 			}
 			return undefined;
-		} catch (error) {
+		} catch  {
 			runtime.onApplyError();
 			return undefined;
 		}

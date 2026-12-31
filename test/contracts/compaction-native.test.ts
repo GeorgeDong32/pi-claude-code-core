@@ -16,7 +16,7 @@ describe("SC-HOST-01 session_before_compact supply leg (H6)", () => {
 			model: { contextWindow: 3000, maxTokens: 1000 },
 			settingsOverrides: { compaction: { enabled: true, reserveTokens: 500, keepRecentTokens: 300 } },
 			probe: {
-				beforeCompact: (event) => ({
+				beforeCompact: (_event) => ({
 					compaction: {
 						summary: "supplied summary",
 						firstKeptEntryId: "nonexistent-entry",

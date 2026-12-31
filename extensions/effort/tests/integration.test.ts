@@ -453,33 +453,27 @@ test("bare /effort in TUI mode invokes ctx.ui.custom and applies the chosen leve
     assert.ok(command);
 
     let pickerLevels: string[] | undefined;
-    let confirmResult: { action: "confirm"; level: string } | undefined;
+    let _confirmResult: { action: "confirm"; level: string } | undefined;
 
     const { ctx } = buildPickerCtx({
       model: xhighModel,
       thinkingLevel: "medium",
       hasUI: true,
       onPicker: (factory) => {
-        let done: ((r: any) => void) | undefined;
-        const component = factory(undefined, undefined, undefined, (r: any) => {
-          done?.(r);
-        });
+        const component = factory(undefined, undefined, undefined, () => {});
         pickerLevels = (component as any).levels;
         const handle = (component as any).handleInput;
         handle.call(component, "\x1b[C"); // right
         handle.call(component, "\x1b[C"); // right
         handle.call(component, "\r");      // enter
-        confirmResult = { action: "confirm", level: "high" };
+        _confirmResult = { action: "confirm", level: "high" };
       },
     });
 
     const originalCustom = ctx.ui.custom;
-    ctx.ui.custom = async (factory: any, options?: any) => {
+      ctx.ui.custom = async (factory: any, _options?: any) => {
       ctx.ui.custom = originalCustom;
-      let capturedDone: ((r: any) => void) | undefined;
-      const component: any = factory(undefined, undefined, undefined, (r: any) => {
-        capturedDone?.(r);
-      });
+      const component: any = factory(undefined, undefined, undefined, () => {});
       pickerLevels = component.levels;
       component.handleInput("\x1b[C");
       component.handleInput("\x1b[C");

@@ -150,7 +150,7 @@ class EffortPickerComponent implements Component {
 function layoutLabelPositions(levels: string[], trackWidth: number, inset = 0): number[] {
   const n = levels.length;
   if (n === 1) return [Math.floor(trackWidth / 2) + inset];
-  const positions: number[] = new Array(n);
+  const positions: number[] = Array.from({length: n});
   for (let i = 0; i < n; i++) {
     positions[i] = inset + Math.round((i * (trackWidth - 1)) / (n - 1));
   }
@@ -161,20 +161,18 @@ function buildSliderLine(
   positions: number[],
   selectedIndex: number,
   rowWidth: number,
-  inset: number,
+  _inset: number,
   muted: (text: string) => string,
-  labelWidths: number[]
+  _labelWidths: number[]
 ): string {
   const char = muted("─");
   const caret = "▲";
-  const cols: string[] = new Array(rowWidth).fill(char);
+  const cols: string[] = Array.from({ length: rowWidth }, () => char);
   const labelCol = positions[selectedIndex];
-  const labelWidth = labelWidths[selectedIndex] ?? 0;
   const caretCol = labelCol;
   if (caretCol >= 0 && caretCol < rowWidth) {
     cols[caretCol] = caret;
   }
-  void inset;
   return cols.join("");
 }
 
@@ -187,7 +185,7 @@ function buildLabelsLine(
   labelWidths: number[]
 ): string {
   const innerWidth = positions[positions.length - 1] + END_INSET + 1;
-  const cols: string[] = new Array(innerWidth).fill(" ");
+  const cols: string[] = Array.from({ length: innerWidth }, () => " ");
 
   const caretColOf = (i: number): number => positions[i];
 

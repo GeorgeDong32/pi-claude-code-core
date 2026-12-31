@@ -3,7 +3,6 @@ import { fauxAssistantMessage } from "@earendil-works/pi-ai";
 import {
 	calculateContextTokens,
 	compact,
-	createAgentSession,
 	estimateTokens,
 	findCutPoint,
 	findTurnStartIndex,

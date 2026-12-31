@@ -10,20 +10,14 @@ import { coreBus } from "../../bus.ts";
 import { createLedger, type Ledger } from "./ledger.ts";
 import {
 	countLines,
-	createObservation,
 	ensureStored,
-	estimateTokens,
-	FULL_SENDS,
 	isObservationId,
-	isPureTextResult,
 	observationPath,
-	placeholderFor,
 	readRecallChunk,
 	readRecallSelected,
 	RecallSelectionError,
 	type SelectedRecall,
 	RECALL_TOOL_NAME,
-	THRESHOLD_BYTES,
 } from "./observation.ts";
 import { activeMemoKeys, createProjectionState, projectContext, pruneProjectionState, resetProjectionState } from "./projection.ts";
 import { renderRecallCall, renderRecallResult, type RecallCallArgs } from "./renderers.ts";

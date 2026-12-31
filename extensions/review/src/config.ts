@@ -1,5 +1,5 @@
 import { readJson, writeJsonAtomic } from "../../../lib/settings.js";
-import { dirname, join } from "node:path";
+import { join } from "node:path";
 import { LEAN_BUDGETS } from "./lean-agents.js";
 import type { PiReviewConfig, ReviewerSpec, RoutingMode, VerdictPolicy } from "./types.js";
 import { coreAgentDir } from "../../../lib/agent-dir.ts";

@@ -6,3 +6,4 @@ test/spikes/types-subpath-spike/consumer/node_modules/
 test/spikes/types-subpath-spike/consumer/dist/
 .pi/
 bun.lock
+*.tsbuildinfo

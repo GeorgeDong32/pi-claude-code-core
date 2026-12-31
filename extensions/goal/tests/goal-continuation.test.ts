@@ -4,7 +4,7 @@ import test from "node:test";
 import { createContinuationLoop, type ContinuationDeps, type ContinuationProbe } from "../goal-continuation.ts";
 import type { GoalRecord } from "../goal-record.ts";
 
-function goal(overrides: Partial<GoalRecord> = {}): GoalRecord {
+function goal(_overrides: Partial<GoalRecord> = {}): GoalRecord {
 	return {
 		id: "g1",
 		status: "active",

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { matchAutoModePattern, matchAutoRules } from "./auto-rule-match.ts"
+import { matchAutoRules } from "./auto-rule-match.ts"
 
 function legacyWholeCommandMatch(command: string, pattern: string): boolean {
 	const trimmed = command.trim()
@@ -13,8 +13,8 @@ function legacyWholeCommandMatch(command: string, pattern: string): boolean {
 }
 
 describe("BH-R6: auto-rule-match", () => {
-	const ALLOW = ["npm test", "npm run lint", "git status*"]
-	const SOFT_DENY = ["git reset", "curl *", "rm -rf"]
+	
+	
 
 	describe("single-segment parity with the legacy whole-command matcher", () => {
 		const commands = [

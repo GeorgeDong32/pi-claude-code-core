@@ -259,7 +259,7 @@ function redirectTargetsSensitivePath(command: string, cwd: string): boolean {
 			if (dst.includes("'") || dst.includes('"')) {
 				candidate = unquoteLiteral(dst)
 				if (candidate === null) continue
-			} else if (/[`$*?\[\]]/.test(dst)) continue
+			} else if (/[`$*?[\]]/.test(dst)) continue
 			if (isCcSafetyPath(candidate, cwd)) return true
 		}
 	}
@@ -274,7 +274,7 @@ function commandMatchesRule(
 	const stripAllEnv = behavior !== "allow"
 	const candidates = buildCommandCandidates(command, stripAllEnv)
 	const matchMode = behavior === "allow" ? "prefix" : "prefix"
-	const allowCompound = behavior !== "allow"
+	
 
 	for (const cmd of candidates) {
 		const segments = splitShellSegments(cmd)
@@ -371,11 +371,4 @@ export function suggestBashAllowRule(command: string): string {
 		return `Bash(${baseCmd} ${subCmd}:*)`
 	}
 	return `Bash(${baseCmd}:*)`
-}
-
-function escapeBashRuleContent(content: string): string {
-	return content
-		.replace(/\\/g, "\\\\")
-		.replace(/\(/g, "\\(")
-		.replace(/\)/g, "\\)")
 }

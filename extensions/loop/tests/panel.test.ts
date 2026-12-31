@@ -95,7 +95,7 @@ test("panel: x deletes only after the confirm", async () => {
 test("panel: empty registry closes at once without opening any component", async () => {
 	freshRegistry();
 	const clock = new ManualClock();
-	const ctx = makeCtx({ idle: true, hasUI: true });
+	
 	let customs = 0;
 	const scheduler = createLoopScheduler({
 		clock,

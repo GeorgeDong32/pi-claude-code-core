@@ -8,8 +8,6 @@ import {
 	MAX_BYTES_PER_FILE,
 	MAX_FILES_PER_QUERY,
 	MAX_TOTAL_BYTES_PER_QUERY,
-	READ_CHUNK,
-	readLines,
 	readLinesBounded,
 	recallTransparencyLine,
 	sessionRecall,

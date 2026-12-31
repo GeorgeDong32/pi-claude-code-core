@@ -21,7 +21,7 @@ interface Capture {
 	checkpoints: string[];
 }
 
-const GOAL_BLOCK = "[PI GOAL ACTIVE goalId=";
+
 
 function count(haystack: string, needle: string): number {
 	return haystack.split(needle).length - 1;

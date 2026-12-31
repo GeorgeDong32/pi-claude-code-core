@@ -1,5 +1,5 @@
-import { describe, expect, it, beforeEach, afterEach, vi } from "vitest"
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
+import { describe, expect, it, beforeEach, afterEach } from "vitest"
+import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { tmpdir } from "node:os"
 import { setDiagSinkForTest } from "../../lib/diag.ts"
@@ -405,6 +405,8 @@ describe("resolveModeConfig", () => {
 			default: { plan: { effort: "high" } },
 		}
 		const result = resolveModeConfig(config, "plan")
+		expect(result.effort).toBe("low")
+		expect(result.model).toBeUndefined()
 	})
 
 	it("falls back to default when active profile has no entry for that mode", () => {
@@ -414,6 +416,7 @@ describe("resolveModeConfig", () => {
 			default: { plan: { effort: "high" } },
 		}
 		const result = resolveModeConfig(config, "plan")
+		expect(result.effort).toBe("high")
 	})
 
 	it("falls back to hardcoded defaults when no profile provides mode entry", () => {
@@ -422,12 +425,12 @@ describe("resolveModeConfig", () => {
 			minimal: {},
 			default: {},
 		}
-		const result = resolveModeConfig(config, "auto")
+		expect(resolveModeConfig(config, "plan")).toEqual({})
 	})
 
 	it("ignores string active profile value (not an object)", () => {
 		const config = { active: "main" } as ModelProfilesConfig
-		const result = resolveModeConfig(config, "ask")
+		expect(resolveModeConfig(config, "ask")).toEqual({})
 	})
 
 	it("handles mixed profile — some modes strings, some objects", () => {

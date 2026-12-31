@@ -1,6 +1,5 @@
 import type { ExtensionAPI, ExtensionCommandContext } from "@earendil-works/pi-coding-agent";
 import { notify as uiNotify } from "../ui/notify.ts";
-import { GOAL_MUTEX_MESSAGE } from "../../lib/session-exclusivity.ts";
 import { durationToHuman, parseDurationMs, planSchedule, looksLikeCronToken, type Flags } from "./parser.ts";
 import { ASK_MODE_NOTE, type LoopScheduler } from "./scheduler.ts";
 import { openLoopPanel } from "./panel.ts";

@@ -45,7 +45,7 @@ function intervalSpec(prompt = "check ci", intervalMs = 300_000) {
 	};
 }
 
-function onceSpec(delayMs = 60_000) {
+function onceSpec(_delayMs = 60_000) {
 	return {
 		prompt: "remind me",
 		plan: { kind: "once" as const, schedule: "in 1m", humanSchedule: "in 1m", nextFireAt: 0 },

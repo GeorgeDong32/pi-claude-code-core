@@ -5,9 +5,6 @@ import { createGoal, normalizeGoalRecord } from "../goal-record.ts";
 import {
 	auditorRejectionBlock,
 	continuationPrompt,
-	GOAL_MODE_SKELETON,
-	goalAbortedMessage,
-	goalCompleteMessage,
 	goalPrompt,
 	goalTweakDraftingPrompt,
 	sparseContinuationPrompt,

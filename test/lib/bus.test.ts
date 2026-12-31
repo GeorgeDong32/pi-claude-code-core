@@ -7,10 +7,10 @@ import {
 import { createCoreBus, type CorePatch } from "../../extensions/bus.ts";
 import type { CoreSnapshot } from "../../types/index.d.mts";
 
-let globalsSnapshot: Record<string, unknown>;
+let _globalsSnapshot: Record<string, unknown>;
 
 beforeEach(() => {
-	globalsSnapshot = snapshotCoreGlobals();
+	_globalsSnapshot = snapshotCoreGlobals();
 	clearCoreGlobals();
 });
 

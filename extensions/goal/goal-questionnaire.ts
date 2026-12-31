@@ -14,7 +14,6 @@ import {
 	planDialogLayout,
 	scrollStep,
 } from "./questionnaire-layout.ts";
-import type { GoalDraftingFocus } from "./goal-draft.ts";
 
 export interface GoalQuestionnaireQuestion {
 	id: string;
