@@ -2,8 +2,8 @@ import { describe, expect, it } from "vitest";
 import { join } from "node:path";
 import { matchProtectedPath, protectedPathBlockReason, type ProtectedPathsInput } from "./protected-paths.ts";
 
-const home = "/home/tester";
-const cwd = "/Users/gd32/Coding/Pi-Extension/pi-claude-code-core";
+const home = "/users/tester";
+const cwd = "/users/tester/repo";
 const opts: ProtectedPathsInput = { home, cwd };
 
 describe("[C4] protected paths", () => {

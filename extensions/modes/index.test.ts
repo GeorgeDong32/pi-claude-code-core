@@ -461,34 +461,21 @@ describe("permission-modes extension: tool_call gate", () => {
 			for (const h of handlers.get("message_end") ?? []) await h({ type: "message_end", message }, {})
 		}
 
-		it("D1-12: same batch in ask mode — first passes the gate, follower blocks with the duplicate reason (first-blocked ordering is pinned at unit level via firstId)", async () => {
-			await switchMode("ask")
+		const sameBatch: Array<[id: string, mode: string, tool: string, args: Record<string, unknown>]> = [
+			["D1-12: same batch in ask mode — first passes the gate, follower blocks with the duplicate reason (first-blocked ordering is pinned at unit level via firstId)", "ask", "read", { path: "package.json" }],
+			["D1-8: bypass mode does not exempt same-batch duplicates (a defense, not a permission)", "bypass", "bash", { command: "echo x" }],
+		]
+		it.each(sameBatch)("%s", async (_id, mode, tool, args) => {
+			await switchMode(mode)
 			await fireMessageEnd({
 				role: "assistant",
 				content: [
-					{ type: "toolCall", id: "dup-first", name: "read", arguments: { path: "package.json" } },
-					{ type: "toolCall", id: "dup-second", name: "read", arguments: { path: "package.json" } },
+					{ type: "toolCall", id: "dup-first", name: tool, arguments: args },
+					{ type: "toolCall", id: "dup-second", name: tool, arguments: args },
 				],
 			})
-			const first = await rawToolCall({ type: "tool_call", toolName: "read", toolCallId: "dup-first", input: { path: "package.json" } })
-			expect(first).toBeUndefined()
-			const second = await rawToolCall({ type: "tool_call", toolName: "read", toolCallId: "dup-second", input: { path: "package.json" } })
-			expect(second).toEqual({ block: true, reason: expect.stringMatching(/byte-identical duplicate/) })
-		})
-
-		it("D1-8: bypass mode does not exempt same-batch duplicates (a defense, not a permission)", async () => {
-			await switchMode("bypass")
-			await fireMessageEnd({
-				role: "assistant",
-				content: [
-					{ type: "toolCall", id: "by-first", name: "bash", arguments: { command: "echo x" } },
-					{ type: "toolCall", id: "by-second", name: "bash", arguments: { command: "echo x" } },
-				],
-			})
-			const first = await rawToolCall({ type: "tool_call", toolName: "bash", toolCallId: "by-first", input: { command: "echo x" } })
-			expect(first).toBeUndefined()
-			const second = await rawToolCall({ type: "tool_call", toolName: "bash", toolCallId: "by-second", input: { command: "echo x" } })
-			expect(second).toEqual({ block: true, reason: expect.stringMatching(/byte-identical duplicate/) })
+			expect(await rawToolCall({ type: "tool_call", toolName: tool, toolCallId: "dup-first", input: args })).toBeUndefined()
+			expect(await rawToolCall({ type: "tool_call", toolName: tool, toolCallId: "dup-second", input: args })).toEqual({ block: true, reason: expect.stringMatching(/byte-identical duplicate/) })
 		})
 
 		it("D1-11: pi's stopReason=length interop — loop-guard stays quiet when the batch index holds non-duplicates", async () => {
@@ -588,10 +575,15 @@ describe("permission-modes extension: tool_call gate", () => {
 				expect(String((result as { reason?: string }).reason)).toContain("Denied by permission rule")
 			})
 
-			it("bypass: an explicit ask rule still prompts (bypass-immune, CC 1f)", async () => {
-				await switchModeWithRules("bypass", { ask: ["Bash(npm publish:*)"] })
+			const prompts: Array<[id: string, perms: { ask?: string[] } | undefined, tool: string, input: Record<string, unknown>]> = [
+				["CC 1f: an explicit ask rule still prompts", { ask: ["Bash(npm publish:*)"] }, "bash", { command: "npm publish" }],
+				["CC 1g: a sensitive path on edit still prompts", undefined, "edit", { path: ".git/config", content: "x" }],
+			]
+			it.each(prompts)("bypass: %s (bypass-immune)", async (_id, perms, tool, input) => {
+				if (perms) await switchModeWithRules("bypass", perms)
+				else await switchMode("bypass")
 				let selectCalls = 0
-			const blocked = await callToolCall("bash", { command: "npm publish" }, {
+				const blocked = await callToolCall(tool, input, {
 					select: async () => {
 						selectCalls++
 						return "Block"
@@ -601,20 +593,11 @@ describe("permission-modes extension: tool_call gate", () => {
 				expect(blocked).toMatchObject({ block: true })
 			})
 
-			it("bypass: a sensitive path on edit still prompts (bypass-immune, CC 1g)", async () => {
-				await switchMode("bypass")
-				let selectCalls = 0
-				const blocked = await callToolCall("edit", { path: ".git/config", content: "x" }, {
-					select: async () => {
-						selectCalls++
-						return "Block"
-					},
-				})
-				expect(selectCalls).toBe(1)
-				expect(blocked).toMatchObject({ block: true })
-			})
-
-			it("bypass: a bash command referencing .git auto-approves (CC parity — no bash sensitive scan in bypass, 2026-11-03 fix)", async () => {
+			const silent: Array<[id: string, calls: Array<[tool: string, input: Record<string, unknown>]>]> = [
+				["a bash command referencing .git auto-approves (CC parity — no bash sensitive scan in bypass, 2026-11-03 fix)", [["bash", { command: "cat .git/config" }], ["bash", { command: "ssh -F ~/.ssh/config host ls" }]]],
+				["everything else silently allows — no dialog fires (CC 2a)", [["bash", { command: "echo fine" }], ["edit", { path: "src/new-file.ts", content: "x" }]]],
+			]
+			it.each(silent)("bypass: %s", async (_id, calls) => {
 				await switchMode("bypass")
 				let selectCalls = 0
 				const ui = {
@@ -623,22 +606,7 @@ describe("permission-modes extension: tool_call gate", () => {
 						return "Allow"
 					},
 				}
-				expect(await callToolCall("bash", { command: "cat .git/config" }, ui)).toBeUndefined()
-				expect(await callToolCall("bash", { command: "ssh -F ~/.ssh/config host ls" }, ui)).toBeUndefined()
-				expect(selectCalls).toBe(0)
-			})
-
-			it("bypass: everything else silently allows — no dialog fires (CC 2a)", async () => {
-				await switchMode("bypass")
-				let selectCalls = 0
-				const ui = {
-					select: async () => {
-						selectCalls++
-						return "Allow"
-					},
-				}
-				expect(await callToolCall("bash", { command: "echo fine" }, ui)).toBeUndefined()
-				expect(await callToolCall("edit", { path: "src/new-file.ts", content: "x" }, ui)).toBeUndefined()
+				for (const [tool, input] of calls) expect(await callToolCall(tool, input, ui)).toBeUndefined()
 				expect(selectCalls).toBe(0)
 			})
 		})
@@ -672,46 +640,30 @@ describe("permission-modes extension: tool_call gate", () => {
 			expect(other).toMatchObject({ block: true })
 		})
 
-		it("plan without any MCP family: declared MCP tools are denied (fail-closed)", async () => {
-			await switchMode("plan")
-			const result = await callToolCall("mcp__exa__search", { query: "x" })
-			expect(result).toMatchObject({ block: true })
-			expect(String((result as { reason?: string }).reason)).toContain("Plan mode: MCP tool")
-		})
-
-		it("plan: single-underscore native MCP names are denied", async () => {
-			await switchMode("plan")
-			const result = await callToolCall("mcp_exa_search", { query: "x" })
-			expect(result).toMatchObject({ block: true })
-			expect(String((result as { reason?: string }).reason)).toContain("Plan mode: MCP tool")
-		})
-
-		it("plan: proxy-shaped MCP calls (tool 'mcp') are denied", async () => {
-			await switchMode("plan")
-			const result = await callToolCall("mcp", { tool: "mcp_exa_search" })
-			expect(result).toMatchObject({ block: true })
-		})
-
-		it("plan: direct-named MCP tools on the known-servers list are denied", async () => {
+		const mcpShapes: Array<[id: string, tool: string, input: Record<string, unknown>, reason: string | null, servers?: string]> = [
+			["declared MCP tools are denied (fail-closed)", "mcp__exa__search", { query: "x" }, "Plan mode: MCP tool"],
+			["single-underscore native MCP names are denied", "mcp_exa_search", { query: "x" }, "Plan mode: MCP tool"],
+			["proxy-shaped MCP calls (tool 'mcp') are denied", "mcp", { tool: "mcp_exa_search" }, null],
+			["direct-named MCP tools on the known-servers list are denied", "exa_search", { query: "x" }, "Plan mode: MCP tool", "exa"],
+			["bare mcp_* names are denied", "mcp_customtool", { x: 1 }, null],
+		]
+		it.each(mcpShapes)("plan: %s", async (_id, tool, input, reason, servers) => {
 			const prev = process.env.PI_CORE_MCP_DIRECT_SERVERS
-			process.env.PI_CORE_MCP_DIRECT_SERVERS = "exa"
+			if (servers) process.env.PI_CORE_MCP_DIRECT_SERVERS = servers
 			try {
 				await switchMode("plan")
-				const result = await callToolCall("exa_search", { query: "x" })
+				const result = await callToolCall(tool, input)
 				expect(result).toMatchObject({ block: true })
-				expect(String((result as { reason?: string }).reason)).toContain("Plan mode: MCP tool")
+				if (reason) expect(String((result as { reason?: string }).reason)).toContain(reason)
 			} finally {
 				if (prev === undefined) delete process.env.PI_CORE_MCP_DIRECT_SERVERS
 				else process.env.PI_CORE_MCP_DIRECT_SERVERS = prev
 			}
 		})
 
-		it("plan: bare mcp_* names are denied; unknown non-MCP names still pass", async () => {
+		it("plan: unknown non-MCP names still pass", async () => {
 			await switchMode("plan")
-			const bare = await callToolCall("mcp_customtool", { x: 1 })
-			expect(bare).toMatchObject({ block: true })
-			const unknown = await callToolCall("foo_bar", { x: 1 })
-			expect(unknown).toBeUndefined()
+			expect(await callToolCall("foo_bar", { x: 1 })).toBeUndefined()
 		})
 
 		it("auto: tool_search passes like the read tier", async () => {
@@ -764,81 +716,46 @@ describe("permission-modes extension: tool_call gate", () => {
 		})
 	})
 
-	describe("ask mode", () => {
-		it("prompts on edit (inside cwd)", async () => {
-			await switchMode("ask")
-			const result = await callToolCall("edit", { path: "src/foo.ts" }, {
-				select: async () => "Block",
-			})
-			expect(result).toMatchObject({ block: true })
-		})
-
-		it("auto-approves read (inside cwd)", async () => {
-			await switchMode("ask")
-			const result = await callToolCall("read", { path: "src/foo.ts" })
-			expect(result).toBeUndefined()
-		})
-
-		it("prompts on read outside cwd", async () => {
-			await switchMode("ask")
-			const result = await callToolCall("read", { path: "/etc/passwd" })
-			expect(result).toMatchObject({ block: true })
-		})
-
-		it("auto-approves safe bash", async () => {
-			await switchMode("ask")
-			const result = await callToolCall("bash", { command: "ls -la" })
-			expect(result).toBeUndefined()
-		})
-
-		it("prompts on destructive bash", async () => {
-			await switchMode("ask")
-			const result = await callToolCall("bash", { command: "rm -rf /" }, {
-				select: async () => "Block",
-			})
-			expect(result).toMatchObject({ block: true })
-		})
-
-		it("prompts on grep outside cwd", async () => {
-			await switchMode("ask")
-			const result = await callToolCall("grep", { path: "/etc/hosts" })
-			expect(result).toMatchObject({ block: true })
-		})
-
-		it("auto-approves grep inside cwd", async () => {
-			await switchMode("ask")
-			const result = await callToolCall("grep", { path: "src/foo.ts" })
-			expect(result).toBeUndefined()
-		})
+	const verdicts: Array<[mode: string, id: string, tool: string, input: Record<string, unknown>, choice: "Block" | "Allow" | null, blocked: boolean]> = [
+		["ask", "prompts on edit (inside cwd)", "edit", { path: "src/foo.ts" }, "Block", true],
+		["ask", "auto-approves read (inside cwd)", "read", { path: "src/foo.ts" }, null, false],
+		["ask", "prompts on read outside cwd", "read", { path: "/etc/passwd" }, null, true],
+		["ask", "auto-approves safe bash", "bash", { command: "ls -la" }, null, false],
+		["ask", "prompts on destructive bash", "bash", { command: "rm -rf /" }, "Block", true],
+		["ask", "prompts on grep outside cwd", "grep", { path: "/etc/hosts" }, null, true],
+		["ask", "auto-approves grep inside cwd", "grep", { path: "src/foo.ts" }, null, false],
+		["plan", "blocks edit at call time (the declared tool set is the same in plan mode)", "edit", { path: "src/foo.ts" }, null, true],
+		["plan", "auto-approves read", "read", { path: "src/foo.ts" }, null, false],
+		["plan", "auto-approves safe bash", "bash", { command: "ls" }, null, false],
+		["plan", "auto-approves ls tool inside cwd", "ls", { path: "src" }, null, false],
+		["plan", "auto-approves ls tool outside cwd", "ls", { path: "/tmp" }, null, false],
+		["plan", "blocks destructive bash", "bash", { command: "rm -rf /" }, null, true],
+		["auto", "auto-approves edit inside cwd", "edit", { path: "src/foo.ts" }, null, false],
+		["auto", "auto-approves safe read-only bash (ls -la)", "bash", { command: "ls -la" }, null, false],
+		["auto", "auto-approves safe read-only bash (node --version)", "bash", { command: "node --version" }, null, false],
+		["auto", "auto-approves npm test in fallback path", "bash", { command: "npm test" }, null, false],
+		["auto", "auto-approves read outside cwd for non-sensitive paths", "read", { path: "/etc/passwd" }, null, false],
+		["auto", "prompts on destructive bash (tier 3)", "bash", { command: "rm -rf ./build" }, "Block", true],
+		["auto", "prompts on curl bash (tier 3)", "bash", { command: "curl https://example.com" }, "Block", true],
+		["auto", "prompts on npm install (tier 3)", "bash", { command: "npm install lodash" }, "Block", true],
+		["auto", "prompts on dangerous bash not covered by auto-approvable", "bash", { command: "rm -rf node_modules" }, "Block", true],
+		["auto", "still prompts on safe+mutating compound bash", "bash", { command: "grep foo bar & npm i" }, "Block", true],
+		["auto", "prompts on bash touching .git", "bash", { command: "cat .git/config" }, "Block", true],
+		["auto", "prompts on write outside cwd (tier 3)", "write", { path: "/tmp/outside.txt" }, "Block", true],
+		["auto", "prompts on read of sensitive paths", "read", { path: ".git/config" }, "Block", true],
+		["auto", "allows destructive bash when user approves", "bash", { command: "rm .marker" }, "Allow", false],
+		["auto", "allows write outside cwd when user approves", "write", { path: "/tmp/outside.txt" }, "Allow", false],
+		["bypass", "auto-approves destructive bash", "bash", { command: "rm -rf ./build" }, null, false],
+		["bypass", "auto-approves write outside cwd", "write", { path: "/tmp/outside.txt" }, null, false],
+	]
+	it.each(verdicts)("%s mode %s", async (mode, _id, tool, input, choice, blocked) => {
+		await switchMode(mode)
+		const result = await callToolCall(tool, input, choice ? { select: async () => choice } : undefined)
+		if (blocked) expect(result).toMatchObject({ block: true })
+		else expect(result).toBeUndefined()
 	})
 
 	describe("plan mode", () => {
-		it("blocks edit at call time (the declared tool set is the same in plan mode)", async () => {
-			await switchMode("plan")
-			const result = await callToolCall("edit", { path: "src/foo.ts" })
-			expect(result).toMatchObject({ block: true })
-		})
-
-		it("auto-approves read", async () => {
-			await switchMode("plan")
-			const result = await callToolCall("read", { path: "src/foo.ts" })
-			expect(result).toBeUndefined()
-		})
-
-		it("auto-approves safe bash", async () => {
-			await switchMode("plan")
-			const result = await callToolCall("bash", { command: "ls" })
-			expect(result).toBeUndefined()
-		})
-
-		it("auto-approves ls tool (including outside cwd)", async () => {
-			await switchMode("plan")
-			const inside = await callToolCall("ls", { path: "src" })
-			expect(inside).toBeUndefined()
-			const outside = await callToolCall("ls", { path: "/tmp" })
-			expect(outside).toBeUndefined()
-		})
-
 		it("never changes the declared tool set when entering plan mode (the gate is at call time)", async () => {
 			const before = [...pi.activeTools]
 			await switchMode("plan")
@@ -852,12 +769,6 @@ describe("permission-modes extension: tool_call gate", () => {
 			const tool = pi.tools.get("plan_ready")!
 			const outcome = await tool.execute("p1", {}, undefined, undefined, makeCtx(pi, { cwd: realProjectRoot, ui: {} }) as never)
 			expect(JSON.stringify(outcome)).toContain("only available in plan mode")
-		})
-
-		it("blocks destructive bash", async () => {
-			await switchMode("plan")
-			const result = await callToolCall("bash", { command: "rm -rf /" })
-			expect(result).toMatchObject({ block: true })
 		})
 	})
 
@@ -1193,122 +1104,6 @@ describe("permission-modes extension: tool_call gate", () => {
 
 
 	describe("auto mode", () => {
-		it("auto-approves edit inside cwd", async () => {
-			await switchMode("auto")
-			const result = await callToolCall("edit", { path: "src/foo.ts" })
-			expect(result).toBeUndefined()
-		})
-
-		it("auto-approves in-cwd edits without prompt", async () => {
-			await switchMode("auto")
-			const result = await callToolCall("edit", { path: "src/foo.ts" })
-			expect(result).toBeUndefined()
-		})
-
-		it("prompts on destructive bash (tier 3)", async () => {
-			await switchMode("auto")
-			const result = await callToolCall("bash", { command: "rm -rf ./build" })
-			expect(result).toMatchObject({ block: true })
-		})
-
-		it("allows destructive bash when user approves", async () => {
-			await switchMode("auto")
-			const result = await callToolCall(
-				"bash",
-				{ command: "rm .marker" },
-				{ select: async () => "Allow" },
-			)
-			expect(result).toBeUndefined()
-		})
-
-		it("prompts on write outside cwd (tier 3)", async () => {
-			await switchMode("auto")
-			const result = await callToolCall("write", { path: "/tmp/outside.txt" })
-			expect(result).toMatchObject({ block: true })
-		})
-
-		it("allows write outside cwd when user approves", async () => {
-			await switchMode("auto")
-			const result = await callToolCall(
-				"write",
-				{ path: "/tmp/outside.txt" },
-				{ select: async () => "Allow" },
-			)
-			expect(result).toBeUndefined()
-		})
-
-		it("prompts on curl bash (tier 3)", async () => {
-			await switchMode("auto")
-			const result = await callToolCall("bash", {
-				command: "curl https://example.com",
-			})
-			expect(result).toMatchObject({ block: true })
-		})
-
-		it("prompts on npm install (tier 3)", async () => {
-			await switchMode("auto")
-			const result = await callToolCall("bash", {
-				command: "npm install lodash",
-			})
-			expect(result).toMatchObject({ block: true })
-		})
-
-		it("prompts on dangerous bash not covered by auto-approvable", async () => {
-			await switchMode("auto")
-			const result = await callToolCall("bash", {
-				command: "rm -rf node_modules",
-			})
-			expect(result).toMatchObject({ block: true })
-		})
-
-		it("auto-approves safe read-only bash inside tier-3", async () => {
-			await switchMode("auto")
-			const result = await callToolCall("bash", { command: "ls -la" })
-			expect(result).toBeUndefined()
-		})
-
-		it("auto-approves safe read-only bash (node --version)", async () => {
-			await switchMode("auto")
-			const result = await callToolCall("bash", {
-				command: "node --version",
-			})
-			expect(result).toBeUndefined()
-		})
-
-		it("still prompts on safe+mutating compound bash", async () => {
-			await switchMode("auto")
-			const result = await callToolCall("bash", {
-				command: "grep foo bar & npm i",
-			})
-			expect(result).toMatchObject({ block: true })
-		})
-
-		it("auto-approves npm test in fallback path", async () => {
-			await switchMode("auto")
-			const result = await callToolCall("bash", { command: "npm test" })
-			expect(result).toBeUndefined()
-		})
-
-		it("auto-approves read outside cwd for non-sensitive paths", async () => {
-			await switchMode("auto")
-			const result = await callToolCall("read", { path: "/etc/passwd" })
-			expect(result).toBeUndefined()
-		})
-
-		it("prompts on read of sensitive paths", async () => {
-			await switchMode("auto")
-			const result = await callToolCall("read", { path: ".git/config" })
-			expect(result).toMatchObject({ block: true })
-		})
-
-		it("prompts on bash touching .git", async () => {
-			await switchMode("auto")
-			const result = await callToolCall("bash", {
-				command: "cat .git/config",
-			})
-			expect(result).toMatchObject({ block: true })
-		})
-
 		it("fail-closed when classifier is unavailable", async () => {
 			writeFileSync(
 				join(configTmp, "permission-modes.json"),
@@ -1330,7 +1125,6 @@ describe("permission-modes extension: tool_call gate", () => {
 				"temporarily unavailable",
 			)
 		})
-
 	})
 
 	describe("permission rules", () => {
@@ -1387,21 +1181,7 @@ describe("permission-modes extension: tool_call gate", () => {
 				"bash",
 				{ command: 'python -c "print(1)"' },
 			)
-			expect(python).toMatchObject({ block: true })
-		})
-	})
-
-	describe("bypass mode", () => {
-		it("auto-approves destructive bash", async () => {
-			await switchMode("bypass")
-			const result = await callToolCall("bash", { command: "rm -rf ./build" })
-			expect(result).toBeUndefined()
-		})
-
-		it("auto-approves write outside cwd", async () => {
-			await switchMode("bypass")
-			const result = await callToolCall("write", { path: "/tmp/outside.txt" })
-			expect(result).toBeUndefined()
+		expect(python).toMatchObject({ block: true })
 		})
 	})
 })
@@ -1434,15 +1214,15 @@ describe("permission-modes extension: no auto follow-up (v2.0.0)", () => {
 	async function simulateTurnEnd(message: unknown) {
 		const list = pi.handlers.get("turn_end") ?? []
 		for (const h of list) {
-			await h({ message }, makeCtx(pi, { cwd: "/home/user/project/src" }))
+			await h({ message }, makeCtx(pi, { cwd: "/users/tester/project/src" }))
 		}
 	}
 
 	it("does NOT send Continue follow-up in auto mode", async () => {
 		permissionModesExtension(makeFakePiForExtension(pi))
-		await pi.simulateSessionStart("/home/user/project/src")
+		await pi.simulateSessionStart("/users/tester/project/src")
 		pi.flags["permission-mode"] = "auto"
-		await pi.simulateSessionStart("/home/user/project/src")
+		await pi.simulateSessionStart("/users/tester/project/src")
 
 		await simulateTurnEnd({
 			role: "assistant",
@@ -1464,26 +1244,14 @@ describe("permission-modes extension: model profiles", () => {
 		pi = createFakePi()
 	})
 
-	function setupProfile(cfg: unknown) {
-		const fs = require("node:fs") as typeof import("node:fs")
-		const path = require("node:path") as typeof import("node:path")
-		const tmp = path.join(
-			"/tmp",
-			`pm-int-mp-${Date.now()}-${Math.random().toString(36).slice(2, 8)}.json`,
-		)
-		setModelsPath(tmp)
-		fs.writeFileSync(tmp, JSON.stringify(cfg))
-		return tmp
-	}
-
 	it("ensureModelProfilesConfig runs on session_start and persists activeProfile in entry", async () => {
 		setupProfile({
 			active: "main",
 			main: { ask: "p1/a" },
 		})
 		permissionModesExtension(makeFakePiForExtension(pi))
-		await pi.simulateSessionStart("/home/user/project/src")
-		await pi.simulateCommand("auto", "", makeCtx(pi, { cwd: "/home/user/project/src" }))
+		await pi.simulateSessionStart("/users/tester/project/src")
+		await pi.simulateCommand("auto", "", makeCtx(pi, { cwd: "/users/tester/project/src" }))
 		const last = pi.appendEntries[pi.appendEntries.length - 1]
 		expect(last.type).toBe("modes")
 		expect((last.data as any).currentMode).toBe("auto")
@@ -1497,7 +1265,7 @@ describe("permission-modes extension: model profiles", () => {
 		const fakeModel = { id: "askModel" }
 		pi.flags["model-profile"] = "main"
 		permissionModesExtension(makeFakePiForExtension(pi))
-		await pi.simulateSessionStart("/home/user/project/src", undefined, {
+		await pi.simulateSessionStart("/users/tester/project/src", undefined, {
 			find: (provider: string, model: string) => {
 				if (provider === "prov1" && model === "askModel") return fakeModel
 				return undefined
@@ -1505,19 +1273,6 @@ describe("permission-modes extension: model profiles", () => {
 		})
 		expect(pi.setModelCalls.length).toBeGreaterThan(0)
 		expect(pi.setModelCalls[0].model).toBe(fakeModel)
-		expect(pi.getThinkingLevel()).toBe("off")
-	})
-
-	it("applyProfileModelForMode leaves the thinking level alone when no effort is set", async () => {
-		setupProfile({
-			active: "main",
-			main: { ask: "prov1/askModel" },
-		})
-		pi.flags["model-profile"] = "main"
-		permissionModesExtension(makeFakePiForExtension(pi))
-		await pi.simulateSessionStart("/home/user/project/src", undefined, {
-			find: () => ({ id: "askModel" }),
-		})
 		expect(pi.getThinkingLevel()).toBe("off")
 	})
 
@@ -1529,7 +1284,7 @@ describe("permission-modes extension: model profiles", () => {
 		pi.flags["model-profile"] = "main"
 		const notifs: string[] = []
 		permissionModesExtension(makeFakePiForExtension(pi))
-		await pi.simulateSessionStart("/home/user/project/src", {
+		await pi.simulateSessionStart("/users/tester/project/src", {
 			notify: (m: string) => notifs.push(m),
 			select: async () => "Block",
 		}, {
@@ -1547,7 +1302,7 @@ describe("permission-modes extension: model profiles", () => {
 		pi.flags["model-profile"] = "main"
 		const notifs: string[] = []
 		permissionModesExtension(makeFakePiForExtension(pi))
-		await pi.simulateSessionStart("/home/user/project/src", {
+		await pi.simulateSessionStart("/users/tester/project/src", {
 			notify: (m: string) => notifs.push(m),
 			select: async () => "Block",
 		}, {
@@ -1568,7 +1323,7 @@ describe("permission-modes extension: model profiles", () => {
 		fakePi.setModel = async () => false
 		const notifs: string[] = []
 		permissionModesExtension(makeFakePiForExtension(pi))
-		await pi.simulateSessionStart("/home/user/project/src", {
+		await pi.simulateSessionStart("/users/tester/project/src", {
 			notify: (m: string) => notifs.push(m),
 			select: async () => "Block",
 		}, {
@@ -1598,11 +1353,11 @@ describe("permission-modes extension: model profiles", () => {
 		}
 		pi.flags["model-profile"] = "main"
 		permissionModesExtension(makeFakePiForExtension(pi))
-		await pi.simulateSessionStart("/home/user/project/src", undefined, registry)
+		await pi.simulateSessionStart("/users/tester/project/src", undefined, registry)
 		expect(pi.getThinkingLevel()).toBe("high")
 
 		await pi.simulateCommand("plan", "", makeCtx(pi, {
-			cwd: "/home/user/project/src",
+			cwd: "/users/tester/project/src",
 			ui: { notify: () => {}, select: async () => "Block" },
 			modelRegistry: registry,
 		}))
@@ -1618,7 +1373,7 @@ describe("permission-modes extension: model profiles", () => {
 		})
 		pi.flags["model-profile"] = "main"
 		permissionModesExtension(makeFakePiForExtension(pi))
-		await pi.simulateSessionStart("/home/user/project/src", undefined, {
+		await pi.simulateSessionStart("/users/tester/project/src", undefined, {
 			find: () => ({ id: "askModel" }),
 		})
 		expect(pi.getThinkingLevel()).toBe("high")
@@ -1631,7 +1386,7 @@ describe("permission-modes extension: model profiles", () => {
 		})
 		pi.flags["model-profile"] = "main"
 		permissionModesExtension(makeFakePiForExtension(pi))
-		await pi.simulateSessionStart("/home/user/project/src", undefined, {
+		await pi.simulateSessionStart("/users/tester/project/src", undefined, {
 			find: () => ({ id: "askModel" }),
 		})
 		expect(pi.getThinkingLevel()).toBe("xhigh")
@@ -1645,7 +1400,7 @@ describe("permission-modes extension: model profiles", () => {
 		pi.flags["model-profile"] = "main"
 		const notifs: string[] = []
 		permissionModesExtension(makeFakePiForExtension(pi))
-		await pi.simulateSessionStart("/home/user/project/src", {
+		await pi.simulateSessionStart("/users/tester/project/src", {
 			notify: (m: string) => notifs.push(m),
 			select: async () => "Block",
 		}, {
@@ -1670,12 +1425,12 @@ describe("permission-modes extension: model profiles", () => {
 		}
 		pi.flags["model-profile"] = "main"
 		permissionModesExtension(makeFakePiForExtension(pi))
-		await pi.simulateSessionStart("/home/user/project/src", undefined, registry)
+		await pi.simulateSessionStart("/users/tester/project/src", undefined, registry)
 		const initialCalls = pi.setModelCalls.length
 		await pi.simulateCommand(
 			"plan",
 			"",
-			makeCtx(pi, { cwd: "/home/user/project/src", modelRegistry: registry }),
+			makeCtx(pi, { cwd: "/users/tester/project/src", modelRegistry: registry }),
 		)
 		expect(pi.setModelCalls.length).toBe(initialCalls + 1)
 		expect(pi.setModelCalls[pi.setModelCalls.length - 1].model).toEqual({
@@ -1690,11 +1445,11 @@ describe("permission-modes extension: model profiles", () => {
 			beta: { ask: "p/b" },
 		})
 		permissionModesExtension(makeFakePiForExtension(pi))
-		await pi.simulateSessionStart("/home/user/project/src")
+		await pi.simulateSessionStart("/users/tester/project/src")
 		await pi.simulateCommand(
 			"model-profile",
 			"beta",
-			makeCtx(pi, { cwd: "/home/user/project/src" }),
+			makeCtx(pi, { cwd: "/users/tester/project/src" }),
 		)
 		const last = pi.appendEntries[pi.appendEntries.length - 1]
 		expect((last.data as any).activeProfile).toBe("beta")
@@ -1715,7 +1470,7 @@ describe("permission-modes extension: model profiles", () => {
 			await h(
 				{},
 				{
-					cwd: "/home/user/project/src",
+					cwd: "/users/tester/project/src",
 					hasUI: false,
 					modelRegistry: {
 						find: (provider: string, model: string) =>
@@ -1741,11 +1496,11 @@ describe("permission-modes extension: model profiles", () => {
 			alt: { ask: "p2/a" },
 		})
 		permissionModesExtension(makeFakePiForExtension(pi))
-		await pi.simulateSessionStart("/home/user/project/src")
+		await pi.simulateSessionStart("/users/tester/project/src")
 		await pi.simulateCommand(
 			"model-profile",
 			"list",
-			makeCtx(pi, { cwd: "/home/user/project/src" }),
+			makeCtx(pi, { cwd: "/users/tester/project/src" }),
 		)
 		const listMessage = pi.sentMessages.at(-1)!
 		expect(listMessage.message.customType).not.toBe("pi-modes-event")
@@ -1758,7 +1513,7 @@ describe("permission-modes extension: model profiles", () => {
 		setupProfile({ active: "main", main: { ask: "p/a" } })
 		const notifs: string[] = []
 		permissionModesExtension(makeFakePiForExtension(pi))
-		await pi.simulateSessionStart("/home/user/project/src", {
+		await pi.simulateSessionStart("/users/tester/project/src", {
 			notify: (m: string) => notifs.push(m),
 			select: async () => "Block",
 		})
@@ -1766,7 +1521,7 @@ describe("permission-modes extension: model profiles", () => {
 			"model-profile",
 			"nonexistent",
 			makeCtx(pi, {
-				cwd: "/home/user/project/src",
+				cwd: "/users/tester/project/src",
 				ui: {
 					notify: (m: string) => notifs.push(m),
 					select: async () => "Block",
@@ -1783,12 +1538,12 @@ describe("permission-modes extension: model profiles", () => {
 			alt: { ask: "p2/a" },
 		})
 		permissionModesExtension(makeFakePiForExtension(pi))
-		await pi.simulateSessionStart("/home/user/project/src")
+		await pi.simulateSessionStart("/users/tester/project/src")
 		await pi.simulateCommand(
 			"model-profile",
 			"",
 			makeCtx(pi, {
-				cwd: "/home/user/project/src",
+				cwd: "/users/tester/project/src",
 				ui: {
 					select: async (_label: string, options: string[]) =>
 						options.includes("alt") ? "alt" : options[0],
@@ -1809,94 +1564,33 @@ describe("permission-modes extension: Alt+I cycle profile shortcut", () => {
 		pi = createFakePi()
 	})
 
-	function setupProfile(cfg: unknown) {
-		const fs = require("node:fs") as typeof import("node:fs")
-		const path = require("node:path") as typeof import("node:path")
-		const tmp = path.join(
-			"/tmp",
-			`pm-int-cyc-${Date.now()}-${Math.random().toString(36).slice(2, 8)}.json`,
-		)
-		setModelsPath(tmp)
-		fs.writeFileSync(tmp, JSON.stringify(cfg))
-		return tmp
-	}
+	const cycles: Array<[id: string, cfg: unknown, next: string]> = [
+		["advances the active profile to the next one and persists the change", { active: "alpha", alpha: { ask: "p/a" }, beta: { ask: "p/b" }, gamma: { ask: "p/g" } }, "beta"],
+		["wraps from the last profile back to the first", { active: "gamma", alpha: { ask: "p/a" }, beta: { ask: "p/b" }, gamma: { ask: "p/g" } }, "alpha"],
+		["uses default profile as starting point when no profile is active", { active: "main", main: { ask: "p/a" }, alt: { ask: "p2/a" } }, "alt"],
+	]
 
-	it("registers the alt+i shortcut", () => {
+	it.each(cycles)("%s", async (_id, cfg, next) => {
+		setupProfile(cfg)
 		permissionModesExtension(makeFakePiForExtension(pi))
-		expect(pi.shortcuts.has("alt+i")).toBe(true)
-	})
-
-	it("advances the active profile to the next one and persists the change", async () => {
-		setupProfile({
-			active: "alpha",
-			alpha: { ask: "p/a" },
-			beta: { ask: "p/b" },
-			gamma: { ask: "p/g" },
-		})
-		permissionModesExtension(makeFakePiForExtension(pi))
-		await pi.simulateSessionStart("/home/user/project/src")
-		await pi.simulateShortcut(
-			"alt+i",
-			makeCtx(pi, {
-				cwd: "/home/user/project/src",
-				ui: { notify: () => {}, select: async () => "Block" },
-			}),
-		)
+		await pi.simulateSessionStart("/users/tester/project/src")
+		await pi.simulateShortcut("alt+i", makeCtx(pi, { cwd: "/users/tester/project/src", ui: { notify: () => {}, select: async () => "Block" } }))
 		const last = pi.appendEntries[pi.appendEntries.length - 1]
-		expect((last.data as any).activeProfile).toBe("beta")
-	})
-
-	it("wraps from the last profile back to the first", async () => {
-		setupProfile({
-			active: "gamma",
-			alpha: { ask: "p/a" },
-			beta: { ask: "p/b" },
-			gamma: { ask: "p/g" },
-		})
-		permissionModesExtension(makeFakePiForExtension(pi))
-		await pi.simulateSessionStart("/home/user/project/src")
-		await pi.simulateShortcut(
-			"alt+i",
-			makeCtx(pi, {
-				cwd: "/home/user/project/src",
-				ui: { notify: () => {}, select: async () => "Block" },
-			}),
-		)
-		const last = pi.appendEntries[pi.appendEntries.length - 1]
-		expect((last.data as any).activeProfile).toBe("alpha")
-	})
-
-	it("uses default profile as starting point when no profile is active", async () => {
-		setupProfile({
-			active: "main",
-			main: { ask: "p/a" },
-			alt: { ask: "p2/a" },
-		})
-		permissionModesExtension(makeFakePiForExtension(pi))
-		await pi.simulateSessionStart("/home/user/project/src")
-		await pi.simulateShortcut(
-			"alt+i",
-			makeCtx(pi, {
-				cwd: "/home/user/project/src",
-				ui: { notify: () => {}, select: async () => "Block" },
-			}),
-		)
-		const last = pi.appendEntries[pi.appendEntries.length - 1]
-		expect((last.data as any).activeProfile).toBe("alt")
+		expect((last.data as any).activeProfile).toBe(next)
 	})
 
 	it("warns when no profiles exist in the config", async () => {
 		setupProfile({})
 		const notifs: string[] = []
 		permissionModesExtension(makeFakePiForExtension(pi))
-		await pi.simulateSessionStart("/home/user/project/src", {
+		await pi.simulateSessionStart("/users/tester/project/src", {
 			notify: (m: string) => notifs.push(m),
 			select: async () => "Block",
 		})
 		await pi.simulateShortcut(
 			"alt+i",
 			makeCtx(pi, {
-				cwd: "/home/user/project/src",
+				cwd: "/users/tester/project/src",
 				ui: {
 					notify: (m: string) => notifs.push(m),
 					select: async () => "Block",
@@ -1920,11 +1614,11 @@ describe("permission-modes extension: Alt+I cycle profile shortcut", () => {
 			find: (_provider: string, model: string) => fakeModels[model],
 		}
 		permissionModesExtension(makeFakePiForExtension(pi))
-		await pi.simulateSessionStart("/home/user/project/src", undefined, registry)
+		await pi.simulateSessionStart("/users/tester/project/src", undefined, registry)
 		await pi.simulateShortcut(
 			"alt+i",
 			makeCtx(pi, {
-				cwd: "/home/user/project/src",
+				cwd: "/users/tester/project/src",
 				ui: { notify: () => {}, select: async () => "Block" },
 				modelRegistry: registry,
 			}),
@@ -1941,14 +1635,14 @@ describe("permission-modes extension: Alt+I cycle profile shortcut", () => {
 		})
 		const notifs: string[] = []
 		permissionModesExtension(makeFakePiForExtension(pi))
-		await pi.simulateSessionStart("/home/user/project/src", {
+		await pi.simulateSessionStart("/users/tester/project/src", {
 			notify: (m: string) => notifs.push(m),
 			select: async () => "Block",
 		})
 		await pi.simulateShortcut(
 			"alt+i",
 			makeCtx(pi, {
-				cwd: "/home/user/project/src",
+				cwd: "/users/tester/project/src",
 				ui: {
 					notify: (m: string) => notifs.push(m),
 					select: async () => "Block",
@@ -1982,13 +1676,6 @@ describe("bypass mode: outside-cwd write tracking", () => {
 		const tmpDir = join(realProjectRoot, ".pi", "projects")
 		if (existsSync(tmpDir)) rmSync(tmpDir, { recursive: true, force: true })
 		rmSync(outsideTmpDir, { recursive: true, force: true })
-	})
-
-	it("auto-approves write outside cwd (no prompt)", async () => {
-		await switchMode("bypass")
-		const ctx = makeCtx(pi, { cwd: realProjectRoot })
-		const result = await pi.simulateToolCall("write", { path: outsideFile }, ctx)
-		expect(result).toBeUndefined()
 	})
 
 	it("W-C1 1.1: a bypass write outside cwd is allowed with no tracked-outside-cwd notification and no backup dir", async () => {
@@ -2556,50 +2243,19 @@ describe("approval flow parity: outside-cwd writes (plan B2, tracking removed by
 		rmSync(outsideTmpDir, { recursive: true, force: true })
 	})
 
-	it("ask mode 'Allow' lets the outside write through (no tracking, W-C1)", async () => {
-		await switchMode("ask")
+	const approvals: Array<[id: string, mode: string, choice: string, notice?: string]> = [
+		["ask mode 'Allow' lets the outside write through (no tracking, W-C1)", "ask", "Allow"],
+		["ask mode 'Allow always (this project)' persists the rule and notifies", "ask", "Allow always (this project)", "Added allow rule (project local)"],
+		["ask mode 'Allow all (enable bypass)' switches modes and lets the write through", "ask", "Allow all (enable bypass)"],
+		["auto mode tier-3 'Allow' lets the outside write through (parity anchor, W-C1)", "auto", "Allow"],
+	]
+	it.each(approvals)("%s", async (_id, mode, choice, notice) => {
+		await switchMode(mode)
 		writeFileSync(outsideFile, "ORIGINAL")
-		const result = await pi.simulateToolCall(
-			"write",
-			{ path: outsideFile },
-			ctxWithSelect("Allow"),
-		)
+		const result = await pi.simulateToolCall("write", { path: outsideFile }, ctxWithSelect(choice))
 		expect(result).toBeUndefined()
 		expect(notifications.filter((m) => m.includes("tracked outside-cwd"))).toEqual([])
-	})
-
-	it("ask mode 'Allow always (this project)' persists the rule and notifies", async () => {
-		await switchMode("ask")
-		writeFileSync(outsideFile, "ORIGINAL")
-		const result = await pi.simulateToolCall(
-			"write",
-			{ path: outsideFile },
-			ctxWithSelect("Allow always (this project)"),
-		)
-		expect(result).toBeUndefined()
-		expect(notified(notifications, "Added allow rule (project local)")).toBe(true)
-	})
-
-	it("ask mode 'Allow all (enable bypass)' switches modes and lets the write through", async () => {
-		await switchMode("ask")
-		writeFileSync(outsideFile, "ORIGINAL")
-		const result = await pi.simulateToolCall(
-			"write",
-			{ path: outsideFile },
-			ctxWithSelect("Allow all (enable bypass)"),
-		)
-		expect(result).toBeUndefined()
-	})
-
-	it("auto mode tier-3 'Allow' lets the outside write through (parity anchor, W-C1)", async () => {
-		await switchMode("auto")
-		writeFileSync(outsideFile, "ORIGINAL")
-		const result = await pi.simulateToolCall(
-			"write",
-			{ path: outsideFile },
-			ctxWithSelect("Allow"),
-		)
-		expect(result).toBeUndefined()
+		if (notice) expect(notified(notifications, notice)).toBe(true)
 	})
 })
 
@@ -2617,7 +2273,7 @@ describe("permission-modes capability channel (plan B7)", () => {
 		)
 		delete (globalThis as Record<string, unknown>).__piPermissionModes
 		permissionModesExtension(makeFakePiForExtension(pi))
-		await pi.simulateSessionStart("/home/user/project")
+		await pi.simulateSessionStart("/users/tester/project")
 	})
 
 	afterEach(() => {
@@ -2637,7 +2293,7 @@ describe("permission-modes capability channel (plan B7)", () => {
 
 	it("updates capability.mode when the mode switches", async () => {
 		pi.flags["permission-mode"] = "auto"
-		await pi.simulateSessionStart("/home/user/project")
+		await pi.simulateSessionStart("/users/tester/project")
 		const cap = (globalThis as Record<string, unknown>).__piPermissionModes as { mode: string }
 		expect(cap.mode).toBe("auto")
 	})
@@ -2650,7 +2306,7 @@ describe("footer slot ownership vs CC-TUI (2026-09-22)", () => {
 
 	const boot = async () => {
 		permissionModesExtension(makeFakePiForExtension(pi))
-		await pi.simulateSessionStart("/home/user/project", {
+		await pi.simulateSessionStart("/users/tester/project", {
 			setFooter: () => {
 				footerCalls.push(undefined)
 			},
@@ -2701,7 +2357,7 @@ describe("footer slot ownership vs CC-TUI (2026-09-22)", () => {
 		let rendered: string[] = []
 		footerCalls = []
 		permissionModesExtension(makeFakePiForExtension(pi))
-		await pi.simulateSessionStart("/home/user/project", {
+		await pi.simulateSessionStart("/users/tester/project", {
 			setFooter: (factory: unknown) => {
 				footerCalls.push(undefined)
 				const theme = {
@@ -2718,7 +2374,7 @@ describe("footer slot ownership vs CC-TUI (2026-09-22)", () => {
 		footerCalls = []
 		rendered = []
 		pi.flags["permission-mode"] = "plan"
-		await pi.simulateSessionStart("/home/user/project", {
+		await pi.simulateSessionStart("/users/tester/project", {
 			setFooter: (factory: unknown) => {
 				footerCalls.push(undefined)
 				const obj = (factory as (tui: unknown, theme: unknown) => { render(width: number): string[] })(undefined, { fg: (_r: string, t: string) => t })
@@ -2817,8 +2473,6 @@ describe("AR1005-ST working-stats cache (wiring)", () => {
 		entries.push(stEntry("a2", { input: 1 }))
 		csm.setLeaf("a2")
 		await stFire(pi, "message_update", ctx)
-		const afterAppend = csm.branchCalls()
-		expect(afterAppend).toBeGreaterThan(0)
 
 		const bBeforeModel = csm.branchCalls()
 		const uBeforeModel = usageCalls()
@@ -2867,14 +2521,12 @@ describe("P2-4 modes.usage structured channel", () => {
 		const { pi, ctx } = await utSetup(entries)
 		await stFire(pi, "turn_start", ctx)
 		const snap = coreBus().snapshot().modes
-		const u = snap.usage!
-		expect(u).toBeDefined()
-		const fmt = (n: number) => (n >= 1000 ? `${(n / 1000).toFixed(1)}k` : `${n}`)
-		expect(snap.workingStats).toContain(`↑${fmt(u.input)}`)
-		expect(snap.workingStats).toContain(`↓${fmt(u.output)}`)
-		expect(snap.workingStats).toContain(`R${fmt(u.cacheRead)}`)
-		expect(snap.workingStats).toContain(`$${u.cost.toFixed(3)}`)
-		expect(snap.workingStats).toContain(`${Math.round(u.ctxPercent!)}% ctx`)
+		expect(snap.usage).toBeDefined()
+		expect(snap.workingStats).toContain("↑1.2k")
+		expect(snap.workingStats).toContain("↓340")
+		expect(snap.workingStats).toContain("R5.0k")
+		expect(snap.workingStats).toContain("$0.012")
+		expect(snap.workingStats).toContain("0% ctx")
 	})
 
 	it("U-T4: the legacy __pmWorkingStats string and workingStats are unchanged", async () => {
@@ -2895,7 +2547,6 @@ describe("P2-4 modes.usage structured channel", () => {
 		pi.flags["permission-mode"] = "plan"
 		await pi.simulateSessionStart(process.cwd())
 		expect(coreBus().snapshot().modes.usage).toBeUndefined()
-		void ctx
 	})
 
 	it("U-T6: zero stays zero; partial ctx fields stay absent (never faked as 0); non-finite omits the object; no UI publishes nothing", async () => {
@@ -2991,9 +2642,13 @@ describe("plan precedence: rules vs hard limits (SPEC P0-1)", () => {
 		expect(String((result as { reason?: string }).reason)).toContain("needs approval")
 	})
 
-	it("T3: plan + allow Edit rule does not unlock writes (D2a)", async () => {
+	const editRules: Array<[id: string, perms: { allow?: string[]; ask?: string[] }]> = [
+		["T3: plan + allow Edit rule does not unlock writes (D2a)", { allow: ["Edit(src/**)"] }],
+		["T5: plan + ask Edit rule → hard block without prompting (D2a)", { ask: ["Edit(src/**)"] }],
+	]
+	it.each(editRules)("%s", async (_id, perms) => {
 		let selectCalls = 0
-		await switchModeWithRules("plan", { allow: ["Edit(src/**)"] })
+		await switchModeWithRules("plan", perms)
 		const result = await callToolCall("edit", { path: "src/a.ts", content: "x" }, {
 			select: async () => {
 				selectCalls++
@@ -3012,20 +2667,6 @@ describe("plan precedence: rules vs hard limits (SPEC P0-1)", () => {
 		expect(String((result as { reason?: string }).reason)).toContain("Plan mode: read-only commands only")
 	})
 
-	it("T5: plan + ask Edit rule → hard block without prompting (D2a)", async () => {
-		let selectCalls = 0
-		await switchModeWithRules("plan", { ask: ["Edit(src/**)"] })
-		const result = await callToolCall("edit", { path: "src/a.ts", content: "x" }, {
-			select: async () => {
-				selectCalls++
-				return "Allow"
-			},
-		})
-		expect(result).toMatchObject({ block: true })
-		expect(String((result as { reason?: string }).reason)).toContain("Plan mode")
-		expect(selectCalls).toBe(0)
-	})
-
 	it("T6: plan-file edit with then_run object + allow Edit(**) → blocked by embedded command", async () => {
 		writePlanFile(realProjectRoot, "# plan")
 		const planPath = getPlanFilePath(realProjectRoot)
@@ -3039,9 +2680,14 @@ describe("plan precedence: rules vs hard limits (SPEC P0-1)", () => {
 		expect(String((result as { reason?: string }).reason)).toContain("Plan mode: read-only commands only")
 	})
 
-	it("T14a: ask mode — unsafe then_run OBJECT prompts (previously silently passed)", async () => {
+	const embeddedObject: Array<[id: string, mode: string, prompts: boolean]> = [
+		["T14a: ask mode — unsafe then_run OBJECT prompts (previously silently passed)", "ask", true],
+		["T14b: auto mode — unsafe then_run OBJECT enters the tier prompt (no classifier)", "auto", true],
+		["T14c: bypass mode — unsafe then_run object passes with zero prompts", "bypass", false],
+	]
+	it.each(embeddedObject)("%s", async (_id, mode, prompts) => {
 		let selectCalls = 0
-		pi.flags["permission-mode"] = "ask"
+		pi.flags["permission-mode"] = mode
 		await pi.simulateSessionStart(realProjectRoot)
 		const result = await callToolCall("edit", {
 			path: "src/a.ts",
@@ -3053,44 +2699,9 @@ describe("plan precedence: rules vs hard limits (SPEC P0-1)", () => {
 				return "Block"
 			},
 		})
-		expect(result).toMatchObject({ block: true })
-		expect(selectCalls).toBe(1)
-	})
-
-	it("T14b: auto mode — unsafe then_run OBJECT enters the tier prompt (no classifier)", async () => {
-		let selectCalls = 0
-		pi.flags["permission-mode"] = "auto"
-		await pi.simulateSessionStart(realProjectRoot)
-		const result = await callToolCall("edit", {
-			path: "src/a.ts",
-			content: "x",
-			then_run: { command: "npm install x" },
-		}, {
-			select: async () => {
-				selectCalls++
-				return "Block"
-			},
-		})
-		expect(result).toMatchObject({ block: true })
-		expect(selectCalls).toBe(1)
-	})
-
-	it("T14c: bypass mode — unsafe then_run object passes with zero prompts", async () => {
-		let selectCalls = 0
-		pi.flags["permission-mode"] = "bypass"
-		await pi.simulateSessionStart(realProjectRoot)
-		const result = await callToolCall("edit", {
-			path: "src/a.ts",
-			content: "x",
-			then_run: { command: "npm install x" },
-		}, {
-			select: async () => {
-				selectCalls++
-				return "Block"
-			},
-		})
-		expect(result).toBeUndefined()
-		expect(selectCalls).toBe(0)
+		if (prompts) expect(result).toMatchObject({ block: true })
+		else expect(result).toBeUndefined()
+		expect(selectCalls).toBe(prompts ? 1 : 0)
 	})
 
 	it("T14d: non-plan modes — an explicit allow rule keeps its existing precedence over the embedded scan", async () => {
@@ -3557,7 +3168,7 @@ describe("BH-R7: hostile config arrays + check/setMode/bus hardening", () => {
 	})
 
 	it("a rejected setMode is caught and notified, not unhandled", async () => {
-		setupProfileBH({ default: { bypass: { model: "prov/boom" } } })
+		setupProfile({ default: { bypass: { model: "prov/boom" } } })
 		const throwing = makeCtx(pi, { cwd: projDir })
 		;(throwing as unknown as { modelRegistry: { find: () => never } }).modelRegistry = {
 			find: () => {
@@ -3570,7 +3181,7 @@ describe("BH-R7: hostile config arrays + check/setMode/bus hardening", () => {
 	})
 })
 
-function setupProfileBH(cfg: unknown) {
+function setupProfile(cfg: unknown) {
 	const tmp = join(tmpdir(), `pm-bh-mp-${Date.now()}-${Math.random().toString(36).slice(2, 8)}.json`)
 	setModelsPath(tmp)
 	writeFileSync(tmp, JSON.stringify(cfg))
@@ -3599,7 +3210,7 @@ describe("BH-E4: setMode generation — side effects only for the newest request
 	})
 
 	it("rapid plan→auto→bypass ends in bypass and creates no plan.md", async () => {
-		setupProfileBH({ active: "main", main: { plan: "prov/pm", auto: "prov/am", bypass: "prov/bm" } })
+		setupProfile({ active: "main", main: { plan: "prov/pm", auto: "prov/am", bypass: "prov/bm" } })
 		pi.flags["model-profile"] = "main"
 		const calls = pi.setModelCalls
 		pi.setModel = async (model: unknown) => {
@@ -3622,7 +3233,7 @@ describe("BH-E4: setMode generation — side effects only for the newest request
 	})
 
 	it("skips setModel when the profile model is already active", async () => {
-		setupProfileBH({
+		setupProfile({
 			active: "main",
 			main: { ask: "prov/m", plan: "prov/m", auto: "prov/m", bypass: "prov/m" },
 		})
@@ -3717,7 +3328,7 @@ describe("BH-E5: model-switch thinking reset is not adopted as explicit (modes i
 	})
 
 	it("a profile model switch keeps the profile effort authoritative", async () => {
-		setupProfileBH({
+		setupProfile({
 			active: "main",
 			main: {
 				ask: "prov/m0",

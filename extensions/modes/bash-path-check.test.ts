@@ -194,7 +194,7 @@ describe("quoted Windows backslash paths are checked, not skipped (review 2026-1
 	it("double quotes with a real escape or an expansion stay opaque; POSIX quoted literals still resolve", () => {
 		expect(checkBashProtectedWrite('echo x > "C:\\Users\\Alice\\\\.pi\\\\agent\\\\settings.json"', "C:\\Work", W)).toBeNull();
 		expect(checkBashProtectedWrite('echo x > "$HOME/.pi/agent/settings.json"', "/w", "linux")).toBeNull();
-		process.env.HOME = "/home/alice";
+		process.env.HOME = "/users/alice";
 		delete process.env.PI_CODING_AGENT_DIR;
 		expect(checkBashProtectedWrite('echo x > "~/.pi/agent/settings.json"', "/w", "linux")).toMatchObject({ kind: "host-settings-file" });
 		expect(checkBashProtectedWrite("echo x > '~/.pi/agent/settings.json'", "/w", "linux")).toMatchObject({ kind: "host-settings-file" });

@@ -23,7 +23,7 @@ describe("isCcSafetyPath", () => {
 
 
 describe("isOutsideCwd", () => {
-	const cwd = "/home/user/project";
+	const cwd = "/users/tester/project";
 
 	it("returns false for paths inside cwd", () => {
 		expect(isOutsideCwd("./foo", cwd)).toBe(false);
@@ -54,7 +54,7 @@ describe("isOutsideCwd", () => {
 });
 
 describe("commandTargetsOutsideCwd", () => {
-	const cwd = "/home/user/project";
+	const cwd = "/users/tester/project";
 
 	it("flags commands with absolute paths outside cwd", () => {
 		expect(commandTargetsOutsideCwd("ls /etc/passwd", cwd)).toBe(true);
@@ -138,8 +138,8 @@ describe("findProjectRoot", () => {
 });
 
 describe("isInsideProject", () => {
-	const cwd = "/home/user/project/src"
-	const projectRoot = "/home/user/project"
+	const cwd = "/users/tester/project/src"
+	const projectRoot = "/users/tester/project"
 
 	it("returns true for path inside project root", () => {
 		expect(isInsideProject("./foo.ts", cwd, projectRoot)).toBe(true)
@@ -231,7 +231,7 @@ describe("isOutsideCwd with tilde", () => {
 })
 
 describe("isSensitivePath", () => {
-	const cwd = "/home/user/project"
+	const cwd = "/users/tester/project"
 
 	it("flags .git paths", () => {
 		expect(isSensitivePath(".git/config", cwd)).toBe(true)
