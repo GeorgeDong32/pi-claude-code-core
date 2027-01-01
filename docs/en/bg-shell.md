@@ -165,6 +165,24 @@ truthful — intended. `CC_CORE_BG_DEBUG` logs a `pipefail` event per guarded
 launch. Tests: `tests/pipefail.test.ts` (detection on real log shapes, argv
 per shell, one real launch proving marker 127 vs 0).
 
+## Foreground output: what the model reads (cc-core additions, 2027-01)
+
+Everything the model reads of a command's output goes through `sanitize.ts`:
+ANSI stripped, control characters dropped, and `\r` progress bars folded to
+their last frame per line (a frame glued into one line 1,241 times across the
+2,974-session replay; Pi's own `!` pipeline only deletes the `\r`). A
+foreground result that Pi's bash tail-truncated past 2,000 lines / 50 KB (its
+`fullOutputPath` is set) is rebuilt as a 1/3 head + 2/3 tail of the WHOLE
+saved file at the model's character budget (`CC_CORE_BASH_MAX_CHARS`,
+default 16000), naming the omitted range (`lines A-B of N`) and keeping the
+file for `grep -n` / `sed -n`; a file past 10 MiB is sampled from 256 KiB
+head+tail windows and reports omitted bytes instead of unknown line numbers.
+The exit status (`Command exited with code N`) is re-appended after the
+truncation, `structuredContent.output` keeps its own 1 MiB budget, a read
+failure falls back to Pi's text, and an output under Pi's limits passes
+through byte-identical. Tests: `tests/sanitize.test.ts`,
+`tests/truncate-middle.test.ts`.
+
 ## Native Windows (2026-12-20)
 
 On win32 `launch()` does not run the POSIX `sh` wrapper and watcher (no process
@@ -195,7 +213,9 @@ timed-out tree with `taskkill` on win32.
 ## Environment (test seams, not user config)
 
 `CC_CORE_BG_DEBUG=1` (JSONL debug log), `CC_CORE_BG_PROMOTE_MS`,
-`CC_CORE_BG_GRACE_MS`, `CC_CORE_BG_LOG_LIMIT_BYTES`.
+`CC_CORE_BG_GRACE_MS`, `CC_CORE_BG_LOG_LIMIT_BYTES`,
+`CC_CORE_BASH_MAX_CHARS` (foreground bash result budget in characters,
+default 16000).
 
 ## Contracts
 

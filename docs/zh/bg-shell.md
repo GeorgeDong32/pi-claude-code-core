@@ -134,6 +134,19 @@ test|check|lint|build|…`、`vitest`、`tsc`、`cargo/go test`、`pytest`、
 `pipefail` 事件。测试：`tests/pipefail.test.ts`（真实日志形态的检测、
 按 shell 的 argv、一次真实 launch 证明 marker 127 对 0）。
 
+## 前台输出：模型读到什么（cc-core 新增，2027-01）
+
+模型读到的命令输出一律过 `sanitize.ts`：剥 ANSI、去控制字符，并把
+`\r` 进度条按行折叠到最后一帧（2,974 个会话回放中该粘连出现 1,241 次；
+Pi 自己的 `!` 管道只删 `\r`）。前台结果若已被 Pi 的 bash 尾截
+（超 2,000 行 / 50 KB，`details.fullOutputPath` 存在），则按模型侧字符预算
+（`CC_CORE_BASH_MAX_CHARS`，默认 16000）用完整落盘文件重建「1/3 头 +
+2/3 尾」：标记注明省略范围（`lines A-B of N`），文件保留供
+`grep -n` / `sed -n`；超 10 MiB 只读首尾各 256 KiB 窗口，行号未知时报
+省略字节数。非零退出的 `Command exited with code N` 在截断后原样拼回，
+`structuredContent.output` 保持自身 1 MiB 上限，读取失败 fail-open 回退
+Pi 原文本，未超 Pi 上限的输出逐字节不变。测试：`tests/sanitize.test.ts`、
+`tests/truncate-middle.test.ts`。
 
 ## 原生 Windows（2026-12-20）
 
@@ -144,7 +157,8 @@ win32 下 `launch()` 不再跑 POSIX 的 `sh` 包装器与 watcher（没有进�
 ## 环境变量（测试缝，非用户配置）
 
 `CC_CORE_BG_DEBUG=1`（JSONL 调试日志）、`CC_CORE_BG_PROMOTE_MS`、
-`CC_CORE_BG_GRACE_MS`、`CC_CORE_BG_LOG_LIMIT_BYTES`。
+`CC_CORE_BG_GRACE_MS`、`CC_CORE_BG_LOG_LIMIT_BYTES`、
+`CC_CORE_BASH_MAX_CHARS`（前台 bash 结果的模型侧字符预算，默认 16000）。
 
 ## 契约
 

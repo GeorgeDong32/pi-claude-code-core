@@ -15,6 +15,7 @@ import { markerNeedle, openView, type View } from "./logview.ts";
 import { processPort } from "./port.ts";
 import { adopt, forgetGroup, getRegistry, launchGroup, makeTask, release, reserve, type Task } from "./registry.ts";
 import { sanitize } from "./sanitize.ts";
+import { hugeMarker, maxChars, readOutputFile, truncateMiddle } from "./truncate-middle.ts";
 
 export const PROMOTE_MS = 120_000;
 const HINT_MS = 2000;
@@ -241,6 +242,36 @@ function promotedText(task: Task, run: Run, output: string): string {
 	);
 }
 
+type ForegroundResult = Awaited<ReturnType<ReturnType<typeof createBashToolDefinition>["execute"]>>;
+
+const EXIT_STATUS = /\n{2,}(Command exited with code \d+)$/;
+
+/**
+ * Pi's bash tail-truncates past 2,000 lines / 50 KB and saves the full output to a
+ * temp file; the model reads better with a 1/3 head + 2/3 tail of the WHOLE output
+ * at its own character budget, so the saved file replaces the tail-only text. The
+ * file is kept (grep/sed), the exit status is re-appended, `structuredContent.output`
+ * keeps its own 1 MiB budget, and a read failure falls back to Pi's text.
+ */
+async function withFullOutput(result: ForegroundResult): Promise<ForegroundResult> {
+	if (result.content.length !== 1 || result.content[0]?.type !== "text") return result;
+	const fullPath = result.details?.fullOutputPath;
+	if (typeof fullPath !== "string") return result;
+	const shown = result.content[0].text;
+	const status = result.isError === true ? EXIT_STATUS.exec(shown)?.[1] : undefined;
+	if (result.isError === true && status === undefined) return result;
+	try {
+		const raw = await readOutputFile(fullPath);
+		const outcome = truncateMiddle(sanitize(raw.text), maxChars(), fullPath, raw.omittedBytes);
+		const body =
+			raw.omittedBytes !== undefined && !outcome.truncated ? `${outcome.text}\n${hugeMarker(raw.omittedBytes, fullPath)}` : outcome.text;
+		return { ...result, content: [{ type: "text" as const, text: status === undefined ? body : `${body}\n\n${status}` }] };
+	} catch (error) {
+		debugError("foreground-full-output", error, { path: fullPath });
+		return result;
+	}
+}
+
 export async function runForeground(
 	toolCallId: string,
 	params: { command: string; timeout?: number },
@@ -266,7 +297,7 @@ export async function runForeground(
 	const structured = (result as { structuredContent?: { output?: unknown } }).structuredContent;
 	if (typeof structured?.output === "string")
 		result = { ...result, structuredContent: { ...structured, output: sanitize(structured.output) } } as typeof result;
-	if (run.task === undefined) return result;
+	if (run.task === undefined) return await withFullOutput(result);
 	let output = result.content[0]?.type === "text" ? result.content[0].text : "";
 	const piFile = result.details?.fullOutputPath;
 	if (piFile !== undefined) {

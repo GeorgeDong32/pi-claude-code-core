@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdirSync, readdirSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { after, afterEach, beforeEach, describe, it, mock } from "node:test";
 
@@ -582,6 +582,105 @@ describe("a foreground bash call that is not promoted", () => {
 		assert.ok(error instanceof Error);
 		assert.match(error.message, /aborted/);
 		assert.equal(procs.all.length, 0);
+	});
+});
+
+describe("a foreground bash call whose output exceeds the model budget", () => {
+	const withTempDir = async (run: (tmp: string) => Promise<void>) => {
+		const tmp = join(root, "tmp-fg-budget");
+		mkdirSync(tmp, { recursive: true });
+		const before = process.env.TMPDIR;
+		process.env.TMPDIR = tmp;
+		try {
+			await run(tmp);
+		} finally {
+			if (before === undefined) delete process.env.TMPDIR;
+			else process.env.TMPDIR = before;
+		}
+	};
+
+	it("shows the head and the tail with a pointer to the kept full-output file", async () => {
+		await withTempDir(async () => {
+			const s = session();
+			const call = s.toolCall("bash", { command: "slow-build" });
+			const proc = await launched();
+			proc.write(Array.from({ length: 6000 }, (_, i) => `row ${i + 1}\n`).join(""));
+			proc.exit(0);
+			const result = await clock.settle(call);
+			const shown = text(result);
+			assert.match(shown, /^row 1\n/);
+			assert.match(shown, /row 6000\n$/);
+			assert.ok(!shown.includes("row 3000\n"), "the middle is gone");
+			assert.match(shown, /\[\.\.\. \d+ chars omitted \(lines \d+-\d+ of 6000\)\. Full output \(6000 lines\): ([^\n]+)\. Use grep -n PATTERN/);
+			const full = /Full output \(6000 lines\): ([^\n]+?)\. Use/.exec(shown)?.[1];
+			assert.ok(full, "the marker names the full output");
+			assert.ok(existsSync(full), "the full-output file is kept for grep and sed");
+			assert.ok(shown.length < 20_000, `within the budget plus the marker: ${String(shown.length)}`);
+		});
+	});
+
+	it("keeps Command exited with code N after its own truncation", async () => {
+		await withTempDir(async () => {
+			const s = session();
+			const call = s.toolCall("bash", { command: "slow-build" });
+			const proc = await launched();
+			proc.write(Array.from({ length: 6000 }, (_, i) => `row ${i + 1}\n`).join(""));
+			proc.exit(7);
+			const result = await clock.settle(call);
+			assert.equal(result.isError, true);
+			const shown = text(result);
+			assert.match(shown, /Command exited with code 7$/);
+			assert.match(shown, /^row 1\n/);
+			assert.match(shown, /row 6000\n\n\nCommand exited with code 7$/);
+		});
+	});
+
+	it("leaves structuredContent.output at its own 1 MiB budget", async () => {
+		await withTempDir(async () => {
+			const s = session();
+			const call = s.toolCall("bash", { command: "slow-build" });
+			const proc = await launched();
+			proc.write(Array.from({ length: 6000 }, (_, i) => `row ${i + 1}\n`).join(""));
+			proc.exit(0);
+			const result = await clock.settle(call);
+			const structured = (result as { structuredContent?: { output: string; truncated: boolean } }).structuredContent;
+			assert.ok(structured, "structuredContent is present");
+			assert.ok(structured.output.length > 20_000, `not cut to the model budget: ${String(structured.output.length)}`);
+			assert.match(structured.output, /^row 1\n/);
+			assert.match(structured.output, /row 6000\n$/);
+		});
+	});
+
+	it("keeps an output under Pi's own truncation limits byte-identical", async () => {
+		const s = session();
+		const call = s.toolCall("bash", { command: "slow-build" });
+		const proc = await launched();
+		const output = Array.from({ length: 1800 }, (_, i) => `row ${i + 1}\n`).join("");
+		proc.write(output);
+		proc.exit(0);
+		assert.equal(text(await clock.settle(call)), output);
+	});
+
+	it("honors CC_CORE_BASH_MAX_CHARS", async () => {
+		await withTempDir(async () => {
+			const before = process.env.CC_CORE_BASH_MAX_CHARS;
+			process.env.CC_CORE_BASH_MAX_CHARS = "300";
+			try {
+				const s = session();
+				const call = s.toolCall("bash", { command: "slow-build" });
+				const proc = await launched();
+				proc.write(Array.from({ length: 2500 }, (_, i) => `row ${i + 1}\n`).join(""));
+				proc.exit(0);
+				const shown = text(await clock.settle(call));
+				assert.ok(shown.length < 1000, `300-char budget plus the marker: ${String(shown.length)}`);
+				assert.match(shown, /^row 1\n/);
+				assert.match(shown, /row 2500\n$/);
+				assert.match(shown, /chars omitted \(lines \d+-\d+ of 2500\)/);
+			} finally {
+				if (before === undefined) delete process.env.CC_CORE_BASH_MAX_CHARS;
+				else process.env.CC_CORE_BASH_MAX_CHARS = before;
+			}
+		});
 	});
 });
 
