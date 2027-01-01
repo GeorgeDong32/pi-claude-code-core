@@ -4,6 +4,9 @@ import { join } from "node:path";
 import { after, afterEach, beforeEach, describe, it } from "node:test";
 import { gunzipSync } from "node:zlib";
 
+import * as fc from "fast-check";
+
+import { sanitize } from "../sanitize.ts";
 import {
 	cleanup,
 	type FakeProcesses,
@@ -37,7 +40,7 @@ const RAW =
 	"50%\r100%\r\n" +
 	"\x1b[1A\x1b[?25lup\x00x\x0bv\x1b[K\n" +
 	"\x1b]8;;http://example.com\x07link\x1b]8;;\x07\n";
-const CLEAN = "red\tcol\nclearedbell\n50%100%\nupxv\nlink";
+const CLEAN = "red\tcol\nclearedbell\n100%\nupxv\nlink";
 
 describe("agent-facing output is stripped", () => {
 	it("TaskOutput returns the output without escape codes or control characters, and the log keeps the raw bytes", async () => {
@@ -105,5 +108,57 @@ describe("agent-facing output is stripped", () => {
 		await clock.advance(100);
 		abort.abort();
 		await assert.rejects(clock.settle(aborted), { message: `${CLEAN}\n\n\nCommand aborted` });
+	});
+});
+
+describe("sanitize folds carriage-return progress bars to the last frame", () => {
+	it("keeps CRLF newlines", () => {
+		assert.equal(sanitize("a\r\nb\r\n"), "a\nb\n");
+	});
+
+	it("keeps the last frame of a carriage-return progress line", () => {
+		assert.equal(sanitize("10%\r50%\r100%\n"), "100%\n");
+	});
+
+	it("skips the trailing empty frame before the newline", () => {
+		assert.equal(sanitize("10%\r50%\r\n"), "50%\n");
+	});
+
+	it("collapses a line of only carriage returns to nothing", () => {
+		assert.equal(sanitize("\r\r\r"), "");
+	});
+
+	it("strips ANSI before folding, so a colored bar keeps its last frame", () => {
+		assert.equal(sanitize("\x1b[32m10%\x1b[0m\r\x1b[32m100%\x1b[0m"), "100%");
+	});
+
+	it("any input comes out without carriage returns or escape sequences, newline count kept", () => {
+		const ansi =
+			/(?:\u001B\][\s\S]*?(?:\u0007|\u001B\u005C|\u009C)|[\u001B\u009B][[\]()#;?]*(?:\d{1,4}(?:[;:]\d{0,4})*)?[\dA-PR-TZcf-nq-uy=><~])/g;
+		const newlines = (value: string) => value.split("\n").length - 1;
+		const pieces = [
+			"a",
+			"10%",
+			"\t",
+			"\r",
+			"\n",
+			"\r\n",
+			"\x1b[31m",
+			"\x1b[0m",
+			"\x1b[2K",
+			"\x9b31m",
+			"\x07",
+			"\x00",
+			"\x1b]8;;x\x07",
+		];
+		fc.assert(
+			fc.property(fc.array(fc.constantFrom(...pieces), { maxLength: 60 }), (parts) => {
+				const input = parts.join("");
+				const out = sanitize(input);
+				assert.ok(!out.includes("\r"), `carriage return survived: ${JSON.stringify(input)}`);
+				assert.ok(!ansi.test(out), `escape sequence survived: ${JSON.stringify(input)}`);
+				assert.equal(newlines(out), newlines(input), `newline count changed: ${JSON.stringify(input)}`);
+			}),
+		);
 	});
 });

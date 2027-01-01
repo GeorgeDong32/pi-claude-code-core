@@ -1,11 +1,11 @@
 // Vendored from gvanderclay/pi-bg-bash v0.2.1 (MIT). Copyright (c) 2026 Gage Vander Clay.
 // What the agent reads of a command's output: no ANSI escape codes and no control
-// characters but newline and tab. Mirrors the pipeline Pi applies to the user's
-// `!` commands (`core/bash-executor.js` in @earendil-works/pi-coding-agent:
-// `sanitizeBinaryOutput(stripAnsi(text)).replace(/\r/g, "")`). Pi does not export
-// these helpers, so this is an own copy of `stripAnsi` (`utils/ansi.js`, derived
-// from the MIT-licensed `ansi-regex` and `strip-ansi` by Sindre Sorhus) and of
-// `sanitizeBinaryOutput` (`utils/shell.js`), as of Pi 0.99.2.
+// characters but newline and tab, with \r progress bars folded to their last
+// frame. The strip+drop mirrors Pi's `!` pipeline (`core/bash-executor.js` in
+// @earendil-works/pi-coding-agent: `sanitizeBinaryOutput(stripAnsi(text)).replace(/\r/g, "")`),
+// extended here with the \r folding. Pi does not export these helpers, so this is
+// an own copy of `stripAnsi` (`utils/ansi.js`, from the MIT `ansi-regex`/`strip-ansi`)
+// and of `sanitizeBinaryOutput` (`utils/shell.js`), as of Pi 0.99.2.
 
 // ansi-regex: OSC sequences (ESC ] ... up to the first ST, which is BEL, ESC \ or
 // 0x9c), then CSI and related: ESC or 8-bit CSI, optional intermediates and
@@ -25,5 +25,13 @@ function sanitizeBinaryOutput(value: string): string {
 }
 
 export function sanitize(text: string): string {
-	return sanitizeBinaryOutput(stripAnsi(text)).replace(/\r/g, "");
+	return sanitizeBinaryOutput(stripAnsi(text))
+		.split("\n")
+		.map((line) => {
+			if (!line.includes("\r")) return line;
+			const frames = line.split("\r");
+			for (let i = frames.length - 1; i >= 0; i--) if (frames[i] !== "") return frames[i];
+			return "";
+		})
+		.join("\n");
 }
