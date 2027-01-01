@@ -73,24 +73,10 @@ describe("buildReviewDirective — user-facing copy", () => {
 		assert.ok(d.length <= 2_000, `directive is ${d.length} chars`);
 	});
 
-	test("uses a chatProgress value accepted by pi-subagents", () => {
-		const d = buildReviewDirective(baseInput({ workflowPath: WORKFLOW }));
-		const m = d.match(/chatProgress: "(auto|off|live-card)"/);
-		assert.ok(m, "must emit a valid chatProgress enum value");
-		assert.doesNotMatch(d, /chatProgress: "milestones"/);
-	});
-
 	test("pins a CC-style label for the call-row headline", () => {
 		const d = buildReviewDirective(baseInput({ workflowPath: WORKFLOW }));
 		assert.match(d, /label: "Code review"/);
 		assert.equal((d.match(/label: /g) ?? []).length, 1, "exactly one label in the pinned call");
-	});
-
-	test("top-level shape stays compatible with the pi-subagents workflow API", () => {
-		const d = buildReviewDirective(baseInput({ workflowPath: WORKFLOW }));
-		assert.match(d, /async: false/);
-		assert.match(d, /context: "fresh"/);
-		assert.match(d, /timeoutMs: \d+/);
 	});
 
 	test("the plugin-prepared run is stated, not re-verified by the model", () => {

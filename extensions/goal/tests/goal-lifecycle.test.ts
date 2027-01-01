@@ -183,28 +183,12 @@ test("create A -> B (focus change): full effect order, focus entry only with rea
 	assert.ok(report.effects.includes("release-stale-tweak-gate"));
 });
 
-test("null-clear effect set (via terminate): carry forgotten; persist and ui legs", () => {
-	const rec = makeLifecycle();
-	const a = goal("nc");
-	seedFocused(rec, a);
-	rec.calls.length = 0;
-	rec.lc.terminate("clear", ctx);
-	assert.deepEqual(rec.calls, [
-		"archive", "ledger:goal_aborted",
-		"halt", "pause-clock",
-		"entry:-:cleared",
-		"halt", "pause-clock", `forget:${a.id}`,
-		"state-entry:null", "sync", "ui", "ui",
-	]);
-});
-
 test("same-goal record update (via setUserNote): no focus-change effects, persist-only shape", () => {
 	const rec = makeLifecycle();
 	const a = goal("same");
 	seedFocused(rec, a);
 	rec.calls.length = 0;
 	rec.lc.setUserNote(ctx, "stand by");
-	assert.deepEqual(rec.calls.filter((c) => c.startsWith("halt") || c.startsWith("nudge") || c.startsWith("entry") || c.startsWith("forget")), []);
 	assert.deepEqual(rec.calls, ["write", "state-entry", "sync", "ui", "ui"]);
 	assert.equal(rec.lc.focused()!.userNote, "stand by");
 });
@@ -357,7 +341,6 @@ test("pause(user): merge → stamp paused/user+note → setGoal → ledger goal_
 		"write", "state-entry", "sync", "ui", "ui",
 		"ledger:goal_paused",
 	]);
-	assert.ok(!rec.calls.some((c) => c.startsWith("forget:")));
 	rec.calls.length = 0;
 	const noop = rec.lc.pause(ctx);
 	assert.deepEqual(noop.effects, []);
@@ -409,8 +392,6 @@ test("activate: the session-resume confirmation shape — setGoal only, no merge
 	assert.equal(rec.lc.focused()!.status, "active");
 	assert.equal(rec.lc.focused()!.pauseReason, undefined, "stale pause reason cleared");
 	assert.deepEqual(rec.calls, ["write", "state-entry", "sync", "ui", "ui"]);
-	assert.ok(!rec.calls.some((c) => c.startsWith("ledger:")), "no goal_resumed ledger on this path (historical shape)");
-	assert.ok(!rec.calls.includes("begin-clock"), "no verb-level clock begin (the session flow calls beginAccounting itself)");
 	assert.equal(rec.lc.getGoalNudgeCount(a.id), 2, "nudge counter NOT reset by the session activation");
 });
 

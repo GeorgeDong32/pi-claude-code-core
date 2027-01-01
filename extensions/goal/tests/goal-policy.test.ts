@@ -40,7 +40,6 @@ test("goal lifecycle creation and completion gates reject unsafe transitions", (
 	assert.equal(isGoalUnfinished(goal({ status: "active" })), true);
 	assert.equal(isGoalUnfinished(goal({ status: "complete" })), false);
 
-
 	assert.deepEqual(validateGoalCompletion({ goal: goal() }), { ok: true });
 	const noGoal = validateGoalCompletion({ goal: null });
 	assert.equal(noGoal.ok, false);
@@ -52,8 +51,6 @@ test("goal lifecycle creation and completion gates reject unsafe transitions", (
 
 	assert.deepEqual(validateGoalCompletion({ goal: goal({ status: "paused", autoContinue: false }) }), { ok: true });
 	assert.match(rejectedMessage(validateGoalCompletion({ goal: goal({ status: "complete", autoContinue: false }) })), /complete/);
-
-	assert.deepEqual(validateGoalCompletion({ goal: goal() }), { ok: true });
 });
 
 test("pause, resume, and clear policy preserve human-owned lifecycle affordances", () => {

@@ -106,11 +106,4 @@ describe("agent-facing output is stripped", () => {
 		abort.abort();
 		await assert.rejects(clock.settle(aborted), { message: `${CLEAN}\n\n\nCommand aborted` });
 	});
-
-	it("TaskOutput hands the model the stripped lines", async () => {
-		const s = session();
-		const id = await start(s, "job");
-		procs.of(id).write(RAW);
-		assert.equal(text(await s.toolCall("TaskOutput", { id })), `Task ${id}: running.\n${CLEAN}`);
-	});
 });

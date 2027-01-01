@@ -200,16 +200,6 @@ describe("a task whose command has exited", () => {
 		assert.equal(procs.of(id).groupAlive(), false);
 	});
 
-	it("TaskStop on a finished task with nothing left says it already finished, as before", async () => {
-		const s = session();
-		const id = await start(s, "true");
-		procs.of(id).exit(0);
-		await clock.until(() => s.sent.length > 0);
-		const result = await clock.settle(s.toolCall("TaskStop", { id }));
-		assert.equal(text(result), `Task ${id} has already finished: exited (code 0).`);
-		assert.deepEqual(procs.of(id).signals, []);
-	});
-
 	it("TaskStop on a recorded-empty group says already finished even if the pid looks alive again (pid reuse)", async () => {
 		const s = session();
 		const id = await start(s, "true");

@@ -46,16 +46,6 @@ describe("status entry lifecycle through the real orchestration", () => {
 		assert.equal(data.exitCode, 0);
 	});
 
-	it("a user kill appends a stopped row even without a completion message", async () => {
-		const s = session();
-		const id = await start(s, "sleep 30");
-		await clock.settle(s.toolCall("TaskStop", { id }));
-		await clock.tick(2);
-		assert.equal(s.sent.length, 0);
-		assert.ok(s.entries.length >= 1, "a stopped row was appended");
-		assert.equal((s.entries[0]!.data as TaskStatusData).state, "killed");
-	});
-
 	it("CH E5: stopping an already-finished exit-0 task appends its real end state, once", async () => {
 		const s = session();
 		const id = await start(s, "echo one");

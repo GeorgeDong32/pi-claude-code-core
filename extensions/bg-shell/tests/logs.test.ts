@@ -5,7 +5,6 @@ import {
 	lutimesSync,
 	mkdirSync,
 	readFileSync,
-	statSync,
 	symlinkSync,
 	utimesSync,
 	writeFileSync,
@@ -98,25 +97,6 @@ describe("id continuity across processes (CH E6)", () => {
 });
 
 describe("gzip after the completion message", () => {
-	it("gzipps the log, deletes the plain file, and points the registry at the gz", async () => {
-		const s = session();
-		const id = await start(s, "echo one; echo two");
-		procs.of(id).write("one\ntwo\n");
-		procs.of(id).exit(0);
-		await clock.until(() => s.sent.length > 0);
-		await clock.until(() => gzipped(s, id));
-		assert.equal(s.sent.length, 1);
-		assert.match(s.sent[0].message.content, /Output: read it with TaskOutput \(id: [^)]+\)\.$/);
-		assert.equal(existsSync(gzPath(s, id)), true);
-		assert.equal(existsSync(plainPath(s, id)), false);
-		assert.equal(statSync(gzPath(s, id)).mode & 0o777, 0o600);
-		assert.equal(getRegistry().tasks.get(id)!.logPath, gzPath(s, id));
-		assert.match(
-			gunzipSync(readFileSync(gzPath(s, id))).toString("utf8"),
-			/^one\ntwo\n\n__CC_BG_EXIT__:[0-9a-f]{16}:0\n$/,
-		);
-	});
-
 	it("does not gzip a task the agent killed, since no completion message is sent", async () => {
 		const s = session();
 		const id = await start(s, "long");

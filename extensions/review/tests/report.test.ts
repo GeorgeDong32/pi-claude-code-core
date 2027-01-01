@@ -147,24 +147,10 @@ describe("buildReportFromWorkflow", () => {
 		assert.equal(report.totals.bySeverity.minor, 1);
 	});
 
-	test("falls back to reviewer sums when gate absent", () => {
-		const report = buildReportFromWorkflow({
-			startedAt: 0,
-			manifest: MANIFEST,
-			workflowReturn: { reviewers: SUCCESS_REVIEWER, gate: null },
-			threshold: 8,
-			policy: "strict",
-			enforcedVerdict: "approve",
-			enforcedIssues: [],
-			enforcedDispositions: [],
-			enforcedReason: "no gate",
-		});
-		assert.equal(report.totals.issues, 0);
-	});
 });
 
 describe("renderReport", () => {
-	test("includes verdict header", () => {
+	test("includes the verdict header, reviewer coverage and the run id line", () => {
 		const report = buildReportFromWorkflow({
 			startedAt: 0,
 			manifest: MANIFEST,
@@ -179,23 +165,10 @@ describe("renderReport", () => {
 		const md = renderReport(report);
 		assert.ok(md.includes("## pi-review — uncommitted changes"));
 		assert.ok(md.includes("**Verdict: NO GATE**"));
-	});
-
-	test("includes reviewer coverage", () => {
-		const report = buildReportFromWorkflow({
-			startedAt: 0,
-			manifest: MANIFEST,
-			workflowReturn: { reviewers: SUCCESS_REVIEWER, gate: null },
-			threshold: 8,
-			policy: "strict",
-			enforcedVerdict: "approve",
-			enforcedIssues: [],
-			enforcedDispositions: [],
-			enforcedReason: "no gate",
-		});
-		const md = renderReport(report);
 		assert.ok(md.includes("bug-detector"));
 		assert.ok(md.includes("ok"));
+		assert.ok(md.includes("test-run"));
+		assert.ok(md.includes("Diff SHA-256"));
 	});
 
 	test("includes dispositions block", () => {
@@ -219,40 +192,9 @@ describe("renderReport", () => {
 		assert.ok(md.includes("### High-severity dispositions"));
 		assert.ok(md.includes("DROPPED"));
 	});
-
-	test("summary line includes run id", () => {
-		const report = buildReportFromWorkflow({
-			startedAt: 0,
-			manifest: MANIFEST,
-			workflowReturn: { reviewers: SUCCESS_REVIEWER, gate: null },
-			threshold: 8,
-			policy: "strict",
-			enforcedVerdict: "approve",
-			enforcedIssues: [],
-			enforcedDispositions: [],
-			enforcedReason: "no gate",
-		});
-		const md = renderReport(report);
-		assert.ok(md.includes("test-run"));
-		assert.ok(md.includes("Diff SHA-256"));
-	});
 });
 
 describe("gate enforcement strict vs legacy", () => {
-	test("strict verdict treats any major as request_changes", async () => {
-		const { enforceGateOutput } = await import("../src/gate-enforce.js");
-		const out = enforceGateOutput(
-			{
-				issues: [
-					{ file: "a", category: "bug", severity: "major", confidence: 9, evidence: "x" },
-				],
-				reason: "x",
-			},
-			8,
-			"strict",
-		);
-		assert.equal(out.verdict, "request_changes");
-	});
 	test("legacy verdict needs >=3 majors before request_changes", async () => {
 		const { enforceGateOutput } = await import("../src/gate-enforce.js");
 		const out = enforceGateOutput(

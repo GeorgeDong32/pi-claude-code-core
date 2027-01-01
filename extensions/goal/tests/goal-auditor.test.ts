@@ -168,9 +168,7 @@ test("AU-T03: cancel during creation — no prompt, dispose exactly once, error 
 			releaseOpen = resolve;
 		}),
 	});
-	await new Promise((r) => setTimeout(r, 5));
 	controller.abort();
-	await new Promise((r) => setTimeout(r, 5));
 	(releaseOpen as ((s: { session: AuditorSession }) => void) | null)?.({ session });
 	const result = await outcome;
 	assert.ok(!result.approved);
@@ -190,7 +188,8 @@ test("AU-T04: cancel during prompt — session.abort called, prompt settles, dis
 		signal: controller.signal,
 		sessionAdapter: async () => ({ session }),
 	});
-	await new Promise((r) => setTimeout(r, 5));
+	const promptDeadline = Date.now() + 2000;
+	while (!log.calls.includes("prompt") && Date.now() < promptDeadline) await new Promise((r) => setTimeout(r, 1));
 	assert.deepEqual(log.calls, ["subscribe", "prompt"]);
 	controller.abort();
 	const result = await outcomePromise;

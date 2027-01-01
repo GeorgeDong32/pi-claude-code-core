@@ -8,7 +8,6 @@ import {
 	formatDuration,
 	formatDurationWords,
 	formatTokenValue,
-	isQuestionLikeToolName,
 	statusLabel,
 	truncateText,
 	type GoalDisplayRecordLike,
@@ -49,15 +48,6 @@ test("goal display helpers derive labels and footer", () => {
 	assert.match(footerStatus(goal), /^goal: running \[2m05s 4.5K\] - === Goal === Objective:/);
 
 	assert.equal(statusLabel({ ...goal, status: "paused", stopReason: "agent" }), "paused (agent)");
-});
-
-test("isQuestionLikeToolName allows dialogue tools but not workhorse tools", () => {
-	for (const name of ["goal_question", "goal_questionnaire", "question", "questionnaire", "ask_user", "clarify_scope", "confirm_choice"]) {
-		assert.equal(isQuestionLikeToolName(name), true, name);
-	}
-	for (const name of ["bash", "read", "grep", "write", "edit", "step_complete", "pause_goal"]) {
-		assert.equal(isQuestionLikeToolName(name), false, name);
-	}
 });
 
 test("formatDurationWords renders spoken-style durations at every scale", () => {

@@ -62,25 +62,29 @@ function runEnd(stopReason: string, errorMessage?: string): unknown {
 
 const PROVIDER_ERROR = "429 quota exceeded: rate limit reached for requests";
 
-async function settle(): Promise<void> {
-	await new Promise((resolve) => setTimeout(resolve, 60));
+const tick = () => new Promise<void>((resolve) => setTimeout(resolve, 5));
+async function settle(f: Fixture, dispatched?: number): Promise<void> {
+	if (dispatched === undefined) return tick();
+	const deadline = Date.now() + 2000;
+	while (f.continuationCount() < dispatched && Date.now() < deadline) await new Promise((resolve) => setTimeout(resolve, 2));
 }
 
 test("BH-R1: two consecutive provider errors pause the goal; no third continuation is queued", async () => {
 	const f = setup();
 	try {
 		diskGoal(f.cwd, "=== Goal ===\nObjective: ship the decoder");
+		const start = f.continuationCount();
 		await f.host.fire("session_start", { reason: "new" }, f.ctx);
-		await settle();
+		await settle(f, start + 1);
 		const baseline = f.continuationCount();
 
 		await f.host.fire("agent_end", runEnd("error", PROVIDER_ERROR), f.ctx);
-		await settle();
+		await settle(f, baseline + 1);
 		assert.equal(f.diskGoal()?.status, "active", "first error must NOT pause the goal");
 		assert.equal(f.continuationCount(), baseline + 1, "first error still re-queues the continuation");
 
 		await f.host.fire("agent_end", runEnd("error", PROVIDER_ERROR), f.ctx);
-		await settle();
+		await settle(f);
 		const paused = f.diskGoal();
 		assert.equal(paused?.status, "paused", "second consecutive error must pause the goal");
 		assert.equal(paused?.autoContinue, false, "paused goal must not auto-continue");
@@ -100,16 +104,17 @@ test("BH-R1: error → success → error does NOT pause (counter resets on non-e
 	const f = setup();
 	try {
 		diskGoal(f.cwd, "=== Goal ===\nObjective: ship the decoder");
+		const start = f.continuationCount();
 		await f.host.fire("session_start", { reason: "new" }, f.ctx);
-		await settle();
+		await settle(f, start + 1);
 		const baseline = f.continuationCount();
 
 		await f.host.fire("agent_end", runEnd("error", PROVIDER_ERROR), f.ctx);
-		await settle();
+		await settle(f, baseline + 1);
 		await f.host.fire("agent_end", runEnd("stop"), f.ctx);
-		await settle();
+		await settle(f, baseline + 2);
 		await f.host.fire("agent_end", runEnd("error", PROVIDER_ERROR), f.ctx);
-		await settle();
+		await settle(f, baseline + 3);
 
 		const goal = f.diskGoal();
 		assert.equal(goal?.status, "active", "an intervening success must reset the consecutive-error count");
@@ -126,12 +131,12 @@ test("BH-R1: a provider-error pause is resumable via /goal resume; the error cou
 	try {
 		diskGoal(f.cwd, "=== Goal ===\nObjective: ship the decoder");
 		await f.host.fire("session_start", { reason: "new" }, f.ctx);
-		await settle();
+		await settle(f);
 
 		await f.host.fire("agent_end", runEnd("error", PROVIDER_ERROR), f.ctx);
-		await settle();
+		await settle(f);
 		await f.host.fire("agent_end", runEnd("error", PROVIDER_ERROR), f.ctx);
-		await settle();
+		await settle(f);
 		assert.equal(f.diskGoal()?.status, "paused");
 
 		const resume = f.host.commands.get("goal-resume");
@@ -145,10 +150,10 @@ test("BH-R1: a provider-error pause is resumable via /goal resume; the error cou
 		assert.equal(resumed?.stopReason, undefined, "resume clears stopReason");
 
 		await f.host.fire("agent_end", runEnd("error", PROVIDER_ERROR), f.ctx);
-		await settle();
+		await settle(f);
 		assert.equal(f.diskGoal()?.status, "active", "one error after resume must not re-pause (counter is fresh)");
 		await f.host.fire("agent_end", runEnd("error", PROVIDER_ERROR), f.ctx);
-		await settle();
+		await settle(f);
 		assert.equal(f.diskGoal()?.status, "paused", "the second consecutive error after resume pauses again");
 		assert.match(f.diskGoal()?.pauseReason ?? "", /^provider error: /);
 	} finally {
@@ -161,11 +166,11 @@ test("BH-R1: the frozen pi-goal-state entry shape is untouched (version 3, same 
 	try {
 		diskGoal(f.cwd, "=== Goal ===\nObjective: ship the decoder");
 		await f.host.fire("session_start", { reason: "new" }, f.ctx);
-		await settle();
+		await settle(f);
 		await f.host.fire("agent_end", runEnd("error", PROVIDER_ERROR), f.ctx);
-		await settle();
+		await settle(f);
 		await f.host.fire("agent_end", runEnd("error", PROVIDER_ERROR), f.ctx);
-		await settle();
+		await settle(f);
 		const entries = f.host.appendEntries.filter((e) => e.type === "pi-goal-state");
 		assert.ok(entries.length > 0, "the pause transition persists a pi-goal-state entry");
 		const last = entries.at(-1)?.data as { version?: number; goal?: { status?: string; pauseReason?: string } };

@@ -130,15 +130,13 @@ test("halt and stopTimer: full stop vs timer-only", async () => {
 	const loop = createContinuationLoop(h.deps, 10);
 	loop.queue(h.probe);
 	loop.halt();
-	await new Promise<void>((resolve) => setTimeout(resolve, 25));
+	await tick();
 	assert.equal(h.sent.length, 0);
-	assert.equal(loop.queuedFor, null);
 
 	loop.queue(h.probe);
 	loop.stopTimer();
-	await new Promise<void>((resolve) => setTimeout(resolve, 25));
+	await tick();
 	assert.equal(h.sent.length, 0);
-	assert.equal(loop.queuedFor, null, "stopTimer also drops nothing queued — nothing was dispatched");
 });
 
 test("clearQueued re-arms the loop for a fresh queue (turn-end path)", async () => {

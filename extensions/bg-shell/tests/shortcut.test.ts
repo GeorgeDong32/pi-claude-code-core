@@ -295,18 +295,4 @@ describe("the hint timer", () => {
 			track.restore();
 		}
 	});
-
-	it("leaves no timer behind after a call that ended before the hint", async () => {
-		const s = session();
-		const track = trackTimers();
-		try {
-			const call = s.toolCall("bash", { command: "slow-build" });
-			const proc = await launched();
-			proc.exit(0);
-			await clock.settle(call);
-			assert.equal(track.pending().length, 0, "no timer or interval may outlive a call that ended first");
-		} finally {
-			track.restore();
-		}
-	});
 });

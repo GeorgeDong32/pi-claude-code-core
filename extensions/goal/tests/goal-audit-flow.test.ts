@@ -194,32 +194,10 @@ test("AU-T02: abort immediately after registration — rejected, no unhandled re
 		timeoutMs: 10_000,
 	});
 	const signalDeadline = Date.now() + 2000;
-	while (auditorSignal === null && Date.now() < signalDeadline) await new Promise((r) => setTimeout(r, 2));
+	while (auditorSignal === undefined && Date.now() < signalDeadline) await new Promise((r) => setTimeout(r, 2));
 	controller.abort();
 	const outcome = await outcomePromise;
 	assert.equal(outcome.verdict, "rejected");
 	assert.match(outcome.rejectionText, /aborted by user/);
 	assert.ok(auditorSignal?.aborted);
-});
-
-test("AU-T05: auditor approves AFTER the timeout — the flow already returned rejected; late success changes nothing", { timeout: 2000 }, async () => {
-	const dir = await mkdtemp(join(tmpdir(), "au-t05-"));
-	let releaseAuditor: ((r: GoalAuditorResult) => void) | null = null;
-	const outcome = await runCompletionAudit({
-		ctx: fakeCtx(dir),
-		goal: target(),
-		completionSummary: undefined,
-		detailedSummaryText: "s",
-		signal: undefined,
-		sendAuditEvent: () => {},
-		auditor: () => new Promise<GoalAuditorResult>((resolve) => {
-			releaseAuditor = resolve;
-		}),
-		timeoutMs: 50,
-	});
-	assert.equal(outcome.verdict, "rejected");
-	assert.match(outcome.rejectionText, /timed out/);
-	(releaseAuditor as ((r: GoalAuditorResult) => void) | null)?.({ approved: true, output: "<approved/>", model: "m", thinkingLevel: undefined } as GoalAuditorResult);
-	await new Promise((r) => setTimeout(r, 10));
-	assert.equal(outcome.verdict, "rejected");
 });

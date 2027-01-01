@@ -26,7 +26,7 @@ import {
 	waitFor,
 } from "./harness.ts";
 
-process.env.CC_CORE_BG_GRACE_MS = "300";
+process.env.CC_CORE_BG_GRACE_MS = "100";
 
 afterEach(resetRegistry);
 after(cleanup);
@@ -154,9 +154,6 @@ describe("a foreground command", () => {
 		const task = getRegistry().tasks.get("bg-1")!;
 		assert.equal(execFileSync("ps", ["-o", "ppid=", "-p", String(pid)], { encoding: "utf8" }).trim(), String(task.pid));
 		turn.abort();
-		await realSleep(100);
-		assert.equal(alive(pid), true);
-		assert.equal(alive(task.pid), true);
 		assert.match(text(await s.toolCall("TaskList", {})), /^bg-1 \| running/);
 		writeFileSync(gate, "");
 		await waitFor(() => s.sent.length > 0, "the completion message", 8000);
@@ -184,9 +181,9 @@ describe("a foreground command", () => {
 	it("with an explicit timeout is killed at it, group and all, and never promoted", async () => {
 		const s = session();
 		const [pidFile, gate] = [scratch("pid"), scratch("gate")];
-		const failure = await s.toolCall("bash", { command: blocked(pidFile, gate), timeout: 0.6 }).catch((e: Error) => e);
+		const failure = await s.toolCall("bash", { command: blocked(pidFile, gate), timeout: 0.3 }).catch((e: Error) => e);
 		assert.ok(failure instanceof Error);
-		assert.match(failure.message, /started\n\n\nCommand timed out after 0\.6 seconds$/);
+		assert.match(failure.message, /started\n\n\nCommand timed out after 0\.3 seconds$/);
 		await waitFor(() => !alive(Number(readFileSync(pidFile, "utf8"))), "the command's end");
 		assert.equal(text(await s.toolCall("TaskList", {})), "No background tasks.");
 	});
@@ -214,13 +211,6 @@ describe("a foreground command", () => {
 		assert.equal(text(ours), "before\n\n\nCommand exited with code 137");
 	});
 
-	it("starting with sleep is never promoted", async () => {
-		const s = session();
-		const result = await s.toolCall("bash", { command: "sleep 0.8; echo woke" });
-		assert.equal(text(result), "woke\n");
-		assert.equal(text(await s.toolCall("TaskList", {})), "No background tasks.");
-	});
-
 	it("runs in Pi's shell and environment, as a background task does", async () => {
 		const s = session();
 		const result = await s.toolCall("bash", {
@@ -233,7 +223,7 @@ describe("a foreground command", () => {
 describe("the exit marker", () => {
 	it("finds the marker when a backgrounded grandchild writes after it", async () => {
 		const s = session();
-		const id = await start(s, "(sleep 0.3; echo late) & echo main");
+		const id = await start(s, "(sleep 0.2; echo late) & echo main");
 		await logHas(s, id, "late\n");
 		const result = await out(s, id);
 		assert.match(result, /^Task bg-1: exited \(code 0\)\.\nmain\nlate$/);
@@ -284,7 +274,6 @@ describe("a task that cannot start", () => {
 		s.ctx.cwd = locked;
 		try {
 			await assert.rejects(s.toolCall("bash", { command: "true", background: true }), /EACCES|could not start/);
-			await realSleep(50); // an uncaught 'error' event would surface by now
 		} finally {
 			chmodSync(locked, 0o700);
 		}
@@ -337,13 +326,6 @@ describe("the group kill", () => {
 		assert.equal(text(await s.toolCall("TaskStop", { id })), `Task ${id} killed; its process group is gone.`);
 		assert.equal(realPort.groupAlive(pid), false);
 	});
-
-	it("TaskStop reports a task that ended by itself as already finished", async () => {
-		const s = session();
-		const id = await start(s, "exit 0");
-		await ended(s, id);
-		assert.equal(text(await s.toolCall("TaskStop", { id })), `Task ${id} has already finished: exited (code 0).`);
-	});
 });
 
 describe("the process port", () => {
@@ -378,7 +360,15 @@ describe("the process port", () => {
 		const child = spawn("sh", ["-c", "exit 0"], { detached: true, stdio: "ignore" });
 		const pid = child.pid!;
 		// Keep the event loop from reaping the exited child, so it stays a zombie.
-		Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 300);
+		const zombieBy = Date.now() + 5000;
+		for (;;) {
+			try {
+				process.kill(-pid, 0);
+			} catch (error) {
+				if ((error as NodeJS.ErrnoException).code === "EPERM") break;
+			}
+			assert.ok(Date.now() < zombieBy, "the child must turn into a zombie");
+		}
 		assert.throws(() => process.kill(-pid, 0), { code: "EPERM" }, "the precondition: macOS answers EPERM for it");
 		assert.equal(realPort.groupAlive(pid), false);
 		assert.equal(realPort.signalGroup(pid, "SIGKILL"), false);

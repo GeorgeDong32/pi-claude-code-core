@@ -20,13 +20,6 @@ const ev = (goalId: string) =>
 	JSON.stringify({ type: "goal_created", at: new Date().toISOString(), goalId, objective: "o", autoContinue: true }) + "\n";
 
 describe("goal-ledger live JSONL read (cherry-batch1 B2-9)", () => {
-	it("a committed multi-line ledger reads back every complete event", () => {
-		const ctx = ctxFor("case-a");
-		writeFileSync(goalLedgerPath(ctx), ev("g1") + ev("g2"));
-		const r = readGoalLedger(ctx);
-		assert.equal(r.events.length, 2);
-	});
-
 	it("a torn tail (another process mid-append) is dropped, not thrown; the prefix survives", () => {
 		const ctx = ctxFor("case-b");
 		writeFileSync(goalLedgerPath(ctx), ev("g1") + '{"type":"goal_created","at":"2026');

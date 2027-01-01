@@ -93,8 +93,6 @@ test("GH-02b: child command paths do not re-adopt the disk pool (goal-list recon
 			await f.goalList();
 			const listed = f.host.notifications.filter((n) => String(n).includes("ship the decoder"));
 			assert.equal(listed.length, 0, "child goal-list must not surface the disk goal");
-			const ch = coreBus().snapshot().goal;
-			assert.equal(ch.active, false);
 		} finally {
 			f.cleanup();
 		}

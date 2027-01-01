@@ -11,7 +11,7 @@ afterEach(() => {
 describe("run-cmd timeout (D-FX-1)", () => {
 	test("timeoutMs kills a hung child: non-zero exit + 'timed out' on stderr, under 2s", async () => {
 		const t0 = Date.now();
-		const r = await defaultRunCmd("sleep", ["10"], { cwd: tmpdir(), timeoutMs: 200 });
+		const r = await defaultRunCmd("sleep", ["10"], { cwd: tmpdir(), timeoutMs: 100 });
 		const elapsed = Date.now() - t0;
 		assert.ok(r.exitCode !== 0, `expected non-zero exit, got ${r.exitCode}`);
 		assert.ok(r.stderr.includes("timed out"), `stderr should note the timeout, got: ${r.stderr}`);
@@ -20,14 +20,14 @@ describe("run-cmd timeout (D-FX-1)", () => {
 
 	test("the win32 timeout path kills the tree and still reports the timeout promptly", async () => {
 		const t0 = Date.now();
-		const r = await defaultRunCmd("sh", ["-c", "sleep 10"], { cwd: tmpdir(), timeoutMs: 150, platform: "win32" });
+		const r = await defaultRunCmd("sh", ["-c", "sleep 10"], { cwd: tmpdir(), timeoutMs: 100, platform: "win32" });
 		const elapsed = Date.now() - t0;
 		assert.equal(r.timedOut, true);
 		assert.ok(elapsed < 3000, `the win32 kill path must not hang, took ${elapsed}ms`);
 	});
 
 	test("timeoutMs does not fire for a child that exits in time", async () => {
-		const r = await defaultRunCmd("sleep", ["0.1"], { cwd: tmpdir(), timeoutMs: 5000 });
+		const r = await defaultRunCmd("sleep", ["0.05"], { cwd: tmpdir(), timeoutMs: 5000 });
 		assert.equal(r.exitCode, 0);
 		assert.ok(!r.stderr.includes("timed out"));
 	});
@@ -35,17 +35,23 @@ describe("run-cmd timeout (D-FX-1)", () => {
 
 describe("run-cmd timeout escalation (T1/T2/T3, SPEC CH 2026-11-15)", () => {
 	function bounded<T>(p: Promise<T>, ms: number, label: string): Promise<T> {
+		let timer: NodeJS.Timeout | undefined;
+		p.then(
+			() => clearTimeout(timer),
+			() => clearTimeout(timer),
+		);
 		return Promise.race([
 			p,
-			new Promise<never>((_, reject) =>
-				setTimeout(() => reject(new Error(`${label}: run-cmd did not resolve within ${ms}ms`)), ms)),
+			new Promise<never>((_, reject) => {
+				timer = setTimeout(() => reject(new Error(`${label}: run-cmd did not resolve within ${ms}ms`)), ms);
+			}),
 		]);
 	}
 
 	test("T1a: SIGTERM-ignoring child is SIGKILLed after the grace and returns bounded", async () => {
 		const t0 = Date.now();
 		const r = await bounded(
-			defaultRunCmd("sh", ["-c", 'trap "" TERM; sleep 30'], { cwd: tmpdir(), timeoutMs: 200 }),
+			defaultRunCmd("sh", ["-c", 'trap "" TERM; sleep 30'], { cwd: tmpdir(), timeoutMs: 100 }),
 			6000,
 			"T1a",
 		);
@@ -61,7 +67,7 @@ describe("run-cmd timeout escalation (T1/T2/T3, SPEC CH 2026-11-15)", () => {
 			// The shell execs into sleep 30 (dies on SIGTERM); the orphaned
 			// `sleep 5` keeps the shared stdout pipe open, so `close` cannot
 			// fire until it exits — unless the adapter drains + destroys.
-			defaultRunCmd("sh", ["-c", "sleep 5 & echo $! >&2; exec sleep 30"], { cwd: tmpdir(), timeoutMs: 200 }),
+			defaultRunCmd("sh", ["-c", "sleep 5 & echo $! >&2; exec sleep 30"], { cwd: tmpdir(), timeoutMs: 100 }),
 			6000,
 			"T1b",
 		);
@@ -79,7 +85,7 @@ describe("run-cmd timeout escalation (T1/T2/T3, SPEC CH 2026-11-15)", () => {
 	test("T2: timer firing after the child already exited resolves with the REAL exit code", async () => {
 		const t0 = Date.now();
 		const r = await bounded(
-			defaultRunCmd("sh", ["-c", "echo hi; sleep 3 & echo $! >&2; exit 0"], { cwd: tmpdir(), timeoutMs: 500 }),
+			defaultRunCmd("sh", ["-c", "echo hi; sleep 3 & echo $! >&2; exit 0"], { cwd: tmpdir(), timeoutMs: 100 }),
 			2500,
 			"T2",
 		);
@@ -111,14 +117,14 @@ describe("run-cmd timeout escalation (T1/T2/T3, SPEC CH 2026-11-15)", () => {
 	});
 
 	test("T3: timeoutMs <= 0 means NO timeout (Node convention)", async () => {
-		const r = await defaultRunCmd("sleep", ["0.3"], { cwd: tmpdir(), timeoutMs: 0 });
-		assert.equal(r.exitCode, 0, `sleep 0.3 must survive a 0 timeout, got ${r.exitCode} (${r.stderr})`);
+		const r = await defaultRunCmd("sleep", ["0.1"], { cwd: tmpdir(), timeoutMs: 0 });
+		assert.equal(r.exitCode, 0, `sleep 0.1 must survive a 0 timeout, got ${r.exitCode} (${r.stderr})`);
 		assert.ok(!r.stderr.includes("timed out"));
 	});
 
 	test("T3: non-finite timeoutMs means NO timeout", async () => {
 		for (const t of [Number.NaN, Number.POSITIVE_INFINITY]) {
-			const r = await defaultRunCmd("sleep", ["0.1"], { cwd: tmpdir(), timeoutMs: t });
+			const r = await defaultRunCmd("sleep", ["0.05"], { cwd: tmpdir(), timeoutMs: t });
 			assert.equal(r.exitCode, 0, `sleep must survive timeoutMs=${t}, got ${r.exitCode} (${r.stderr})`);
 		}
 	});

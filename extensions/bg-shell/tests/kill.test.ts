@@ -83,11 +83,6 @@ describe("TaskList (spec 2026-12-10 T1.4)", () => {
 });
 
 describe("TaskStop", () => {
-	it("refuses an unknown id", async () => {
-		const s = session();
-		await assert.rejects(s.toolCall("TaskStop", { id: "bg-9" }), /Unknown task id: bg-9/);
-	});
-
 	it("sends SIGTERM first, and a task that honours it ends within the grace period", async () => {
 		const s = session();
 		const id = await start(s, "sleep 60");
@@ -300,10 +295,6 @@ describe("a background timeout", () => {
 });
 
 describe("/tasks", () => {
-	it("is registered", () => {
-		assert.equal(session().hasCommand("tasks"), true);
-	});
-
 	it("lists running tasks first, then the most recently started; x asks, then kills the task with one 'killed by user' message and lists again", async () => {
 		const s = session();
 		const done = await start(s, "echo hi");

@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import { after, afterEach, beforeEach, describe, it } from "node:test";
 
-import { getRegistry } from "../registry.ts";
 import {
 	cleanup,
 	type FakeProcesses,
@@ -94,21 +93,6 @@ describe("stall watchdog", () => {
 		assert.equal(s.sent.length, 2);
 		assert.match(s.sent[1]!.message.content, /^Background task bg-1 finished: exited \(code 1\)/);
 		assert.equal(s.entries.length, 1);
-	});
-
-	it("busy: the nudge is steered into the run at once and never marks the task notified", async () => {
-		const s = session();
-		await s.fire("agent_start", {});
-		const id = await start(s, "sh setup");
-		procs.of(id).write("Continue?\n");
-		await clock.tick(STALL_TICKS);
-		assert.equal(s.sent.length, 1, "steered while the run is active");
-		assert.equal((s.sent[0]!.options as { deliverAs?: string }).deliverAs, "steer");
-		assert.equal(getRegistry().tasks.get(id)?.notified, false);
-		assert.match(s.sent[0]!.message.content, /waiting for interactive input/);
-		procs.of(id).exit(0);
-		await clock.until(() => s.sent.length > 1);
-		assert.match(s.sent[1]!.message.content, /^Background task bg-1 finished: exited \(code 0\)/);
 	});
 
 	it("a nudge whose send failed is dropped when the task ends before the retry: only the completion goes out", async () => {

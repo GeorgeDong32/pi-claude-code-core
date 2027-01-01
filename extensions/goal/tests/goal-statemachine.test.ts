@@ -128,7 +128,7 @@ test("ui: focused goal vanishing from disk reconciles to the none snapshot", asy
 	}
 });
 
-test("ui: /goals injects a compact custom message — full prompt to the model, topic kept for display", async () => {
+test("ui: /goals injects a compact custom message — full prompt to the model, topic kept for display (W-C4)", async () => {
 	const f = setup({ ui: true });
 	try {
 		await f.host.fire("session_start", { reason: "new" }, f.ctx);
@@ -142,6 +142,7 @@ test("ui: /goals injects a compact custom message — full prompt to the model, 
 		const text = typeof sent?.message.content === "string" ? sent.message.content : "";
 		assert.match(text, /\[GOAL CONFIRMATION focus=goal\]/);
 		assert.ok(text.includes("ship the retry decoder"));
+		assert.doesNotMatch(text, /sisyphus/i);
 		const details = asRecord(sent?.message.details);
 		assert.equal(details?.kind, "drafting");
 		assert.equal(details?.objective, "ship the retry decoder");
@@ -149,30 +150,6 @@ test("ui: /goals injects a compact custom message — full prompt to the model, 
 		const opts = asRecord(sent?.opts);
 		assert.equal(opts?.triggerTurn, true);
 		assert.equal(opts?.deliverAs, "steer");
-	} finally {
-		f.cleanup();
-	}
-});
-
-test("ui: /sisyphus and /sisyphus-set are gone; /goals injects the single drafting variant of the channel (W-C4)", async () => {
-	const f = setup({ ui: true });
-	try {
-		await f.host.fire("session_start", { reason: "new" }, f.ctx);
-		assert.equal(f.host.commands.has("sisyphus"), false);
-		assert.equal(f.host.commands.has("sisyphus-set"), false);
-		assert.equal(f.host.commands.has("goals"), true);
-		assert.equal(f.host.commands.has("goals-set"), true);
-		f.host.sentMessages.length = 0;
-		await f.host.commands.get("goals")!("ordered retry rollout", f.ctx);
-		const sent = f.host.sentMessages.at(-1);
-		assert.equal(sent?.message.customType, "pi-goal-event");
-		const text = typeof sent?.message.content === "string" ? sent.message.content : "";
-		assert.match(text, /\[GOAL CONFIRMATION focus=goal\]/);
-		assert.doesNotMatch(text, /sisyphus/i);
-		const details = asRecord(sent?.message.details);
-		assert.equal(details?.kind, "drafting");
-		assert.equal(details?.focus, "goal");
-		assert.equal(details?.objective, "ordered retry rollout");
 	} finally {
 		f.cleanup();
 	}

@@ -50,7 +50,7 @@ test("isQuestionLikeToolName allows dialogue tools but not workhorse tools", () 
 	for (const name of [QUESTION_TOOL_NAME, QUESTIONNAIRE_TOOL_NAME, "question", "questionnaire", "ask_user", "clarify_scope", "confirm_choice"]) {
 		assert.equal(isQuestionLikeToolName(name), true, name);
 	}
-	for (const name of ["bash", "read", "write", "edit", "grep", "find", "ls", "pause_goal", "abort_goal"]) {
+	for (const name of ["bash", "read", "write", "edit", "grep", "find", "ls", "step_complete", "pause_goal", "abort_goal"]) {
 		assert.equal(isQuestionLikeToolName(name), false, name);
 	}
 });

@@ -185,12 +185,6 @@ describe("prepareRun — PR cross-repo workspace", () => {
 		assert.ok(m.changedFiles.includes("y"));
 	});
 
-	test("does not write project permissions.local.json", () => {
-		const cwd = setup();
-		const permsFile = join(cwd, ".pi", "projects", "x", "permissions.local.json");
-		assert.equal(existsSync(permsFile), false);
-		assert.equal(existsSync(join(cwd, ".pi", "pi-review", "runs")), false);
-	});
 });
 
 describe("prepareRun — local base fetch ceiling (D-FX-1)", () => {

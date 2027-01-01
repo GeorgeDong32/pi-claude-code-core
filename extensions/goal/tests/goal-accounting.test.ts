@@ -107,15 +107,6 @@ test("GO-T05: preview consumes nothing; repeated previews never accumulate; begi
 	assert.equal(c.settle("g"), 1);
 });
 
-test("GO-T06 (clock): no record fields are touched — the clock owns no persistence", () => {
-	const c = createGoalAccounting({ now: () => 0 });
-	c.begin("g");
-	c.settle("g");
-	c.pause();
-	c.forget("g");
-	assert.ok(true);
-});
-
 
 function setupWiring() {
 	resetCoreBusForTests();

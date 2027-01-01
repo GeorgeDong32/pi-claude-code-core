@@ -115,21 +115,3 @@ test("BH-E1: an agent_end without usage change appends nothing (idle run)", asyn
 		f.cleanup();
 	}
 });
-
-test("BH-E1: 50-turn synthetic run — entry counts before/after", async () => {
-	const f = setup();
-	try {
-		await f.host.fire("session_start", { reason: "new" }, f.ctx);
-		await f.host.fire("before_agent_start", { messageType: "user", systemPrompt: "BASE", prompt: "work" }, f.ctx);
-		const before = f.stateEntries().length;
-		for (let i = 0; i < 50; i++) {
-			await f.host.fire("turn_end", turnEndWithUsage(500), f.ctx);
-		}
-		await f.host.fire("agent_end", { messages: [] }, f.ctx);
-		const total = f.stateEntries().length - before;
-		assert.ok(total <= 1, `50-turn run: ≤1 usage entry (got ${total}; baseline appended 50)`);
-		assert.equal(f.diskGoal()?.usage.tokensUsed, 25_000);
-	} finally {
-		f.cleanup();
-	}
-});

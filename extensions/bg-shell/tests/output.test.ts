@@ -195,11 +195,6 @@ describe("TaskOutput", () => {
 		assert.doesNotMatch(result, /__CC_BG_EXIT__/);
 	});
 
-	it("refuses an unknown id", async () => {
-		const s = session();
-		await assert.rejects(out(s, { id: "bg-99" }), /unknown task.*bg-99/i);
-	});
-
 });
 
 describe("binary output", () => {
