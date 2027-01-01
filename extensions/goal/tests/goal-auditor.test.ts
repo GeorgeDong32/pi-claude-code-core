@@ -225,6 +225,7 @@ test("AU-T06b: unsubscribe throws — dispose still ran first, primary result un
 	});
 	assert.deepEqual(log.calls.filter((c) => c !== "subscribe" && c !== "unsubscribe"), ["prompt", "dispose"]);
 	assert.ok(!result.approved);
+	assert.ok(result.error === undefined, "unsubscribe failure must not become the outcome");
 });
 
 test("AU-T06c: dispose throws — result is still returned, not masked", async () => {

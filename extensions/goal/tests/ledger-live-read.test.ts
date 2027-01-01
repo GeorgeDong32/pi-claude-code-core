@@ -43,11 +43,11 @@ describe("goal-ledger live JSONL read (cherry-batch1 B2-9)", () => {
 
 	it("a symlinked ledger fails closed (empty result + cache drop), never followed", () => {
 		const ctx = ctxFor("case-e");
-		const target = goalLedgerPath(ctx);
-		writeFileSync(target, ev("g1"));
-		rmSync(target);
-		symlinkSync(join(dir, "elsewhere.jsonl"), target);
+		const elsewhere = join(dir, "elsewhere.jsonl");
+		writeFileSync(elsewhere, ev("g9"));
+		symlinkSync(elsewhere, goalLedgerPath(ctx));
 		const r = readGoalLedger(ctx);
 		assert.equal(r.events.length, 0);
+		assert.equal(r.malformed, 0);
 	});
 });
