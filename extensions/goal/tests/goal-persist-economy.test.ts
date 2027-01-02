@@ -71,7 +71,7 @@ test("BH-E1: a real state transition persists immediately, carrying the latest u
 		await f.host.fire("session_start", { reason: "new" }, f.ctx);
 		await f.host.fire("before_agent_start", { messageType: "user", systemPrompt: "BASE", prompt: "work" }, f.ctx);
 		await f.host.fire("turn_end", turnEndWithUsage(2500), f.ctx);
-		await f.host.commands.get("goal-pause")!("", f.ctx as never);
+		await f.host.commands.get("goal")!("pause", f.ctx as never);
 		const paused = f.diskGoal();
 		assert.equal(paused?.status, "paused");
 		assert.equal(paused?.usage.tokensUsed, 2500, "the transition persist carries the un-flushed run usage");

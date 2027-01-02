@@ -30,7 +30,7 @@ function setup(opts: { ui?: boolean; idle?: boolean } = {}): Fixture {
 		cwd,
 		host,
 		ctx,
-		goalList: () => host.commands.get("goal-list")!("", ctx as never),
+		goalList: () => host.commands.get("goal")!("", ctx as never),
 		continuationMessages: () =>
 			host.sentMessages
 				.map((m) => JSON.stringify(m.message))
@@ -84,7 +84,7 @@ test("GH-03: child session never sends a goal continuation (idle ctx, immediate-
 	});
 });
 
-test("GH-02b: child command paths do not re-adopt the disk pool (goal-list reconcile)", async () => {
+test("GH-02b: child command paths do not re-adopt the disk pool (bare /goal reconcile)", async () => {
 	await asChild(async () => {
 		const f = setup({ ui: true });
 		try {

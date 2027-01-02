@@ -59,7 +59,7 @@ export function validateNoDraftingPhase(
 		return { ok: false, message: `${action} REJECTED: a goal confirmation is in progress; finish it (Confirm / Continue Chatting) first.` };
 	}
 	if (phase.tweakDraftingFor !== null) {
-		return { ok: false, message: `${action} REJECTED: a /goal-tweak drafting interview is in progress; apply the tweak or cancel the interview first.` };
+		return { ok: false, message: `${action} REJECTED: a goal tweak drafting interview is in progress; apply the tweak or cancel the interview first.` };
 	}
 	return { ok: true };
 }
@@ -70,7 +70,7 @@ export function validateDraftingInterview(
 ): PolicyValidation {
 	const inTweakInterview = phase.tweakDraftingFor !== null && phase.tweakDraftingFor === phase.focusedId;
 	if (phase.confirmationIntent === null && !inTweakInterview) {
-		return { ok: false, message: `${action} REJECTED: no goal interview is in progress. Ask in plain chat, or start /goal-tweak to open a drafting interview.` };
+		return { ok: false, message: `${action} REJECTED: no goal interview is in progress. Ask in plain chat instead.` };
 	}
 	return { ok: true };
 }
@@ -121,18 +121,14 @@ export function buildAbortedByAgentGoal<T extends GoalPolicyRecordLike>(goal: T,
 }
 
 export function validateResumeGoal(goal: GoalPolicyRecordLike | null): PolicyValidation {
-	if (!goal) return { ok: false, message: "No goal is set. Use /goals to discuss, or /goals-set to start immediately." };
-	if (goal.status === "complete") return { ok: false, message: "Goal is complete. Use /goals to discuss a new one or /goals-set to start immediately." };
+	if (!goal) return { ok: false, message: "No goal is set. Use /goal <topic> to discuss one." };
+	if (goal.status === "complete") return { ok: false, message: "Goal is complete. Use /goal <topic> to discuss a new one." };
 	if (goal.status === "active" && goal.autoContinue) return { ok: false, message: "Goal is already running." };
 	return { ok: true };
 }
 
 export function clearGoalCommandMessage(args: { archived: boolean; wasDrafting: boolean }): string {
 	return args.archived ? "Goal cleared and archived." : args.wasDrafting ? "Drafting cancelled." : "No goal is set.";
-}
-
-export function abortGoalCommandMessage(args: { archived: boolean; wasDrafting: boolean }): string {
-	return args.archived ? "Goal aborted and archived." : args.wasDrafting ? "Drafting cancelled." : "No goal is set.";
 }
 
 export function buildCompletionReport(args: { detailedSummary: string; completionSummary?: string | null; auditorReport?: string | null }): string {

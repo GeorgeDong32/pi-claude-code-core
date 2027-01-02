@@ -13,8 +13,9 @@ import bgShell from "./bg-shell/index.ts";
 import economyExtension from "./economy/index.ts";
 import loopExtension from "./loop/index.ts";
 import { registerCcPanels } from "./ui/cc-panels.ts";
+import { createCorePanelRegistry, registerCorePanelCommand, type CorePanelRegistry } from "./core-panel.ts";
 
-type ModuleFactory = (pi: ExtensionAPI) => void | Promise<void>;
+type ModuleFactory = (pi: ExtensionAPI, corePanel: CorePanelRegistry) => void | Promise<void>;
 
 const moduleFactories: ModuleFactory[] = [
 	function busExtension() {
@@ -23,9 +24,13 @@ const moduleFactories: ModuleFactory[] = [
 	permissionModesExtension,
 	effortExtension,
 	loopExtension,
-	goalExtension,
+	function goalModule(pi, corePanel) {
+		goalExtension(pi, {}, corePanel);
+	},
 	reviewExtension,
-	createRulesExtension(),
+	function rulesExtension(pi, corePanel) {
+		createRulesExtension({ corePanel })(pi);
+	},
 	protectedWritesExtension,
 	notesExtension,
 	registerBuiltinRuleFamilies,
@@ -38,7 +43,9 @@ const moduleFactories: ModuleFactory[] = [
 ];
 
 export default async function coreExtension(pi: ExtensionAPI): Promise<void> {
+	const corePanel = createCorePanelRegistry();
 	for (const factory of moduleFactories) {
-		await factory(pi);
+		await factory(pi, corePanel);
 	}
+	registerCorePanelCommand(pi, corePanel);
 }

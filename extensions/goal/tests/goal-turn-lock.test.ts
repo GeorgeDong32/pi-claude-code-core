@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 
 import goalExtension from "../goal.ts";
+import type { GoalCommands } from "../goal-commands.ts";
 import { FakeHost } from "../../../test/contracts/fake-host.ts";
 import { writeActiveGoalFile } from "../storage/goal-files.ts";
 import { createGoal } from "../goal-record.ts";
@@ -34,13 +35,14 @@ async function setupActiveGoal(opts: { auditor?: unknown } = {}) {
 	resetCoreBusForTests();
 	const cwd = mkdtempSync(path.join(tmpdir(), "pi-goal-lock-"));
 	const host = new FakeHost();
-	goalExtension(host.asPi(), (opts.auditor ? { auditor: opts.auditor as never } : {}) as never);
+	let commands: GoalCommands | undefined;
+	goalExtension(host.asPi(), { ...(opts.auditor ? { auditor: opts.auditor as never } : {}), onCommands: (c: GoalCommands) => { commands = c; } } as never);
 	const ctx = host.makeCtx({ cwd, ui: true, idle: true });
 	const cleanup = () => rmSync(cwd, { recursive: true, force: true });
 	writeActiveGoalFile({ cwd }, createGoal({ objective: "=== Goal ===\nObjective: ship the decoder", autoContinue: true }, Date.UTC(2026, 9, 8)));
 	await host.fire("session_start", { reason: "new" }, ctx);
 	await host.fire("turn_start", {}, ctx);
-	const f = { cwd, host, ctx, cleanup };
+	const f = { cwd, host, ctx, cleanup, commands: commands! };
 	const busGoal = coreBus().snapshot().goal;
 	assert.equal(busGoal.active, true, "fixture must reach an active focused goal");
 	return f;
@@ -171,10 +173,10 @@ test("L3b: abort_goal SUCCESS locks the turn", async () => {
 	}
 });
 
-test("L3c: apply_goal_tweak SUCCESS (after /goal-tweak drafting) locks the turn", async () => {
+test("L3c: apply_goal_tweak SUCCESS (after a tweak drafting interview) locks the turn", async () => {
 	const f = await setupActiveGoal();
 	try {
-		await f.host.commands.get("goal-tweak")!("", f.ctx as never);
+		await f.commands.startGoalTweakDrafting("", f.ctx as never);
 		const res = await f.host.tools.get("apply_goal_tweak")!.execute(
 			"t-tweak",
 			{ newObjective: "=== Goal ===\nObjective: ship the decoder v2", changeSummary: "scope narrowed" },

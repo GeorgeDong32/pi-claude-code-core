@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 
 import goalExtension from "../goal.ts";
+import type { GoalCommands } from "../goal-commands.ts";
 import { FakeHost } from "../../../test/contracts/fake-host.ts";
 import { writeActiveGoalFile } from "../storage/goal-files.ts";
 import { createGoal } from "../goal-record.ts";
@@ -27,9 +28,10 @@ function setup(cwd?: string) {
 	resetCoreBusForTests();
 	const dir = cwd ?? mkdtempSync(path.join(tmpdir(), "pi-goal-diet-"));
 	const host = new FakeHost();
-	goalExtension(host.asPi());
+	let commands: GoalCommands | undefined;
+	goalExtension(host.asPi(), { onCommands: (c: GoalCommands) => { commands = c; } });
 	const ctx = host.makeCtx({ cwd: dir, ui: true });
-	return { host, ctx, cwd: dir, cleanup: () => rmSync(dir, { recursive: true, force: true }) };
+	return { host, ctx, cwd: dir, commands: commands!, cleanup: () => rmSync(dir, { recursive: true, force: true }) };
 }
 
 async function command(f: ReturnType<typeof setup>, name: string, args: string): Promise<void> {
@@ -77,18 +79,18 @@ test("declared set: identical with no goal, after a draft start, with an active 
 		assert.equal(declared(f.host), factory, "session_start");
 		await command(f, "goal", "fix the bug");
 		assert.equal(declared(f.host), factory, "draft start");
-		await command(f, "goal-clear", "start over");
+		await command(f, "goal", "clear start over");
 
 		writeActiveGoalFile({ cwd: f.cwd }, createGoal({ objective: "=== Goal ===\nObjective: ship the decoder", autoContinue: true }, Date.UTC(2026, 10, 27)));
 		await f.host.fire("session_start", { reason: "new" }, f.ctx);
 		assert.equal(declared(f.host), factory, "active goal focused");
-		await command(f, "goal-pause", "waiting on a credential");
+		await command(f, "goal", "pause waiting on a credential");
 		assert.equal(declared(f.host), factory, "paused");
-		await command(f, "goal-resume", "");
+		await command(f, "goal", "resume");
 		assert.equal(declared(f.host), factory, "resumed");
-		await command(f, "goal-tweak", "narrow the scope");
+		await f.commands.startGoalTweakDrafting("narrow the scope", f.ctx as never);
 		assert.equal(declared(f.host), factory, "tweak interview");
-		await command(f, "goal-clear", "done here");
+		await command(f, "goal", "clear done here");
 		assert.equal(declared(f.host), factory, "cleared");
 	} finally {
 		f.cleanup();
@@ -101,7 +103,7 @@ test("gates: lifecycle verbs are refused during a drafting interview and allowed
 	assert.equal(validateNoDraftingPhase({ confirmationIntent: {}, tweakDraftingFor: null }, "pause_goal").ok, false);
 	const tweak = validateNoDraftingPhase({ confirmationIntent: null, tweakDraftingFor: "g1" }, "abort_goal");
 	assert.equal(tweak.ok, false);
-	assert.ok(!tweak.ok && /\/goal-tweak drafting interview/.test(tweak.message));
+	assert.ok(!tweak.ok && /goal tweak drafting interview/.test(tweak.message));
 
 	const f = setup();
 	try {

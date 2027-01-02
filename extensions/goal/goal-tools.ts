@@ -93,7 +93,7 @@ pi.registerTool(defineTool({
 			? `\nGoal actions run from codemode scripts: if evidence proves the objective is satisfied, call tools.update_goal({status: "complete", completionSummary});${pauseClause} if the user abandons it or it is obsolete/unsafe, call tools.abort_goal({reason}) and stop. For file or shell work, use the normal work tools directly (write/read/bash/edit); do not call get_goal repeatedly just to look for tools.`
 			: "";
 		const text = view
-			? `${detailedSummary(view)}${lifecycleHint}${nudge}${otherCount > 0 ? `\nOther open goals: ${otherCount} (human can run /goal-list or /goal-focus)` : ""}`
+			? `${detailedSummary(view)}${lifecycleHint}${nudge}${otherCount > 0 ? `\nOther open goals: ${otherCount} (human can run /goal resume to refocus)` : ""}`
 			: openGoals().length > 0
 				? buildUnfocusedOpenGoalsSummary(openGoals().length)
 				: detailedSummary(null);
@@ -114,7 +114,7 @@ pi.registerTool(defineTool({
 	name: PROPOSE_DRAFT_TOOL_NAME,
 	label: "Propose Goal Draft",
 	exposure: "codemode" as const,
-	description: "Propose the goal draft in a /goals discussion (Confirm creates it; Continue Chatting refines).",
+	description: "Propose the goal draft in a /goal <topic> discussion (Confirm creates it; Continue Chatting refines).",
 	parameters: Type.Object({
 		objective: Type.String({ description: "Full goal text (the === Goal === block: objective, success criteria, boundaries, constraints, if blocked)." }),
 		autoContinue: Type.Optional(Type.Boolean({ description: "Keep sending continuation prompts until complete (default true)." })),
@@ -310,10 +310,10 @@ pi.registerTool(defineTool({
 	name: "pause_goal",
 	label: "Pause Goal",
 	exposure: "codemode" as const,
-	description: "Pause the active pi goal with a concrete blocker reason; the user resumes via /goal-resume.",
+	description: "Pause the active pi goal with a concrete blocker reason; the user resumes via /goal resume.",
 	parameters: Type.Object({
 		reason: Type.String({ description: "One-sentence concrete blocker description. Plain language, not an apology." }),
-		suggestedAction: Type.Optional(Type.String({ description: "Optional concrete suggestion for how the user can unblock (e.g. command to run, value to provide, /goal-tweak hint)." })),
+		suggestedAction: Type.Optional(Type.String({ description: "Optional concrete suggestion for how the user can unblock (e.g. command to run, value to provide)." })),
 	}),
 	executionMode: "sequential",
 	async execute(_toolCallId, params, _signal, _onUpdate, ctx) {
@@ -337,13 +337,13 @@ pi.registerTool(defineTool({
 
 		const suggestionLine = suggested ? `\nSuggested: ${truncateText(suggested, 160)}` : "";
 		uiNotify(ctx, 
-			`Goal paused by agent.\nReason: ${truncateText(reason, 200)}${suggestionLine}\n\nUse /goal-resume to continue, /goal-tweak to revise, or /goal-clear to abandon.`,
+			`Goal paused by agent.\nReason: ${truncateText(reason, 200)}${suggestionLine}\n\nUse /goal resume to continue or /goal clear to abandon.`,
 			"warning",
 		);
 		return {
 			content: [{
 				type: "text",
-				text: `Goal paused. Reason: ${reason}${suggested ? `\nSuggested: ${suggested}` : ""}\nWaiting for user to /goal-resume, /goal-tweak, or /goal-clear. Stop now; do not start another tool call.`,
+				text: `Goal paused. Reason: ${reason}${suggested ? `\nSuggested: ${suggested}` : ""}\nWaiting for user to /goal resume or /goal clear. Stop now; do not start another tool call.`,
 			}],
 			details: goalDetails(lifecycle.focused(), "paused"),
 			terminate: true,
@@ -414,7 +414,7 @@ pi.registerTool(defineTool({
 	name: TWEAK_APPLY_TOOL_NAME,
 	label: "Apply Goal Tweak",
 	exposure: "codemode" as const,
-	description: "Atomically apply a /goal-tweak revision to the active goal (only during a /goal-tweak interview).",
+	description: "Atomically apply a tweak revision to the active goal (only during a tweak drafting interview).",
 	parameters: Type.Object({
 		newObjective: Type.String({ description: "The complete revised objective text." }),
 		changeSummary: Type.String({ description: "One-sentence description of what was changed (used in UI notification and tweak log)." }),
@@ -433,9 +433,9 @@ pi.registerTool(defineTool({
 			return {
 				content: [{
 					type: "text",
-					text: "apply_goal_tweak REJECTED: no /goal-tweak drafting flow is active for this goal. " +
-						"This tool can only be called during a /goal-tweak drafting interview that the user initiated. " +
-						"If you want to change the goal, ask the user to run /goal-tweak.",
+					text: "apply_goal_tweak REJECTED: no tweak drafting flow is active for this goal. " +
+						"This tool can only be called during a tweak drafting interview that the user initiated. " +
+						"If you want to change the goal, ask the user to run /goal clear and /goal <topic> again.",
 				}],
 				details: goalDetails(lifecycle.focused()),
 			};

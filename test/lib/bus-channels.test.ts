@@ -21,7 +21,7 @@ function snapshotFromGlobal(): Record<string, unknown> {
 }
 
 describe("P2-BUS-02 goal/review channels", () => {
-	it("goal: restored focused goal publishes active; /goal-pause flips paused", async () => {
+	it("goal: restored focused goal publishes active; /goal pause flips paused", async () => {
 		const goalRecord = normalizeGoalRecord({ objective: "ship the core", status: "active" });
 		expect(goalRecord).not.toBeNull();
 
@@ -49,17 +49,15 @@ describe("P2-BUS-02 goal/review channels", () => {
 		expect(snap.goal.paused).toBe(false);
 		expect(snap.goal.summary).toContain("ship the core");
 
-		const pause = host.commands.get("goal-pause");
+		const pause = host.commands.get("goal");
 		expect(pause).toBeDefined();
-		await pause?.("", ctx);
+		await pause?.("pause", ctx);
 
 		snap = snapshotFromGlobal() as unknown as { goal: GoalChannel };
 		expect(snap.goal.active).toBe(true);
 		expect(snap.goal.paused).toBe(true);
 
-		const resume = host.commands.get("goal-resume");
-		expect(resume).toBeDefined();
-		await resume?.("", ctx);
+		await pause?.("resume", ctx);
 		snap = snapshotFromGlobal() as unknown as { goal: GoalChannel };
 		expect(snap.goal.active).toBe(true);
 		expect(snap.goal.paused).toBe(false);

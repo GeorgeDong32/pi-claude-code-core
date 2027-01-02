@@ -155,7 +155,7 @@ test("persisted record and bus widget snapshot carry costUsed", async () => {
 		await f.host.fire("agent_end", { messages: [] }, f.ctx);
 		const updated = await activeGoal(f);
 		assert.ok(updated && Math.abs(updated.usage.costUsed - 2.5) < 1e-9);
-		await f.host.commands.get("goal-list")!("", f.ctx as never);
+		await f.host.commands.get("goal")!("", f.ctx as never);
 		const widget = (coreBus().snapshot().goal as { widget?: { goal?: { costUsed?: number; tokensUsed?: number } } }).widget?.goal;
 		assert.ok(widget, "focused goal widget present after refresh");
 		assert.ok(widget && typeof widget.costUsed === "number" && Math.abs(widget.costUsed - 2.5) < 1e-9);

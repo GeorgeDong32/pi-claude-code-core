@@ -66,7 +66,7 @@ export function goalSelectorLabel(goal: GoalRecord, focusedGoalId: string | null
 
 export function buildGoalListText(pool: ReadonlyMap<string, GoalRecord>, focusedGoalId: string | null): string {
 	const open = openGoalsFromPool(pool);
-	if (open.length === 0) return "No open goals. Use /goals <topic> to discuss, or /goals-set <objective> to start immediately.";
+	if (open.length === 0) return "No open goals. Use /goal <topic> to discuss one.";
 	const lines = [`Open goals: ${open.length}`, ""];
 	for (const goal of open) {
 		const focused = goal.id === focusedGoalId ? "*" : " ";
@@ -81,7 +81,7 @@ export function buildGoalListText(pool: ReadonlyMap<string, GoalRecord>, focused
 }
 
 export function buildUnfocusedOpenGoalsSummary(openGoalCount: number): string {
-	return `No goal is focused in this session. ${openGoalCount} open goal${openGoalCount === 1 ? "" : "s"} exist in .pi/goals. Use /goal-focus to choose the session focus before doing goal work.`;
+	return `No goal is focused in this session. ${openGoalCount} open goal${openGoalCount === 1 ? "" : "s"} exist in .pi/goals. Use /goal resume to choose the session focus before doing goal work.`;
 }
 
 export function mergeFocusedGoalWithDisk(args: { memoryGoal: GoalRecord; diskGoal: GoalRecord }): GoalRecord {

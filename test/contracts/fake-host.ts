@@ -88,6 +88,7 @@ export function restoreEnv(snapshot: Record<string, string | undefined>): void {
 export class FakeHost {
 	readonly handlers = new Map<string, Handler[]>();
 	readonly commands = new Map<string, CommandHandler>();
+	readonly commandDefs = new Map<string, { handler: CommandHandler; getArgumentCompletions?: (prefix: string) => unknown }>();
 	readonly shortcuts = new Map<string, Handler>();
 	readonly tools = new Map<string, { name: string; parameters?: unknown; execute: (...args: any[]) => Promise<unknown> }>();
 	readonly flags: Record<string, boolean | string | undefined> = {};
@@ -154,8 +155,9 @@ export class FakeHost {
 				list.push(handler);
 				host.handlers.set(event, list);
 			},
-			registerCommand(name: string, def: { handler: CommandHandler }) {
+			registerCommand(name: string, def: { handler: CommandHandler; getArgumentCompletions?: (prefix: string) => unknown }) {
 				host.commands.set(name, def.handler);
+				host.commandDefs.set(name, def);
 			},
 			registerShortcut(key: string, def: { handler: Handler }) {
 				host.shortcuts.set(key, def.handler);

@@ -51,6 +51,7 @@ import type { CommitReason, PrecomputedSnapshot, ProjectedEntry } from "./types.
 import type { Api, Model } from "@earendil-works/pi-ai";
 import type { CompressedRegionView } from "./ledger/types.ts";
 import { hostSettingsManager } from "./host-settings.ts";
+import { registerCoreSection, registerCoreSubcommand, type CorePanelRegistry } from "../core-panel.ts";
 import { coreAgentDir } from "../../lib/agent-dir.ts";
 type CompressedRegionViewLike = CompressedRegionView;
 
@@ -65,7 +66,7 @@ const RECONCILE_EVENTS = [
 	"session_shutdown",
 ] as const;
 
-export default function compactionController(pi: ExtensionAPI): void {
+export default function compactionController(pi: ExtensionAPI, corePanel: CorePanelRegistry): void {
 	let settings: CompactionSettings = DEFAULT_COMPACTION_CORE_SETTINGS;
 	let runtime = new SessionRuntime({
 		settings,
@@ -83,7 +84,7 @@ export default function compactionController(pi: ExtensionAPI): void {
 	const growthSamples: number[] = [];
 	let growthModel: string | undefined;
 	let tokensAtComputeStart: number | undefined;
-	/** `/smart-compact now`: commit the next ready summary at the first safe apply point. */
+	/** `/core compact now`: commit the next ready summary at the first safe apply point. */
 	let commitAsap = false;
 	/** The model before a mid-session switch; preferred for the next summary when it still fits the context. */
 	let previousSessionModel: Model<Api> | undefined;
@@ -1103,87 +1104,108 @@ export default function compactionController(pi: ExtensionAPI): void {
 		}
 	}) as never);
 
-	pi.registerCommand("smart-compact" as never, {
-		description: "Smart Compaction controller: bare = status; 'mode <off|shadow|on>'; 'now' = summarize in the background and commit at the next safe boundary",
-		getArgumentCompletions: (prefix: string) => {
-			const value = prefix.trimStart();
-			const tokens = value.split(/\s+/).filter(Boolean);
-			const trailing = /\s$/.test(value);
-			if (tokens.length === 0 || (tokens.length === 1 && !trailing)) {
-				const first = tokens[0] ?? "";
-				return ["status", "mode", "now"].filter((t) => t.startsWith(first)).map((t) => ({ value: t, label: t }));
-			}
-			if (tokens[0] === "mode" && tokens.length <= 2 && (tokens.length === 1 || !trailing)) {
-				const second = trailing ? "" : tokens[1] ?? "";
-				return ["off", "shadow", "on"]
-					.filter((t) => t.startsWith(second))
-					.map((t) => ({ value: `mode ${t}`, label: t }));
-			}
-			return null;
-		},
-		handler: async (args: string, ctx: ExtensionContext) => {
-			try {
-				const sub = args.trim().split(/\s+/)[0] ?? "";
-				if (sub === "now") {
-					if (resolvedMode !== "on") {
-						notifyUser(ctx, `compaction is ${resolvedMode}; /smart-compact mode on first`);
-						return;
-					}
-					const decision = onDemandComputeDecision({ phase: runtime.state.phase, degraded: runtime.degraded, inFlight: inFlight !== null });
-					if (decision.action === "cannot") {
-						notifyUser(ctx, decision.message);
-						return;
-					}
-					if ((decision.action === "start" || decision.action === "restart") && !launchCompute(ctx, undefined, true)) {
-						notifyUser(ctx, `could not start (controller is ${runtime.state.phase})`);
-						return;
-					}
-					commitAsap = true;
+	const compactCompletions = (prefix: string) => {
+		const value = prefix.trimStart();
+		const tokens = value.split(/\s+/).filter(Boolean);
+		const trailing = /\s$/.test(value);
+		if (tokens.length === 0 || (tokens.length === 1 && !trailing)) {
+			const first = tokens[0] ?? "";
+			return ["status", "mode", "now"].filter((t) => t.startsWith(first)).map((t) => ({ value: t, label: t }));
+		}
+		if (tokens[0] === "mode" && tokens.length <= 2 && (tokens.length === 1 || !trailing)) {
+			const second = trailing ? "" : tokens[1] ?? "";
+			return ["off", "shadow", "on"]
+				.filter((t) => t.startsWith(second))
+				.map((t) => ({ value: `mode ${t}`, label: t }));
+		}
+		return null;
+	};
+
+	const compactHandler = async (args: string, ctx: ExtensionContext) => {
+		try {
+			const sub = args.trim().split(/\s+/)[0] ?? "";
+			if (sub === "now") {
+				if (resolvedMode !== "on") {
+					notifyUser(ctx, `compaction is ${resolvedMode}; /core compact mode on first`);
+					return;
+				}
+				const decision = onDemandComputeDecision({ phase: runtime.state.phase, degraded: runtime.degraded, inFlight: inFlight !== null });
+				if (decision.action === "cannot") {
 					notifyUser(ctx, decision.message);
 					return;
 				}
-				if (sub === "mode") {
-					const value = args.trim().split(/\s+/)[1] ?? "";
-					if (value !== "off" && value !== "shadow" && value !== "on") {
-						notifyUser(ctx, "usage: /smart-compact mode <off|shadow|on>");
-						return;
-					}
-					const settingsPath = join(agentDirOf(ctx), "core-compaction.json");
-					const current = readJson<{ mode?: string }>(settingsPath, {});
-					writeJsonAtomic(settingsPath, { ...current, mode: value });
-					reloadSettings(ctx);
-					notifyUser(ctx, `compaction mode → ${resolvedMode}`);
+				if ((decision.action === "start" || decision.action === "restart") && !launchCompute(ctx, undefined, true)) {
+					notifyUser(ctx, `could not start (controller is ${runtime.state.phase})`);
 					return;
 				}
-				const { tn, keep } = thresholdOf(ctx);
-				const tokens = pressureOf(ctx);
-				const plan = windowPlanFor(ctx, tn, keep);
-				const ratios = policyFor(plan, tn ?? 1);
-				const feasibility = tn === null ? null : jointFeasibility({
-					tn,
-					keepRecentTokens: keep,
-					summaryTokenEstimate: settings.summaryTokenEstimate,
-					precomputeRatio: ratios?.precomputeRatio ?? settings.precomputeRatio,
-					applyRatio: ratios?.applyRatio ?? settings.applyRatio,
-					targetPostRatio: settings.targetPostRatio,
-				});
-				const lines = [
-					`mode: ${resolvedMode}${settings.mode !== resolvedMode ? ` (configured ${settings.mode})` : ""}`,
-					`T_n: ${tn ?? "unknown"}${feasibility && !feasibility.feasible ? ` — INFEASIBLE (need T_n ≥ ${Math.ceil(feasibility.neededTn)})` : ""}`,
-					`P: ${tokens !== null && tn ? (tokens / tn).toFixed(3) : "unknown"}`,
-					plan
-						? `commitWindow auto: start ${Math.round(plan.startTokens)} · window ${Math.round(plan.windowTokens)} · force ${Math.round(plan.forceTokens)} (growth p90 ${Math.round(plan.growthTokens)}, ${growthSamples.length} samples)`
-						: `commitWindow ${settings.commitWindow}${settings.commitWindow === "auto" ? " (plan infeasible or no T_n — static ratios apply)" : ""}`,
-					`state: ${runtime.state.phase}`,
-					`last outcome: ${runtime.state.lastOutcome ? `${runtime.state.lastOutcome.outcome}${runtime.state.lastOutcome.reason ? ` (${runtime.state.lastOutcome.reason})` : ""}` : "none"}`,
-					`cooldown: ${runtime.state.refusedCooldownTurns} turns · gap: ${runtime.state.precomputeGapTurns} · degraded: ${runtime.degraded}`,
-				];
-				notifyUser(ctx, lines.join("\n"));
-			} catch {
-				notifyUser(ctx, "compaction: status unavailable");
+				commitAsap = true;
+				notifyUser(ctx, decision.message);
+				return;
 			}
-		},
-	} as never);
+			if (sub === "mode") {
+				const value = args.trim().split(/\s+/)[1] ?? "";
+				if (value !== "off" && value !== "shadow" && value !== "on") {
+					notifyUser(ctx, "usage: /core compact mode <off|shadow|on>");
+					return;
+				}
+				const settingsPath = join(agentDirOf(ctx), "core-compaction.json");
+				const current = readJson<{ mode?: string }>(settingsPath, {});
+				writeJsonAtomic(settingsPath, { ...current, mode: value });
+				reloadSettings(ctx);
+				notifyUser(ctx, `compaction mode → ${resolvedMode}`);
+				return;
+			}
+			const { tn, keep } = thresholdOf(ctx);
+			const tokens = pressureOf(ctx);
+			const plan = windowPlanFor(ctx, tn, keep);
+			const ratios = policyFor(plan, tn ?? 1);
+			const feasibility = tn === null ? null : jointFeasibility({
+				tn,
+				keepRecentTokens: keep,
+				summaryTokenEstimate: settings.summaryTokenEstimate,
+				precomputeRatio: ratios?.precomputeRatio ?? settings.precomputeRatio,
+				applyRatio: ratios?.applyRatio ?? settings.applyRatio,
+				targetPostRatio: settings.targetPostRatio,
+			});
+			const lines = [
+				`mode: ${resolvedMode}${settings.mode !== resolvedMode ? ` (configured ${settings.mode})` : ""}`,
+				`T_n: ${tn ?? "unknown"}${feasibility && !feasibility.feasible ? ` — INFEASIBLE (need T_n ≥ ${Math.ceil(feasibility.neededTn)})` : ""}`,
+				`P: ${tokens !== null && tn ? (tokens / tn).toFixed(3) : "unknown"}`,
+				plan
+					? `commitWindow auto: start ${Math.round(plan.startTokens)} · window ${Math.round(plan.windowTokens)} · force ${Math.round(plan.forceTokens)} (growth p90 ${Math.round(plan.growthTokens)}, ${growthSamples.length} samples)`
+					: `commitWindow ${settings.commitWindow}${settings.commitWindow === "auto" ? " (plan infeasible or no T_n — static ratios apply)" : ""}`,
+				`state: ${runtime.state.phase}`,
+				`last outcome: ${runtime.state.lastOutcome ? `${runtime.state.lastOutcome.outcome}${runtime.state.lastOutcome.reason ? ` (${runtime.state.lastOutcome.reason})` : ""}` : "none"}`,
+				`cooldown: ${runtime.state.refusedCooldownTurns} turns · gap: ${runtime.state.precomputeGapTurns} · degraded: ${runtime.degraded}`,
+			];
+			notifyUser(ctx, lines.join("\n"));
+		} catch {
+			notifyUser(ctx, "compaction: status unavailable");
+		}
+	};
+
+	registerCoreSubcommand(corePanel, "compact", {
+		description: "Smart Compaction controller: bare = status; 'mode <off|shadow|on>'; 'now' = summarize in the background and commit at the next safe boundary",
+		completions: compactCompletions,
+		handler: compactHandler,
+	});
+	registerCoreSection(corePanel, {
+		id: "compaction",
+		title: "Smart compaction",
+		label: () => `Smart compaction: ${resolvedMode}`,
+		items: [
+			{ label: "Status", run: (args, ctx) => compactHandler(args, ctx) },
+			{ label: "Compact now", run: (_args, ctx) => compactHandler("now", ctx) },
+			{
+				label: () => `Mode: ${resolvedMode}`,
+				run: async (_args, ctx) => {
+					if (!ctx.hasUI || typeof ctx.ui.select !== "function") return;
+					const pick = await ctx.ui.select("Compaction mode", ["off", "shadow", "on"]);
+					if (pick) await compactHandler(`mode ${pick}`, ctx);
+				},
+			},
+		],
+	});
 }
 
 function notifyUser(ctx: ExtensionContext, message: string): void {

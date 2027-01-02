@@ -45,7 +45,7 @@ export function validateGoalDraftProposal(input: DraftProposalInput): DraftPropo
 	if (input.intent === null) {
 		return {
 			ok: false,
-			message: "propose_goal_draft REJECTED: no /goals intent discussion is in progress. Tell the user to invoke /goals <topic> first, or use /goals-set <objective> for immediate creation.",
+			message: "propose_goal_draft REJECTED: no /goal intent discussion is in progress. Tell the user to invoke /goal <topic> first.",
 		};
 	}
 
@@ -59,7 +59,7 @@ export function validateGoalDraftProposal(input: DraftProposalInput): DraftPropo
 
 export function goalDraftingPrompt(topic: string): string {
 	const safeTopic = promptSafeObjective(topic.trim() || "(no topic provided — ask the user what they want to accomplish)");
-	const header = "[GOAL CONFIRMATION focus=goal]\nThe user invoked goal intent discussion (/goals). Help turn their request into a confirmed goal contract. Do NOT start substantive work yet.";
+	const header = "[GOAL CONFIRMATION focus=goal]\nThe user invoked goal intent discussion (/goal <topic>). Help turn their request into a confirmed goal contract. Do NOT start substantive work yet.";
 
 	const commonProtocol = [
 		"Confirmation protocol:",
@@ -73,7 +73,7 @@ export function goalDraftingPrompt(topic: string): string {
 	];
 
 	const goalFocusItems = [
-		"For /goals, propose a normal goal in this shape when ready:",
+		"For /goal <topic>, propose a normal goal in this shape when ready:",
 		"=== Goal ===",
 		"Objective: <one-sentence outcome>",
 		"Success criteria: <observable evidence the goal is done>",

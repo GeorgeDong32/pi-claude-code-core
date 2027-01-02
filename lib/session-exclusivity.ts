@@ -12,6 +12,6 @@ export function isLoopOccupyingSession(snapshot: CoreSnapshot): boolean {
 }
 
 export const GOAL_MUTEX_MESSAGE =
-	"Cannot start loop while a goal is active or focused in this session. Run /goal-clear (unfocuses without deleting) or finish/abort the goal first.";
+	"Cannot start loop while a goal is active or focused in this session. Run /goal clear (archives the goal) or finish it first.";
 
 export const LOOP_MUTEX_MESSAGE = "Cannot start or focus a goal while session loops exist. Run /loop stop all first.";

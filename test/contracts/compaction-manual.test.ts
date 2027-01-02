@@ -31,7 +31,7 @@ async function waitFor(host: CompactionHost, predicate: () => boolean, ms = 3_00
 }
 
 describe("SC §2.3: background compaction on demand (SC-CMD-NOW)", () => {
-	it("/smart-compact now generates in the background and commits at the next safe boundary", async () => {
+	it("/core compact now generates in the background and commits at the next safe boundary", async () => {
 		const host = await createCompactionHost({
 			model: WINDOW,
 			settingsOverrides: PI,
@@ -43,7 +43,7 @@ describe("SC §2.3: background compaction on demand (SC-CMD-NOW)", () => {
 			await host.session.prompt("one");
 			await host.session.prompt("two");
 			expect(host.sessionManager.getBranch().filter((e) => e.type === "compaction").length).toBe(0);
-			await host.session.prompt("/smart-compact now");
+			await host.session.prompt("/core compact now");
 			const ready = await waitFor(host, () => host.sessionManager.getBranch().some((e) => (e as { type?: string; customType?: string; data?: { event?: string } }).customType === "cc-core-compaction-metrics" && (e as { data?: { event?: string } }).data?.event === "compute-ready"));
 			expect(ready, "the summary is computed in the background").toBe(true);
 			expect(host.sessionManager.getBranch().filter((e) => e.type === "compaction").length).toBe(0);
@@ -65,20 +65,20 @@ const metricRows = (host: CompactionHost) => host.sessionManager.getBranch()
 	.map((e) => (e as { data?: { event?: string; outcome?: string; summaryModel?: string; commitReason?: string } }).data!);
 const GOOD_SUMMARY = fauxAssistantMessage(`## History\n- ${"did the first two tasks; ".repeat(20)}\n\n## State\n- stable`);
 
-describe("SC §2.3: /smart-compact now tells the truth (SC-CMD-NOW)", () => {
+describe("SC §2.3: /core compact now tells the truth (SC-CMD-NOW)", () => {
 	it("a refused generation resets the asap flag; a second request restarts from refused and commits", async () => {
 		const host = await createCompactionHost({ model: WINDOW, settingsOverrides: PI, controllerSettings: SETTINGS, probe: { registerTestTool: true } });
 		try {
 			host.faux.setResponses([...grow(600), ...grow(600), fauxAssistantMessage("too short"), fauxAssistantMessage(`third answer ${"t".repeat(300)}`)]);
 			await host.session.prompt("one");
 			await host.session.prompt("two");
-			await host.session.prompt("/smart-compact now");
+			await host.session.prompt("/core compact now");
 			await waitFor(host, () => metricRows(host).some((_row) => host.sessionManager.getBranch().some((e) => (e as { customType?: string }).customType === "cc-core-compaction" && (e as { data?: { outcome?: string } }).data?.outcome === "refused")));
 			expect(metricRows(host).filter((row) => row.event === "compute-start").length).toBe(1);
 			await host.session.prompt("three");
 			expect(metricRows(host).some((row) => row.event === "proposal"), "a failed on-demand generation leaves nothing pending").toBe(false);
 			host.faux.setResponses([GOOD_SUMMARY, fauxAssistantMessage(`fourth answer ${"t".repeat(300)}`)]);
-			await host.session.prompt("/smart-compact now");
+			await host.session.prompt("/core compact now");
 			await waitFor(host, () => metricRows(host).some((row) => row.event === "compute-ready"));
 			expect(metricRows(host).filter((row) => row.event === "compute-start").length).toBe(2);
 			await host.session.prompt("four");
@@ -103,7 +103,7 @@ describe("SC §2.3: /smart-compact now tells the truth (SC-CMD-NOW)", () => {
 			for (const text of ["one", "two", "three", "four", "five", "six", "seven"]) await host.session.prompt(text);
 			expect(metricRows(host).some((row) => row.event === "outcome" && row.outcome === "infeasible"), "the first boundary reports the infeasible window").toBe(true);
 			const startsBefore = metricRows(host).filter((row) => row.event === "compute-start").length;
-			await host.session.prompt("/smart-compact now");
+			await host.session.prompt("/core compact now");
 			await new Promise((resolve) => setTimeout(resolve, 200));
 			expect(metricRows(host).filter((row) => row.event === "compute-start").length).toBe(startsBefore);
 			expect(metricRows(host).some((row) => row.event === "proposal"), "nothing was left pending").toBe(false);
@@ -155,12 +155,12 @@ describe("SC §2.3: a model switch to a smaller window (SC-CMD-NOW)", () => {
 			for (const text of ["one", "two", "three", "four"]) await host.session.prompt(text);
 			const base = host.faux.getModel() as unknown as Record<string, unknown>;
 			expect(await host.session.setModel({ ...base, id: "faux-small", contextWindow: 18_000 } as never)).not.toBe(false);
-			await host.session.prompt("/smart-compact now");
+			await host.session.prompt("/core compact now");
 			await waitFor(host, () => metricRows(host).filter((row) => row.event === "compute-ready").length >= 1);
 			await host.session.prompt("five");
 			await waitFor(host, () => host.sessionManager.getBranch().some((e) => e.type === "compaction" && precompute(e)));
 			for (const text of ["six", "seven", "eight"]) await host.session.prompt(text);
-			await host.session.prompt("/smart-compact now");
+			await host.session.prompt("/core compact now");
 			const ready = await waitFor(host, () => metricRows(host).filter((row) => row.event === "compute-ready").length >= 2);
 			expect(ready).toBe(true);
 			expect(metricRows(host).filter((row) => row.event === "compute-ready").map((row) => row.summaryModel)).toEqual(["faux/faux-1", "faux/faux-small"]);

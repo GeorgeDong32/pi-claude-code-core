@@ -29,8 +29,8 @@ function setup(opts: { ui?: boolean; entries?: unknown[] } = {}): Fixture {
 		cwd,
 		host,
 		ctx,
-		goalList: () => host.commands.get("goal-list")!("", ctx as never),
-		goalPause: () => host.commands.get("goal-pause")!("", ctx as never),
+		goalList: () => host.commands.get("goal")!("", ctx as never),
+		goalPause: () => host.commands.get("goal")!("pause", ctx as never),
 		cleanup: () => rmSync(cwd, { recursive: true, force: true }),
 	};
 }
@@ -94,7 +94,7 @@ test("ui: focus entry pointing at a missing goal yields the unfocused snapshot",
 	}
 });
 
-test("ui: goal-pause flips the channel to paused", async () => {
+test("ui: /goal pause flips the channel to paused", async () => {
 	const f = setup({ ui: true });
 	try {
 		diskGoal(f, "=== Goal ===\nObjective: pausable objective");
@@ -128,13 +128,13 @@ test("ui: focused goal vanishing from disk reconciles to the none snapshot", asy
 	}
 });
 
-test("ui: /goals injects a compact custom message — full prompt to the model, topic kept for display (W-C4)", async () => {
+test("ui: /goal <topic> injects a compact custom message — full prompt to the model, topic kept for display (W-C4)", async () => {
 	const f = setup({ ui: true });
 	try {
 		await f.host.fire("session_start", { reason: "new" }, f.ctx);
 		f.host.sentMessages.length = 0;
 		f.host.userMessages.length = 0;
-		await f.host.commands.get("goals")!("ship the retry decoder", f.ctx);
+		await f.host.commands.get("goal")!("ship the retry decoder", f.ctx);
 		assert.equal(f.host.userMessages.length, 0);
 		const sent = f.host.sentMessages.at(-1);
 		assert.equal(sent?.message.customType, "pi-goal-event");

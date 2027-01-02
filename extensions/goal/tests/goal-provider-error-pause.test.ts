@@ -139,9 +139,9 @@ test("BH-R1: a provider-error pause is resumable via /goal resume; the error cou
 		await settle(f);
 		assert.equal(f.diskGoal()?.status, "paused");
 
-		const resume = f.host.commands.get("goal-resume");
-		assert.ok(resume, "/goal resume command registered");
-		await resume("", f.ctx as never);
+		const resume = f.host.commands.get("goal");
+		assert.ok(resume, "/goal command registered");
+		await resume("resume", f.ctx as never);
 		const resumed = f.diskGoal();
 		assert.equal(resumed?.status, "active", "the goal resumes");
 		assert.equal(resumed?.autoContinue, true);

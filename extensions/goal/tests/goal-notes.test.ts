@@ -26,7 +26,7 @@ test("blocks: userNoteBlock empty when unset; wrapped when set", () => {
 	const block = userNoteBlock(goal({ userNote: "prefer Chinese reports" }));
 	assert.match(block, /<user_note>/);
 	assert.match(block, /prefer Chinese reports/);
-	assert.match(block, /\/goal-note/);
+	assert.match(block, /standing guidance attached to the goal/);
 });
 
 test("resumeNoteBlock: one-shot labeling", () => {

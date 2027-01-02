@@ -132,7 +132,7 @@ export function shapePermissions(message: PanelMessage): CcPanelParts {
 		+ (grantLines.length > 0 ? ` · ${grantLines.length} session grant${grantLines.length === 1 ? "" : "s"}` : "");
 	const body: BodyLine[] = [...ruleLines];
 	for (const g of grantLines) body.push(g);
-	if (grantLines.length > 0) body.push(`clear with /permissions-clear-grants`);
+	if (grantLines.length > 0) body.push(`clear with /core permissions clear`);
 	return { bar: commandFromDetails(message), summary, body };
 }
 

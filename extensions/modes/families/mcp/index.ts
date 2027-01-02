@@ -22,8 +22,11 @@ const estimateTextTokens = (text: string): number => Math.ceil(text.length / PI_
 import { createDeclarationMeter } from "./declaration-meter.ts";
 import { readJson, writeJsonAtomic } from "../../../../lib/settings.ts";
 import { coreAgentDir } from "../../../../lib/agent-dir.ts";
+import { registerCoreSection, registerCoreSubcommand, type CorePanelRegistry } from "../../../core-panel.ts";
 
-export default function mcpGovExtension(pi: ExtensionAPI): void {
+const EXPOSURE_TIERS = ["codemode", "deferred", "direct", "hidden"] as const;
+
+export default function mcpGovExtension(pi: ExtensionAPI, corePanel: CorePanelRegistry): void {
 	createMcpRuleFamily({ knownServers: directKnownServersFromEnv() });
 
 	let mirror = createBrokerMirror({ present: false } as McpEventPort, {
@@ -58,42 +61,90 @@ export default function mcpGovExtension(pi: ExtensionAPI): void {
 		declarationMeter.observe((event as { payload?: unknown }).payload);
 	});
 
-	pi.registerCommand("core", {
-		description: "Core status panel: MCP governance section; `/core exposure <server> <tier>` switches a server's declaration tier",
-		handler: async (args, ctx) => {
-			const commandCtx = ctx as ExtensionContext;
-			const tokens = (args ?? "").trim().split(/\s+/).filter(Boolean);
-			if (tokens[0] === "exposure") {
-				const result = switchExposure(tokens, commandCtx);
-				pi.sendMessage({
-					customType: "pi-core-status",
-					content: `# /core — mcp-gov\n\n- ${result}`,
-					details: { command: `/core ${(args ?? "").trim()}`.trim() },
-					display: true,
-				});
-				return;
+	const showExposure = async (args: string, ctx: ExtensionContext) => {
+		const tokens = ["exposure", ...args.trim().split(/\s+/).filter(Boolean)];
+		const result = switchExposure(tokens, ctx);
+		pi.sendMessage({
+			customType: "pi-core-status",
+			content: `# /core — mcp-gov\n\n- ${result}`,
+			details: { command: `/core ${tokens.join(" ")}`.trim() },
+			display: true,
+		});
+	};
+	const showMcpStatus = async (_args: string, ctx: ExtensionContext) => {
+		const port = await probeMcpAdapterPort();
+		const rules = loadMergedPermissionRules(ctx.cwd ?? process.cwd());
+		const ruleSummary = (["allow", "deny", "ask"] as const).map((behavior) => {
+			const rows = rules
+				.filter((r) => r.behavior === behavior)
+				.map((r) => ruleValueText(r));
+			return rows.length > 0 ? `${behavior}: ${rows.join(", ")}` : `${behavior}: (none)`;
+		});
+		const meterSnap = declarationMeter.last();
+		const declLine = meterSnap
+			? `declarations: ${meterSnap.toolCount} tools, ${Object.entries(meterSnap.perServer).map(([srv, b]) => `${srv} ${formatTok(b)}`).join(", ") || "no mcp"} (peak ${formatTok(meterSnap.maxBytes)}) — \`/core exposure <server> codemode\` to drop a server's declarations`
+			: null;
+		const section = renderMcpPanel({ port, ruleSummary, denyCount: mirror.denyCount(), extraLines: declLine ? [declLine] : [] });
+		pi.sendMessage({
+			customType: "pi-core-status",
+			content: `# /core — mcp-gov [${section.status}]\n\n${section.lines.map((l) => `- ${l}`).join("\n")}`,
+			details: { command: "/core mcp" },
+			display: true,
+		});
+	};
+	registerCoreSubcommand(corePanel, "exposure", {
+		description: "`/core exposure <server> <tier>` switches a server's declaration tier (codemode | deferred | direct | hidden) in the global mcp.json",
+		completions: (prefix: string) => {
+			const tokens = prefix.trimStart().split(/\s+/).filter(Boolean);
+			const trailing = /\s$/.test(prefix);
+			if (tokens.length === 0 || (tokens.length === 1 && !trailing)) {
+				const first = tokens[0] ?? "";
+				return Object.keys(globalMcpServers())
+					.filter((s) => s.startsWith(first))
+					.map((s) => ({ value: s, label: s }));
 			}
-			const port = await probeMcpAdapterPort();
-			const rules = loadMergedPermissionRules(commandCtx.cwd ?? process.cwd());
-			const ruleSummary = (["allow", "deny", "ask"] as const).map((behavior) => {
-				const rows = rules
-					.filter((r) => r.behavior === behavior)
-					.map((r) => ruleValueText(r));
-				return rows.length > 0 ? `${behavior}: ${rows.join(", ")}` : `${behavior}: (none)`;
-			});
-			const meterSnap = declarationMeter.last();
-			const declLine = meterSnap
-				? `declarations: ${meterSnap.toolCount} tools, ${Object.entries(meterSnap.perServer).map(([srv, b]) => `${srv} ${formatTok(b)}`).join(", ") || "no mcp"} (peak ${formatTok(meterSnap.maxBytes)}) — \`/core exposure <server> codemode\` to drop a server's declarations`
-				: null;
-			const section = renderMcpPanel({ port, ruleSummary, denyCount: mirror.denyCount(), extraLines: declLine ? [declLine] : [] });
-			pi.sendMessage({
-				customType: "pi-core-status",
-				content: `# /core — mcp-gov [${section.status}]\n\n${section.lines.map((l) => `- ${l}`).join("\n")}`,
-				details: { command: "/core" },
-				display: true,
-			});
+			if (tokens.length <= 2 && (tokens.length === 1 || !trailing)) {
+				const second = trailing ? "" : tokens[1] ?? "";
+				return EXPOSURE_TIERS.filter((t) => t.startsWith(second)).map((t) => ({ value: `${tokens[0]} ${t}`, label: t }));
+			}
+			return null;
 		},
+		handler: showExposure,
 	});
+	registerCoreSubcommand(corePanel, "mcp", {
+		description: "MCP governance status panel",
+		handler: showMcpStatus,
+	});
+	registerCoreSection(corePanel, {
+		id: "mcp",
+		title: "MCP governance",
+		label: () => "MCP governance",
+		items: [
+			{ label: "Show MCP status", run: (_args, ctx) => showMcpStatus(_args, ctx) },
+			{
+				label: "Switch server exposure…",
+				run: async (_args, ctx) => {
+					if (!ctx.hasUI || typeof ctx.ui.select !== "function") return;
+					const servers = Object.keys(globalMcpServers());
+					if (servers.length === 0) {
+						ctx.ui.notify("No servers in the global mcp.json", "warning");
+						return;
+					}
+					const server = await ctx.ui.select("Switch exposure for server", servers);
+					if (!server) return;
+					const tier = await ctx.ui.select(`Exposure tier for ${server}`, [...EXPOSURE_TIERS]);
+					if (!tier) return;
+					await showExposure(`${server} ${tier}`, ctx);
+				},
+			},
+		],
+	});
+}
+
+function globalMcpServers(): Record<string, unknown> {
+	const testHome = process.env.PI_B4_TEST_HOME as string | undefined;
+	const agentDir = testHome ? join(testHome, ".pi", "agent") : coreAgentDir();
+	return readJson<{ mcpServers?: Record<string, unknown> }>(join(agentDir, "mcp.json"), {}).mcpServers ?? {};
 }
 
 function resolveHasAllow(rules: ReturnType<typeof loadMergedPermissionRules>, canonicalId: string): boolean {
@@ -108,7 +159,7 @@ function getAdjudicationFor(id: string): { outcome: string } | undefined {
 
 export function switchExposure(tokens: string[], ctx: ExtensionContext): string {
 	const [, serverArg, tierArg] = tokens;
-	const TIERS = new Set(["codemode", "deferred", "direct", "hidden"]);
+	const TIERS = new Set<string>(EXPOSURE_TIERS);
 	const ALIAS: Record<string, string> = { "codemode-deferred": "codemode" };
 	if (!serverArg || !tierArg) return "usage: /core exposure <server> <codemode|deferred|direct|hidden>";
 	const tier = ALIAS[tierArg] ?? tierArg;

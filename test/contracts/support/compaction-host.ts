@@ -299,9 +299,14 @@ export async function createCompactionHost(options: HostOptions = {}): Promise<C
 		const extensionRuntime = createExtensionRuntime();
 		let controllerFactory: ExtensionFactory | undefined;
 		if (options.controllerSettings) {
-			const specifier = "./../../../extensions/compaction/index.ts";
-			const module = (await import(specifier)) as { default: unknown };
-			controllerFactory = module.default as ExtensionFactory;
+			const module = (await import("./../../../extensions/compaction/index.ts")) as { default: unknown };
+			const panel = await import("./../../../extensions/core-panel.ts");
+			const controller = module.default as (pi: never, registry: ReturnType<typeof panel.createCorePanelRegistry>) => void;
+			controllerFactory = ((pi: never) => {
+				const registry = panel.createCorePanelRegistry();
+				controller(pi, registry);
+				panel.registerCorePanelCommand(pi, registry);
+			}) as ExtensionFactory;
 		}
 		const factories = [
 			probeFactory,

@@ -27,7 +27,7 @@ function count(haystack: string, needle: string): number {
 	return haystack.split(needle).length - 1;
 }
 
-describe("goal flow on a real host: /goals → Confirm → go → pause → resume → abort", () => {
+describe("goal flow on a real host: /goal <topic> → Confirm → go → pause → resume → clear", () => {
 	it("GOAL-STAB-01: the system prompt never moves; goal state reaches the model as append-only pi-goal-event messages", async () => {
 		const globals = snapshotCoreGlobals();
 		clearCoreGlobals();
@@ -91,9 +91,9 @@ describe("goal flow on a real host: /goals → Confirm → go → pause → resu
 				if (current) writeActiveGoalFile({ cwd: host!.cwd }, { ...current, autoContinue: false });
 			};
 
-			// Phase A: /goals starts the drafting discussion; one clarifying answer.
+			// Phase A: /goal <topic> starts the drafting discussion; one clarifying answer.
 			host.faux.setResponses([fauxAssistantMessage("What counts as done?"), fauxAssistantMessage("proposing…")]);
-			await host.session.prompt("/goals write three short notes");
+			await host.session.prompt("/goal write three short notes");
 			await new Promise((r) => setTimeout(r, 200));
 			// Phase B: the agent proposes through codemode (propose_goal_draft is codemode-only);
 			// the headless host auto-confirms, the goal is active and
@@ -122,25 +122,25 @@ describe("goal flow on a real host: /goals → Confirm → go → pause → resu
 				await host!.session.prompt(text);
 				await new Promise((r) => setTimeout(r, 150));
 			};
-			await host.session.prompt("/goal-pause waiting for the API key");
+			await host.session.prompt("/goal pause waiting for the API key");
 			await new Promise((r) => setTimeout(r, 100));
 			expect(readActiveGoalFiles({ cwd: host.cwd })[0]?.status).toBe("paused");
 			await probe("status?");
 			// Resume re-arms the loop: one checkpoint run, then the loop is stopped again.
 			host.faux.setResponses([fauxAssistantMessage("resumed work"), fauxAssistantMessage("more"), fauxAssistantMessage("more")]);
-			await host.session.prompt("/goal-resume");
+			await host.session.prompt("/goal resume");
 			await waitSettled(1);
 			await pauseAutoContinue();
 			await new Promise((r) => setTimeout(r, 200));
 			expect(readActiveGoalFiles({ cwd: host.cwd })[0]?.status).toBe("active");
 			await probe("status?");
-			await host.session.prompt("/goal-abort not needed any more");
+			await host.session.prompt("/goal clear not needed any more");
 			await new Promise((r) => setTimeout(r, 100));
 			expect(readActiveGoalFiles({ cwd: host.cwd })).toHaveLength(0);
 			await probe("status?");
 
 			const drafting = customPrompts.find((p) => p.text.includes("[GOAL CONFIRMATION"));
-			expect(drafting, "the /goals drafting prompt reaches the model").toBeDefined();
+			expect(drafting, "the /goal drafting prompt reaches the model").toBeDefined();
 			for (const line of [
 				"Do NOT start substantive work yet",
 				"tools.goal_question or tools.goal_questionnaire from a codemode script",

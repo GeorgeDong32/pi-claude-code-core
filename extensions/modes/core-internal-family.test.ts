@@ -6,6 +6,7 @@ import { FakeHost, clearCoreGlobals, restoreCoreGlobals, snapshotCoreGlobals } f
 import { setConfigPath } from "./config.ts";
 import { clearRuleFamilies } from "./rule-families.ts";
 import permissionModesExtension from "./index.ts";
+import { createCorePanelRegistry } from "../core-panel.ts";
 import coreToolsExtension from "./families/core-tools.ts";
 
 const CORE_ONLY = 'await tools.update_goal({ status: "complete", completionSummary: "done" })';
@@ -30,7 +31,7 @@ describe("core-internal rule family in the tool_call gate", () => {
 		};
 		writeFileSync(join(configTmp, "permission-modes.json"), JSON.stringify(classifierDown));
 		const pi = host.asPi();
-		permissionModesExtension(pi);
+		permissionModesExtension(pi, createCorePanelRegistry());
 		coreToolsExtension();
 	});
 

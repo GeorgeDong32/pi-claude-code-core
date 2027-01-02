@@ -71,7 +71,7 @@ export function renderGoalWidgetLines(goal: GoalWidgetRecord | null, theme: Them
 		const unfocusedLeft = `${theme.fg("warning", "◇")} ${theme.fg("warning", theme.bold("Goal"))} ${theme.fg("muted", "unfocused")}${theme.fg("dim", " · ")}${theme.fg("muted", `${openGoalCount} open`)}`;
 		return [
 			heading(theme, safeWidth, unfocusedLeft),
-			branchLine(theme, safeWidth, true, `${theme.fg("muted", "Run /goal-focus to choose this session's goal")}`),
+			branchLine(theme, safeWidth, true, `${theme.fg("muted", "Run /goal resume to choose this session's goal")}`),
 		];
 	}
 	const safeWidth = Math.max(1, width);

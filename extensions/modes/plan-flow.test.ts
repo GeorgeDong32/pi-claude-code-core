@@ -4,6 +4,7 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 
 import permissionModesExtension from "./index.ts"
+import { createCorePanelRegistry, registerCorePanelCommand } from "../core-panel.ts"
 import { coreBus, resetCoreBusForTests } from "../../extensions/bus.ts"
 import { setConfigPath } from "./config.ts"
 import { setModelsPath } from "./profiles.ts"
@@ -267,19 +268,21 @@ describe("plan flow characterization (SPEC SR W-M)", () => {
 		return makeCtx(pi, { cwd: projDir })
 	}
 
+	function loadModes(p: never) {
+		const corePanel = createCorePanelRegistry()
+		permissionModesExtension(p, corePanel)
+		registerCorePanelCommand(p as never, corePanel)
+	}
+
+	async function approvePlan() {
+		const tool = pi.tools.get("plan_ready") as { execute: (...args: any[]) => Promise<unknown> } | undefined
+		if (!tool) throw new Error("plan_ready tool not registered")
+		return tool.execute("plan-call", {}, undefined, undefined, uiCtx({ custom: async () => "execute" }))
+	}
+
 	it("registration-order snapshot: commands, tools, shortcuts, flags, and the 16 pi.on registrations in order", () => {
-		permissionModesExtension(pi as never)
-		expect(Array.from(pi.commands.keys())).toEqual([
-			"model-profile",
-			"ask",
-			"plan",
-			"auto",
-			"bypass",
-			"permissions",
-			"permissions-clear-grants",
-			"mode",
-			"plan-execute",
-		])
+		loadModes(pi as never)
+		expect(Array.from(pi.commands.keys())).toEqual(["mode", "core"])
 		expect(Array.from(pi.tools.keys())).toEqual(["plan_ready"])
 		expect(Array.from(pi.shortcuts.keys())).toEqual(["alt+i", "shift+tab"])
 		expect(pi.flagOrder).toEqual(["model-profile", "permission-mode"])
@@ -288,7 +291,7 @@ describe("plan flow characterization (SPEC SR W-M)", () => {
 	})
 
 	it("modes entry JSON.stringify pins the exact key order", async () => {
-		permissionModesExtension(pi as never)
+		loadModes(pi as never)
 		await pi.simulateSessionStart(projDir)
 		for (const h of pi.handlers.get("session_compact") ?? []) await h({}, headlessCtx())
 		const data = await lastModesEntry(pi)
@@ -306,7 +309,7 @@ describe("plan flow characterization (SPEC SR W-M)", () => {
 	})
 
 	it("restore: overlay-only — a later entry missing plan fields keeps the earlier in-memory values", async () => {
-		permissionModesExtension(pi as never)
+		loadModes(pi as never)
 		const full = {
 			currentMode: "auto",
 			activeProfile: undefined,
@@ -341,7 +344,7 @@ describe("plan flow characterization (SPEC SR W-M)", () => {
 	})
 
 	it("restore: legacy mode-name mapping (normal→default→ask, accept-edits→ask)", async () => {
-		permissionModesExtension(pi as never)
+		loadModes(pi as never)
 		for (const [legacy, expected] of [
 			["normal", "ask"],
 			["default", "ask"],
@@ -355,21 +358,12 @@ describe("plan flow characterization (SPEC SR W-M)", () => {
 		}
 	})
 
-	it("/plan-execute outside plan mode (headless) is refused with a warning and no execution", async () => {
-		permissionModesExtension(pi as never)
-		await pi.simulateSessionStart(projDir)
-		await pi.simulateCommand("plan-execute", "", headlessCtx())
-		expect(pi.sentMessages.filter((m) => m.message.customType === "modes-execute")).toHaveLength(0)
-		const notices = coreBus().snapshot().notifications ?? []
-		expect(notices.some((n) => n.msg.includes("Not in plan mode"))).toBe(true)
-	})
-
-	it("/plan-execute runs the plan: raw auto switch announced as a mode event, [DONE:n] marking, plan-complete", async () => {
-		permissionModesExtension(pi as never)
+	it("an approved plan_ready runs the plan: raw auto switch announced as a mode event, [DONE:n] marking, plan-complete", async () => {
+		loadModes(pi as never)
 		await switchMode("plan")
 		writePlanFile(projDir, makePlanBody(["implement the parser module", "add tests for the parser"]))
 
-		await pi.simulateCommand("plan-execute", "", headlessCtx())
+		await approvePlan()
 
 		const exec = pi.sentMessages.filter((m) => m.message.customType === "modes-execute")
 		expect(exec).toHaveLength(1)
@@ -400,10 +394,6 @@ describe("plan flow characterization (SPEC SR W-M)", () => {
 		expect((afterDone.planTodos as Array<{ step: number; completed: boolean }>)[1]).toMatchObject({ step: 2, completed: false })
 		expect(pi.widgetCalls.some((w) => w.key === "plan-todos")).toBe(true)
 
-		pi.sentMessages.length = 0
-		await pi.simulateCommand("plan-execute", "", headlessCtx())
-		expect(pi.sentMessages.filter((m) => m.message.customType === "modes-execute")).toHaveLength(1)
-
 		await fireTurnEnd(
 			pi,
 			{ role: "assistant", content: [{ type: "text", text: "Everything finished. [DONE:1] [DONE:2]" }] },
@@ -421,7 +411,7 @@ describe("plan flow characterization (SPEC SR W-M)", () => {
 	})
 
 	it("agent_end offer flow: hash change opens the dialog; execute switches to execution; refine opens the editor", async () => {
-		permissionModesExtension(pi as never)
+		loadModes(pi as never)
 		await switchMode("plan")
 		writePlanFile(projDir, makePlanBody(["implement the parser module", "add tests for the parser"]))
 
@@ -431,7 +421,7 @@ describe("plan flow characterization (SPEC SR W-M)", () => {
 		expect((await lastModesEntry(pi))).toMatchObject({ currentMode: "auto", planExecuting: true })
 
 		pi = createFakePi()
-		permissionModesExtension(pi as never)
+		loadModes(pi as never)
 		await switchMode("plan")
 		writePlanFile(projDir, makePlanBody(["implement the parser module", "add tests for the parser"]))
 
@@ -449,7 +439,7 @@ describe("plan flow characterization (SPEC SR W-M)", () => {
 	})
 
 	it("agent_end offer cooldown: no re-offer within 60s even when the hash changes; re-offer after 61s", async () => {
-		permissionModesExtension(pi as never)
+		loadModes(pi as never)
 		await switchMode("plan")
 		writePlanFile(projDir, makePlanBody(["implement the parser module alone"]))
 		let customCalls = 0
@@ -474,7 +464,7 @@ describe("plan flow characterization (SPEC SR W-M)", () => {
 	})
 
 	it("agent_end assistant-body sync: empty plan.md gets the assistant Plan: section written and the dialog opens once", async () => {
-		permissionModesExtension(pi as never)
+		loadModes(pi as never)
 		await switchMode("plan")
 		const assistantBody = makePlanBody(["implement the parser module", "add tests for the parser"])
 		let customCalls = 0
@@ -508,7 +498,7 @@ describe("plan flow characterization (SPEC SR W-M)", () => {
 	})
 
 	it("plan_ready headless: reports auto-execute text but does NOT execute", async () => {
-		permissionModesExtension(pi as never)
+		loadModes(pi as never)
 		await switchMode("plan")
 		writePlanFile(projDir, makePlanBody(["implement the parser module only"]))
 
@@ -529,7 +519,7 @@ describe("plan flow characterization (SPEC SR W-M)", () => {
 	})
 
 	it("session_start restores an executing plan and re-renders the widget", async () => {
-		permissionModesExtension(pi as never)
+		loadModes(pi as never)
 		const entry = {
 			currentMode: "auto",
 			activeProfile: undefined,
@@ -543,10 +533,10 @@ describe("plan flow characterization (SPEC SR W-M)", () => {
 		expect(pi.widgetCalls.some((w) => w.key === "plan-todos" && JSON.stringify(w.value).includes("restored step text"))).toBe(true)
 	})
 
-	it("plan mode settled via /plan command creates plan.md (BH-E4 pinned here too)", async () => {
-		permissionModesExtension(pi as never)
+	it("plan mode settled via /mode plan creates plan.md (BH-E4 pinned here too)", async () => {
+		loadModes(pi as never)
 		await pi.simulateSessionStart(projDir)
-		await pi.simulateCommand("plan", "", headlessCtx())
+		await pi.simulateCommand("mode", "plan", headlessCtx())
 		expect(existsSync(getPlanFilePath(projDir))).toBe(true)
 	})
 })

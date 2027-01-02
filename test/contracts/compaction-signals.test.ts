@@ -107,7 +107,7 @@ describe("SC §5.1: commit / test signals on real tool results (SC-SIG-REAL)", (
 			host.faux.setResponses([...grow(600), ...grow(600), fauxAssistantMessage(`## History\n- ${"did the first two tasks; ".repeat(20)}\n\n## State\n- stable`), bashTurn("git commit -m x"), fauxAssistantMessage("done")]);
 			await host.session.prompt("one");
 			await host.session.prompt("two");
-			await host.session.prompt("/smart-compact now");
+			await host.session.prompt("/core compact now");
 			const rows = () => host.sessionManager.getBranch().filter((e) => (e as { customType?: string }).customType === "cc-core-compaction-metrics").map((e) => (e as { data?: { event?: string; commitReason?: string } }).data!);
 			await waitFor(host, rows, (value) => value.some((row) => row.event === "compute-ready"));
 			await host.session.prompt("three");

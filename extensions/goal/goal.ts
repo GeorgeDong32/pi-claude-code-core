@@ -54,7 +54,8 @@ import { createPendingAchievementSlot } from "./goal-audit-flow.ts";
 import type { runGoalCompletionAuditor } from "./goal-auditor.ts";
 import { assistantTurnCost, assistantTurnTokens, hasAbortedAssistantMessage, isAbortedAssistantMessage, isToolUseAssistantMessage, lastAssistantStopReason, toolExecutionUsage, usageEntriesAccounting } from "./goal-turn-usage.ts";
 import { widgetGoalProjection } from "./goal-summary.ts";
-import { createGoalCommands } from "./goal-commands.ts";
+import { createGoalCommands, type GoalCommands } from "./goal-commands.ts";
+import type { CorePanelRegistry } from "../core-panel.ts";
 import { registerGoalTools } from "./goal-tools.ts";
 
 const CONTINUATION_ERROR_PAUSE_THRESHOLD = 2;
@@ -113,7 +114,7 @@ function announceGoalTransitions(
 	return wrapped;
 }
 
-export default function goalExtension(pi: ExtensionAPI, deps: { now?: () => number; auditor?: typeof runGoalCompletionAuditor } = {}): void {
+export default function goalExtension(pi: ExtensionAPI, deps: { now?: () => number; auditor?: typeof runGoalCompletionAuditor; onCommands?: (commands: GoalCommands) => void } = {}, corePanel?: CorePanelRegistry): void {
 	const lifecycle = announceGoalTransitions(createGoalLifecycle({
 		haltContinuation: () => clearContinuationState(),
 		pauseClock: () => clearActiveAccounting(),
@@ -253,7 +254,7 @@ export default function goalExtension(pi: ExtensionAPI, deps: { now?: () => numb
 		} else if (current.pauseReason) {
 			const { label, text } = pauseReasonLabel(current.pauseReason);
 			pauseExtras.push("");
-			pauseExtras.push(`${label} (the user set this via /goal-pause; honor it when work resumes): ${text}`);
+			pauseExtras.push(`${label} (the user set this via /goal pause; honor it when work resumes): ${text}`);
 		}
 		return pauseExtras;
 	}
@@ -485,8 +486,8 @@ export default function goalExtension(pi: ExtensionAPI, deps: { now?: () => numb
 			return;
 		}
 		if (!lifecycle.focused()) {
-			publishGoalChannel({ focus: "unfocused", statusLine: `goal: unfocused [${totalOpen} open] - /goal-focus`, openGoalCount: totalOpen });
-			ctx.ui.setStatus("goal", `goal: unfocused [${totalOpen} open] - /goal-focus`);
+			publishGoalChannel({ focus: "unfocused", statusLine: `goal: unfocused [${totalOpen} open] - /goal resume`, openGoalCount: totalOpen });
+			ctx.ui.setStatus("goal", `goal: unfocused [${totalOpen} open] - /goal resume`);
 			goalUi.registerWidget(ctx);
 			goalUi.stopStatusRefresh();
 			return;
@@ -580,7 +581,7 @@ export default function goalExtension(pi: ExtensionAPI, deps: { now?: () => numb
 	pi.registerMessageRenderer<GoalEventDetails>(GOAL_EVENT_ENTRY, renderGoalEvent);
 	pi.registerMessageRenderer<GoalAuditEventDetails>(GOAL_AUDIT_ENTRY, renderGoalAuditEvent);
 
-	const { focusGoalCommand } = createGoalCommands(pi, {
+	const commands = createGoalCommands(pi, {
 		lifecycle,
 		isLoopOccupying,
 		reconcileFocusedGoalFromDisk: (ctx, opts) => reconcileFocusedGoalFromDisk(ctx, opts),
@@ -594,7 +595,6 @@ export default function goalExtension(pi: ExtensionAPI, deps: { now?: () => numb
 		clearActiveAccounting: () => clearActiveAccounting(),
 		armFocusedContinuation: (ctx) => armFocusedContinuation(ctx),
 		queueContinuation: (ctx, force) => queueContinuation(ctx, force),
-		replaceGoal: (config, ctx, startNow) => replaceGoal(config, ctx, startNow),
 		pauseActiveGoal: (ctx, note) => pauseActiveGoal(ctx, note),
 		setPendingResumeNote: (note) => {
 			pendingResumeNote = note;
@@ -602,7 +602,9 @@ export default function goalExtension(pi: ExtensionAPI, deps: { now?: () => numb
 		resetErrorStreak: (goalId) => {
 			consecutiveContinuationErrors.delete(goalId);
 		},
-	});
+	}, corePanel);
+	const { focusGoalCommand } = commands;
+	deps.onCommands?.(commands);
 
 	registerQuestionnaireTools(pi, () => lifecycle);
 

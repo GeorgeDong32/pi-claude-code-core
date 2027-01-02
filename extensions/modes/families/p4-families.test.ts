@@ -315,19 +315,19 @@ describe("P4-FAM-05 session grants lifecycle + visibility", () => {
 		expect(hasSessionGrant("mcp_exa_search")).toBe(false);
 	});
 
-	it("/permissions lists grants; /permissions-clear-grants clears them", async () => {
+	it("/core permissions lists grants; /core permissions clear clears them", async () => {
 		createMcpRuleFamily();
 		const host = new FakeHost();
 		targets.modes.factory(host.asPi());
 		const ctx = host.makeCtx({ cwd: mkdtempSync(join(tmpdir(), "p4-vis-")), ui: true });
 		await host.fire("session_start", {}, ctx);
 		grantSession("mcp_exa_search");
-		await host.commands.get("permissions")?.("", ctx);
+		await host.commands.get("core")?.("permissions", ctx);
 		const listed = host.sentMessages.find((m) => m.message.customType === "permissions-list");
 		expect((listed!.message as { content?: string }).content).toContain("Session grants");
 		expect((listed!.message as { content?: string }).content).toContain("mcp_exa_search");
 
-		await host.commands.get("permissions-clear-grants")?.("", ctx);
+		await host.commands.get("core")?.("permissions clear", ctx);
 		expect(hasSessionGrant("mcp_exa_search")).toBe(false);
 	});
 });

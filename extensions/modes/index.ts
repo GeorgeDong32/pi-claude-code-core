@@ -12,6 +12,7 @@ import { coreBus, type CoreSnapshot } from "../bus.ts"
 import { clearSessionGrants, clearSessionState, listSessionGrants, setBypassIndicator } from "./rule-families.ts"
 import { registerCompactionSubscriber } from "../../lib/compaction-seam.ts";
 import { diag, errorText } from "../../lib/diag.ts";
+import { registerCoreSection, registerCoreSubcommand, type CorePanelRegistry } from "../core-panel.ts";
 
 
 import {
@@ -79,7 +80,7 @@ export interface PmCapability {
 
 let unregisterModesSeam: (() => void) | undefined;
 
-export default function permissionModesExtension(pi: ExtensionAPI): void {
+export default function permissionModesExtension(pi: ExtensionAPI, corePanel: CorePanelRegistry): void {
   let fallbackAdapter = createFallbackAdapter({ hasUI: false, setWorkingMessage: () => {}, theme: { fg: (_r, s) => s } });
   let currentMode: Mode = "ask";
   let classifierConfig = resolveClassifierConfig(loadPermissionModesConfig());
@@ -185,13 +186,13 @@ export default function permissionModesExtension(pi: ExtensionAPI): void {
     sendList: (text: string) => {
       pi.sendMessage(
         { customType: "model-profile-list", content: text, display: true,
-          details: { command: "/model-profile list" } },
+          details: { command: "/core profile list" } },
         { triggerTurn: false },
       );
     },
   };
   const profiles = createProfileController(pi, profileWiring);
-  registerProfileSurfaces(pi, profiles, profileWiring);
+  registerProfileSurfaces(pi, profiles, profileWiring, corePanel);
 
   let gitBranch = "";
 
@@ -303,51 +304,60 @@ export default function permissionModesExtension(pi: ExtensionAPI): void {
 
 
 
-  for (const mode of ["ask", "plan", "auto", "bypass"] as Mode[]) {
-    pi.registerCommand(mode, {
-      description: `Switch to ${MODE_META[mode].label} mode`,
-      handler: async (_args, ctx) => setMode(mode, ctx),
-    });
-  }
-
-  pi.registerCommand("permissions", {
-    description:
-      "List merged permission rules (allow/deny/ask) from global + project config",
-    handler: async (_args, ctx) => {
-      reloadMergedPermissionRules(ctx.cwd);
-      const text = formatMergedRulesForDisplay(mergedPermissionRules);
-      const grants = listSessionGrants();
-      const grantsBlock =
-        grants.length > 0
-          ? `\n\n**Session grants** (this session only)\n\n\`\`\`\n${grants.join("\n")}\n\`\`\`\nClear with: /permissions-clear-grants`
-          : "";
-      if (ctx.hasUI) {
-        pi.sendMessage(
-          {
-            customType: "permissions-list",
-            content: `**Permission rules**\n\n\`\`\`\n${text}\n\`\`\`${grantsBlock}`,
-            details: { command: "/permissions" },
-            display: true,
-          },
-          { triggerTurn: false },
-        );
-      } else {
-        process.stdout.write(text + grantsBlock.replace(/\\n/g, "\n") + "\n");
-      }
+  const showPermissions = async (_args: string, ctx: ExtensionContext) => {
+    reloadMergedPermissionRules(ctx.cwd);
+    const text = formatMergedRulesForDisplay(mergedPermissionRules);
+    const grants = listSessionGrants();
+    const grantsBlock =
+      grants.length > 0
+        ? `\n\n**Session grants** (this session only)\n\n\`\`\`\n${grants.join("\n")}\n\`\`\`\nClear with: /core permissions clear`
+        : "";
+    if (ctx.hasUI) {
+      pi.sendMessage(
+        {
+          customType: "permissions-list",
+          content: `**Permission rules**\n\n\`\`\`\n${text}\n\`\`\`${grantsBlock}`,
+          details: { command: "/core permissions" },
+          display: true,
+        },
+        { triggerTurn: false },
+      );
+    } else {
+      process.stdout.write(text + grantsBlock.replace(/\\n/g, "\n") + "\n");
+    }
+  };
+  const clearPermissions = async (_args: string, ctx: ExtensionContext) => {
+    clearSessionGrants();
+    if (ctx.hasUI) uiNotify(ctx, "Session grants cleared.", "info");
+  };
+  registerCoreSubcommand(corePanel, "permissions", {
+    description: "Merged permission rules (allow/deny/ask) from global + project config and the session grants; 'clear' drops the grants",
+    handler: async (args, ctx) => {
+      if (args.trim() === "clear") await clearPermissions(args, ctx);
+      else await showPermissions(args, ctx);
     },
+    completions: (prefix: string) =>
+      prefix.trimStart() === "" || "clear".startsWith(prefix.trimStart()) ? [{ value: "clear", label: "clear" }] : null,
   });
-
-  pi.registerCommand("permissions-clear-grants", {
-    description: "Clear all session-scoped family grants (P4-FAM-05)",
-    handler: async (_args, ctx) => {
-      clearSessionGrants();
-      if (ctx.hasUI) uiNotify(ctx, "Session grants cleared.", "info");
-    },
+  registerCoreSection(corePanel, {
+    id: "permissions",
+    title: "Permissions",
+    label: () => "Permissions",
+    items: [
+      { label: "Show merged rules & grants", run: (args, ctx) => showPermissions(args, ctx) },
+      { label: "Clear session grants", run: (args, ctx) => clearPermissions(args, ctx) },
+    ],
   });
 
   pi.registerCommand("mode", {
     description:
       "Show or set the permission mode (ask | plan | auto | bypass)",
+    getArgumentCompletions: (prefix: string) => {
+      const value = prefix.trim();
+      return (["ask", "plan", "auto", "bypass"] as const)
+        .filter((m) => m.startsWith(value))
+        .map((m) => ({ value: m, label: MODE_META[m].label }));
+    },
     handler: async (args, ctx) => {
       const arg = (args ?? "").trim();
       if (arg && (MODE_CYCLE as string[]).includes(arg)) {

@@ -200,7 +200,7 @@ export interface PolicySettings {
 }
 
 function propose(state: ControllerState, event: Extract<PolicyEvent, { type: "propose" }> | Extract<PolicyEvent, { type: "boundary" }>, settings: PolicySettings): PolicyDecision {
-	// `decided`: the caller already chose this moment (commit window, /smart-compact now),
+	// `decided`: the caller already chose this moment (commit window, /core compact now),
 	// so the static apply ratio is not consulted again.
 	if (state.phase !== "ready" || !event.applySafe || event.P === null || (!("decided" in event && event.decided) && !(event.P >= settings.applyRatio))) {
 		return { state, action: { type: "none" } };
@@ -419,11 +419,11 @@ export interface OnDemandComputeInput {
 	inFlight: boolean;
 }
 
-/** What `/smart-compact now` (and the model-switch / resume launches) can do in the
+/** What `/core compact now` (and the model-switch / resume launches) can do in the
  * current phase, with the message the user gets. `start` and `restart` mean the
  * controller will launch; `cannot` never leaves the user believing it did. */
 export function onDemandComputeDecision(input: OnDemandComputeInput): { action: "commit-ready" | "wait" | "start" | "restart" | "cannot"; message: string } {
-	if (input.degraded) return { action: "cannot", message: "controller degraded — /smart-compact now ignored" };
+	if (input.degraded) return { action: "cannot", message: "controller degraded — /core compact now ignored" };
 	if (input.phase === "ready") return { action: "commit-ready", message: "summary ready — committing at the next safe boundary" };
 	if (input.phase === "proposed") return { action: "commit-ready", message: "a summary is already proposed — it commits at the next safe boundary" };
 	if (input.phase === "computing" || input.inFlight) return { action: "wait", message: "summary in progress — it commits when ready; keep working" };

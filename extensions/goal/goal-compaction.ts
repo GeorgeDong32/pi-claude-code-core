@@ -118,7 +118,7 @@ export function buildCompactionSummary(args: {
   }
 
   lines.push("[INSTRUCTION]");
-  lines.push("Continue from the focused goal above, or ask the user to run /goals, /goals-set, or /goal-focus.");
+  lines.push("Continue from the focused goal above, or ask the user to run /goal <topic> (or /goal resume to refocus).");
   lines.push("Do not rely on chat memory for goal state; use the facts above.");
 
   return lines.join("\n");

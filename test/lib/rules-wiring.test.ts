@@ -16,6 +16,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { createRulesExtension } from "../../extensions/rules/index.ts";
+import { createCorePanelRegistry, registerCorePanelCommand } from "../../extensions/core-panel.ts";
 import { FakeHost, clearCoreGlobals, snapshotCoreGlobals } from "../contracts/fake-host.ts";
 
 let _globalsSnapshot: Record<string, unknown>;
@@ -30,8 +31,9 @@ beforeEach(() => {
 
 function setup() {
 	const host = new FakeHost();
-	const ext = createRulesExtension();
-	ext(host.asPi());
+	const corePanel = createCorePanelRegistry();
+	createRulesExtension({ corePanel })(host.asPi());
+	registerCorePanelCommand(host.asPi(), corePanel);
 	return host;
 }
 
@@ -174,9 +176,9 @@ describe("P3-RU-09 /rules read-only output", () => {
 		await host.fire("session_start", {}, ctx);
 		await host.fire("tool_call", { toolName: "edit", input: { path: join(project, "src/a.ts") } }, ctx);
 
-		const handler = host.commands.get("rules");
+		const handler = host.commands.get("core");
 		expect(handler).toBeDefined();
-		await handler?.("", ctx);
+		await handler?.("rules", ctx);
 
 		const listed = host.sentMessages.find((m) => m.message.customType === "pi-rules-list");
 		expect(listed).toBeDefined();

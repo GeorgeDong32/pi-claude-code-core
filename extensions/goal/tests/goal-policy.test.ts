@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import {
-	abortGoalCommandMessage,
 	buildAbortedByAgentGoal,
 	buildCompletionReport,
 	buildGoalCreatedReport,
@@ -119,9 +118,6 @@ test("abort policy supports agent-owned abandonment without a new lifecycle stat
 	assert.equal(aborted.pauseReason, "Aborted: User replaced the work with a different request");
 	assert.equal(aborted.pauseSuggestedAction, undefined);
 
-	assert.equal(abortGoalCommandMessage({ archived: true, wasDrafting: false }), "Goal aborted and archived.");
-	assert.equal(abortGoalCommandMessage({ archived: false, wasDrafting: true }), "Drafting cancelled.");
-	assert.equal(abortGoalCommandMessage({ archived: false, wasDrafting: false }), "No goal is set.");
 });
 
 test("continuation and compaction policies are deterministic", () => {

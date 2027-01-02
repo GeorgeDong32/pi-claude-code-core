@@ -7,7 +7,6 @@ import {
 import { Text, truncateToWidth } from "@earendil-works/pi-tui";
 import { clearModesStatus } from "./ui/footer.ts";
 import { clearPlanWidget, updatePlanWidget as updatePlanWidgetUi } from "./ui/plan-widget.ts";
-import { notify as uiNotify } from "../ui/notify.ts";
 import { runPlanApprovalDialog } from "./ui/plan-approval-dialog.ts";
 import {
 	type TodoItem,
@@ -264,26 +263,6 @@ export function createPlanSession(deps: PlanSessionDeps): PlanSession {
 			if (planExecuting && planTodos.length) updatePlanWidgetUi(ctx, planTodos);
 		},
 		registerSurfaces(pi) {
-			pi.registerCommand("plan-execute", {
-				description:
-					"Execute the current plan immediately (switches to auto mode with step tracking)",
-				handler: async (_args, ctx) => {
-					if (deps.getMode() !== "plan" && !planExecuting) {
-						uiNotify(ctx, "Not in plan mode. Use /plan first.", "warning");
-						return;
-					}
-					const planContent = readPlanFile(ctx.cwd);
-					const extracted = filterSubstantivePlanItems(
-						planContent ? extractTodoItems(planContent) : [],
-					);
-					if (!extracted.length) {
-						uiNotify(ctx, "No plan steps found in plan.md. Write a plan first.", "warning");
-						return;
-					}
-					await startExecution(ctx, extracted);
-				},
-			});
-
 			pi.registerTool(defineTool({
 				name: PLAN_READY_TOOL_NAME,
 				label: "Plan Ready",

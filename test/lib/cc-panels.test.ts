@@ -134,7 +134,7 @@ describe("shapers — command-panel family", () => {
 			"Gate: glm/5.3-flash · threshold 6 · policy strict",
 			"Routing: parallel",
 		].join("\n");
-		const parts = shapeReviewAgents({ content, details: { command: "/review-agents" } });
+		const parts = shapeReviewAgents({ content, details: { command: "/review agents" } });
 		expect(parts.summary).toBe("review agents: 1 enabled · gate glm/5.3-flash · threshold 6 · policy strict · parallel");
 		expect(parts.body).toEqual([
 			{ strong: "reviewer-a", rest: " (5.3-flash) — enabled · glm/5.3-flash · thinking high" },
@@ -170,13 +170,13 @@ describe("shapers — command-panel family", () => {
 			"```",
 			"bash(git push) until 14:32",
 			"```",
-			"Clear with: /permissions-clear-grants",
+			"Clear with: /core permissions clear",
 		].join("\n");
-		const parts = shapePermissions({ content, details: { command: "/permissions" } });
+		const parts = shapePermissions({ content, details: { command: "/core permissions" } });
 		expect(parts.summary).toBe("permission rules: 1 allow · 0 ask · 1 deny · 1 session grant");
 		expect(parts.body).toContain("  [global] Bash(git diff:*)");
 		expect(parts.body).toContain("bash(git push) until 14:32");
-		expect(parts.body).toContain("clear with /permissions-clear-grants");
+		expect(parts.body).toContain("clear with /core permissions clear");
 	});
 	it("shapeRulesList: the shaper-side summary line gets middot separators", () => {
 		const parts = shapeRulesList({

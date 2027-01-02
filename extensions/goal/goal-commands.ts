@@ -3,18 +3,15 @@ import { GOAL_EVENT_ENTRY } from "./goal-record.ts";
 import { notify as uiNotify } from "../ui/notify.ts";
 import { oneLineSummary, truncateText } from "./goal-core.ts";
 import { buildGoalListText, buildUnfocusedOpenGoalsSummary, goalSelectorLabel, otherOpenGoalCount } from "./goal-pool.ts";
-import type { GoalCreationConfig, GoalEventDetails, GoalRecord } from "./goal-record.ts";
-import {
-	abortGoalCommandMessage,
-	clearGoalCommandMessage,
-	validateResumeGoal,
-} from "./goal-policy.ts";
+import type { GoalEventDetails, GoalRecord } from "./goal-record.ts";
+import { clearGoalCommandMessage, validateResumeGoal } from "./goal-policy.ts";
 import { goalDraftingPrompt } from "./goal-draft.ts";
 import { goalTweakDraftingPrompt } from "./prompts/goal-prompts.ts";
 import { detailedSummary } from "./goal-summary.ts";
 import type { GoalLifecycle } from "./goal-lifecycle.ts";
 import { handleGoalSettings } from "./goal-settings.ts";
 import { LOOP_MUTEX_MESSAGE } from "../../lib/session-exclusivity.ts";
+import { registerCoreSection, registerCoreSubcommand, type CorePanelRegistry } from "../core-panel.ts";
 
 export interface GoalCommandsDeps {
 	lifecycle: GoalLifecycle;
@@ -30,13 +27,17 @@ export interface GoalCommandsDeps {
 	clearActiveAccounting: () => void;
 	armFocusedContinuation: (ctx: ExtensionContext) => void;
 	queueContinuation: (ctx: ExtensionContext, force?: boolean) => void;
-	replaceGoal: (config: GoalCreationConfig, ctx: ExtensionContext, startNow?: boolean) => void;
 	pauseActiveGoal: (ctx: ExtensionContext, note?: string) => void;
 	setPendingResumeNote: (note: string | null) => void;
 	resetErrorStreak: (goalId: string) => void;
 }
 
-export function createGoalCommands(pi: ExtensionAPI, deps: GoalCommandsDeps): { focusGoalCommand: (ctx: ExtensionContext) => Promise<void> } {
+export interface GoalCommands {
+	focusGoalCommand: (ctx: ExtensionContext) => Promise<void>;
+	startGoalTweakDrafting: (hint: string, ctx: ExtensionContext) => Promise<void>;
+}
+
+export function createGoalCommands(pi: ExtensionAPI, deps: GoalCommandsDeps, corePanel?: CorePanelRegistry): GoalCommands {
 	const {
 		lifecycle,
 		isLoopOccupying,
@@ -51,7 +52,6 @@ export function createGoalCommands(pi: ExtensionAPI, deps: GoalCommandsDeps): { 
 		clearActiveAccounting,
 		armFocusedContinuation,
 		queueContinuation,
-		replaceGoal,
 		pauseActiveGoal,
 		setPendingResumeNote,
 		resetErrorStreak,
@@ -183,7 +183,7 @@ async function focusGoalCommand(ctx: ExtensionContext): Promise<void> {
 	}
 	const open = openGoals();
 	if (open.length === 0) {
-		uiNotify(ctx, "No open goals. Use /goals to discuss, or /goals-set to start immediately.", "warning");
+		uiNotify(ctx, "No open goals. Use /goal <topic> to discuss one.", "warning");
 		return;
 	}
 	if (open.length === 1) {
@@ -225,29 +225,12 @@ async function handleGoalCommandTopic(rawTopic: string, ctx: ExtensionContext, o
 	startGoalDrafting(topic, ctx);
 }
 
-function handleDirectGoalSet(rawObjective: string, ctx: ExtensionContext): void {
-	const objective = rawObjective.trim();
-	if (!objective) {
-		uiNotify(ctx, "No objective provided. Use /goals-set <objective>.", "warning");
-		return;
-	}
-	if (isLoopOccupying()) {
-		uiNotify(ctx, LOOP_MUTEX_MESSAGE, "warning");
-		return;
-	}
-	clearContinuationState();
-	clearActiveAccounting();
-	lifecycle.handle({ tag: "draft-applied", kind: "goal" });
-	syncGoalTools();
-	replaceGoal({ objective, autoContinue: true }, ctx, true);
-}
-
 async function showGoalStatus(ctx: ExtensionContext): Promise<void> {
 	reconcileFocusedGoalFromDisk(ctx);
 	if (lifecycle.focused()) syncGoalPromptFromDisk(ctx);
 	const view = goalForDisplay() ?? lifecycle.focused();
 	const otherCount = otherOpenGoalCount(lifecycle.pool, lifecycle.focusedId);
-	const extra = view && otherCount > 0 ? `\nOther open goals: ${otherCount} (run /goal-list or /goal-focus)` : "";
+	const extra = view && otherCount > 0 ? `\nOther open goals: ${otherCount}` : "";
 	const text = view ? `${detailedSummary(view)}${extra}` : openGoals().length > 0 ? buildUnfocusedOpenGoalsSummary(openGoals().length) : detailedSummary(null);
 	uiNotify(ctx, text, "info");
 	updateUI(ctx);
@@ -271,7 +254,7 @@ async function handleGoalPause(ctx: ExtensionContext, rawNote?: string): Promise
 		return;
 	}
 	if (currentGoal.status === "paused") {
-		uiNotify(ctx, "Goal is already paused. Use /goal-resume to continue.", "info");
+		uiNotify(ctx, "Goal is already paused. Use /goal resume to continue.", "info");
 		return;
 	}
 	pauseActiveGoal(ctx, rawNote);
@@ -329,152 +312,53 @@ async function handleGoalClear(ctx: ExtensionContext, rawNote?: string): Promise
 	uiNotify(ctx, msg, didArchive || wasDrafting ? "info" : "warning");
 }
 
-async function handleGoalAbort(ctx: ExtensionContext, rawNote?: string): Promise<void> {
-	if (lifecycle.isDrafting) {
-		lifecycle.handle({ tag: "draft-cancel" });
-		syncGoalTools();
-		updateUI(ctx);
-		uiNotify(ctx, abortGoalCommandMessage({ archived: false, wasDrafting: true }), "info");
-		return;
-	}
-	reconcileFocusedGoalFromDisk(ctx);
-	if (!lifecycle.focused() && openGoals().length > 0) {
-		const selected = await chooseOpenGoal(ctx, "Abort which open goal?");
-		if (!selected) return;
-	}
-	const report = lifecycle.terminate("abort", ctx, { note: rawNote });
-	const didArchive = !!report.record;
-	const wasDrafting = lifecycle.confirmationIntent !== null;
-	lifecycle.handle({ tag: "draft-applied", kind: "goal" });
-	syncGoalTools();
-	const msg = abortGoalCommandMessage({ archived: didArchive, wasDrafting });
-	uiNotify(ctx, msg, didArchive || wasDrafting ? "info" : "warning");
-}
+const GOAL_SUBCOMMANDS = ["pause", "resume", "clear"] as const;
 
-const statusCommand = {
-	description: "Show the current goal: objective, status, usage.",
-	handler: async (_rawArgs: string, ctx: ExtensionContext) => {
-		await showGoalStatus(ctx);
-	},
-};
 pi.registerCommand("goal", {
-	description: "Discuss a new goal: /goal <topic> (same as /goals). Bare /goal shows focused goal status; /goal pause|resume|clear manage it. Direct-start with /goals-set; more via /goal-list, /goal-focus, /goal-settings, /goal-tweak, /goal-abort.",
+	description:
+		"Autonomous goal: bare = status; /goal <topic> discusses and drafts one; /goal pause|resume|clear [note] manages the focused goal",
+	getArgumentCompletions: (prefix: string) => {
+		const value = prefix.trim();
+		return GOAL_SUBCOMMANDS.filter((t) => t.startsWith(value)).map((t) => ({ value: t, label: t }));
+	},
 	handler: async (rawArgs, ctx) => {
 		const trimmed = rawArgs.trim();
-		const keyword = trimmed.toLowerCase();
+		const [first] = trimmed.split(/\s+/);
+		const rest = trimmed.slice(first?.length ?? 0).trim();
+		const keyword = (first ?? "").toLowerCase();
 		if (!trimmed) {
 			await showGoalStatus(ctx);
 			return;
 		}
 		if (keyword === "pause") {
-			await handleGoalPause(ctx);
+			await handleGoalPause(ctx, rest || undefined);
 			return;
 		}
 		if (keyword === "resume") {
-			await handleGoalResume(ctx);
+			await handleGoalResume(ctx, rest || undefined);
 			return;
 		}
 		if (keyword === "clear") {
-			await handleGoalClear(ctx);
+			await handleGoalClear(ctx, rest || undefined);
 			return;
 		}
 		await handleGoalCommandTopic(trimmed, ctx, { replace: false });
 	},
 });
-pi.registerCommand("goal-status", statusCommand);
-pi.registerCommand("goal-list", {
-	description: "List all open pi goals and show which one this session is focused on.",
-	handler: async (_rawArgs, ctx) => {
-		reconcileFocusedGoalFromDisk(ctx);
-		uiNotify(ctx, buildGoalListText(lifecycle.pool, lifecycle.focusedId), "info");
-		updateUI(ctx);
-	},
-});
-pi.registerCommand("goal-focus", {
-	description: "Choose which open goal this session should focus on.",
-	handler: async (_rawArgs, ctx) => {
-		await focusGoalCommand(ctx);
-	},
-});
-pi.registerCommand("goal-settings", {
-	description: "Open pi-goal settings, including auditor provider/model/thinking_level.",
-	handler: async (_rawArgs, ctx) => {
-		await handleGoalSettings(ctx);
-	},
-});
+if (corePanel) {
+	registerCoreSubcommand(corePanel, "goal-settings", {
+		description: "Open pi-goal settings, including auditor provider/model/thinking_level",
+		handler: async (_args, ctx) => {
+			await handleGoalSettings(ctx);
+		},
+	});
+	registerCoreSection(corePanel, {
+		id: "goal-settings",
+		title: "Goal auditor settings",
+		label: () => "Goal auditor settings",
+		run: (ctx) => handleGoalSettings(ctx),
+	});
+}
 
-pi.registerCommand("goals", {
-	description: "Discuss a new goal. The agent clarifies, researches, or grills assumptions, then proposes a draft for confirmation.",
-	handler: async (rawArgs, ctx) => {
-		await handleGoalCommandTopic(rawArgs, ctx, { replace: false });
-	},
-});
-
-pi.registerCommand("goals-set", {
-	description: "Immediately create and start a normal goal from the supplied objective. No draft discussion.",
-	handler: async (rawArgs, ctx) => {
-		handleDirectGoalSet(rawArgs, ctx);
-	},
-});
-pi.registerCommand("goal-tweak", {
-	description: "Refine the current goal via a drafting interview. The agent asks what to change, then edits the active goal file with the revised objective.",
-	handler: async (rawArgs, ctx) => {
-		await startGoalTweakDrafting(rawArgs, ctx);
-	},
-});
-
-pi.registerCommand("goal-clear", {
-	description: "Archive the current goal.",
-	handler: async (rawArgs, ctx) => {
-		await handleGoalClear(ctx, typeof rawArgs === "string" ? rawArgs : undefined);
-	},
-});
-
-pi.registerCommand("goal-abort", {
-	description: "Abort the current goal and archive it, or cancel an in-progress drafting flow.",
-	handler: async (rawArgs, ctx) => {
-		await handleGoalAbort(ctx, typeof rawArgs === "string" ? rawArgs : undefined);
-	},
-});
-
-pi.registerCommand("goal-pause", {
-	description: "Pause the currently running goal. Esc also pauses while a goal is running.",
-	handler: async (rawArgs, ctx) => {
-		await handleGoalPause(ctx, typeof rawArgs === "string" ? rawArgs : undefined);
-	},
-});
-
-pi.registerCommand("goal-resume", {
-	description: "Resume a paused goal.",
-	handler: async (rawArgs, ctx) => {
-			await handleGoalResume(ctx, typeof rawArgs === "string" ? rawArgs : undefined);
-	},
-});
-
-
-pi.registerCommand("goal-note", {
-	description: "Attach a standing user note to the active goal (/goal-note <text>) or clear it (/goal-note clear).",
-	handler: async (rawArgs, ctx) => {
-		reconcileFocusedGoalFromDisk(ctx);
-		const noteGoal = lifecycle.focused();
-		if (!noteGoal || noteGoal.status === "complete") {
-			uiNotify(ctx, "No active goal to attach a note to.", "warning");
-			return;
-		}
-		const arg = (typeof rawArgs === "string" ? rawArgs : "").trim();
-		if (!arg || arg === "clear" || arg === "off") {
-			if (!noteGoal.userNote) {
-				uiNotify(ctx, "No user note set.", "info");
-				return;
-			}
-			lifecycle.setUserNote(ctx, undefined);
-			uiNotify(ctx, "User note cleared.", "info");
-			return;
-		}
-		lifecycle.setUserNote(ctx, arg);
-		uiNotify(ctx, `User note set: ${truncateText(arg, 80)}`, "info");
-	},
-});
-
-	return { focusGoalCommand };
+return { focusGoalCommand, startGoalTweakDrafting };
 }

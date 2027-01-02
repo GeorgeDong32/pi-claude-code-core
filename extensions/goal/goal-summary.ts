@@ -18,7 +18,7 @@ function usageLines(goal: GoalRecord): string[] {
 }
 
 export function detailedSummary(goal: GoalRecord | null): string {
-	if (!goal) return "No goal is set. Use /goals <topic> to discuss, or /goals-set <objective> to start immediately.";
+	if (!goal) return "No goal is set. Use /goal <topic> to discuss one.";
 	const lines = [
 		`Goal: ${goal.objective}`,
 		`Status: ${statusLabel(goal)}`,

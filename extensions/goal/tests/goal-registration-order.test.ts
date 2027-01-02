@@ -10,21 +10,7 @@ import { FakeHost } from "../../../test/contracts/fake-host.ts";
 
 const RENDERERS = ["pi-goal-event", "pi-goal-audit-event"];
 
-const COMMANDS = [
-	"goal",
-	"goal-status",
-	"goal-list",
-	"goal-focus",
-	"goal-settings",
-	"goals",
-	"goals-set",
-	"goal-tweak",
-	"goal-clear",
-	"goal-abort",
-	"goal-pause",
-	"goal-resume",
-	"goal-note",
-];
+const COMMANDS = ["goal"];
 
 const GOAL_TOOLS = [
 	"get_goal",

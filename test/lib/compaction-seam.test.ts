@@ -16,6 +16,7 @@ import {
 } from "../../lib/compaction-seam.ts";
 import goalExtension from "../../extensions/goal/goal.ts";
 import modesExtension from "../../extensions/modes/index.ts";
+import { createCorePanelRegistry, registerCorePanelCommand } from "../../extensions/core-panel.ts";
 import { writeActiveGoalFile, readActiveGoalFiles } from "../../extensions/goal/storage/goal-files.ts";
 import { createGoal } from "../../extensions/goal/goal-record.ts";
 
@@ -176,10 +177,16 @@ describe("SM-02/03/04 goal (real factory on FakeHost)", () => {
 	});
 });
 
+function loadModes(host: FakeHost) {
+	const corePanel = createCorePanelRegistry();
+	modesExtension(host.asPi(), corePanel);
+	registerCorePanelCommand(host.asPi(), corePanel);
+}
+
 describe("SM-02/04 modes (real factory on FakeHost)", () => {
 	function setupModes() {
 		const host = new FakeHost();
-		modesExtension(host.asPi());
+		loadModes(host);
 		const ctx = host.makeCtx({ cwd: project, ui: false, sessionEntries: [] });
 		return { host, ctx };
 	}

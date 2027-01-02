@@ -14,6 +14,7 @@ import {
 } from "@earendil-works/pi-coding-agent"
 
 import permissionModesExtension from "./index.ts"
+import { createCorePanelRegistry, registerCorePanelCommand } from "../core-panel.ts"
 import { coreBus, resetCoreBusForTests } from "../../extensions/bus.ts";
 import { setFooterLine } from "../ui/footer-lines.ts";
 import { setConfigPath } from "./config.ts"
@@ -319,6 +320,13 @@ function createFakePi(): FakePi {
 	return pi
 }
 
+function loadModes(p: FakePi) {
+	const corePanel = createCorePanelRegistry()
+	const ext = makeFakePiForExtension(p)
+	permissionModesExtension(ext, corePanel)
+	registerCorePanelCommand(ext as never, corePanel)
+}
+
 function makeFakePiForExtension(p: FakePi): Parameters<typeof permissionModesExtension>[0] {
 	return p satisfies ExtensionAPI
 }
@@ -379,7 +387,7 @@ describe("permission-modes extension: tool_call gate", () => {
 			JSON.stringify({ classifier: { enabled: false } }),
 		)
 		realProjectRoot = process.cwd()
-		permissionModesExtension(makeFakePiForExtension(pi))
+		loadModes(pi)
 		await pi.simulateSessionStart(realProjectRoot)
 	})
 
@@ -763,7 +771,7 @@ describe("permission-modes extension: tool_call gate", () => {
 		})
 
 		it("plan_ready is registered in every mode behind codemode; calling it outside plan mode is refused at execute time", async () => {
-			permissionModesExtension(makeFakePiForExtension(createFakePi()))
+			loadModes(createFakePi())
 			expect(pi.tools.has("plan_ready")).toBe(true)
 			expect((pi.tools.get("plan_ready") as unknown as { exposure?: string }).exposure).toBe("codemode")
 			const tool = pi.tools.get("plan_ready")!
@@ -1191,7 +1199,7 @@ describe("bypass indicator follows the session mode, not only the CLI flag", () 
 
 	it("is true once a persisted bypass mode is resumed without --permission-mode", async () => {
 		const pi = createFakePi()
-		permissionModesExtension(makeFakePiForExtension(pi))
+		loadModes(pi)
 		pi.flags["permission-mode"] = undefined
 		const entries = [{ type: "custom", customType: "modes", data: { currentMode: "bypass" } }]
 		const ctx = makeCtx(pi, {
@@ -1219,7 +1227,7 @@ describe("permission-modes extension: no auto follow-up (v2.0.0)", () => {
 	}
 
 	it("does NOT send Continue follow-up in auto mode", async () => {
-		permissionModesExtension(makeFakePiForExtension(pi))
+		loadModes(pi)
 		await pi.simulateSessionStart("/users/tester/project/src")
 		pi.flags["permission-mode"] = "auto"
 		await pi.simulateSessionStart("/users/tester/project/src")
@@ -1249,9 +1257,9 @@ describe("permission-modes extension: model profiles", () => {
 			active: "main",
 			main: { ask: "p1/a" },
 		})
-		permissionModesExtension(makeFakePiForExtension(pi))
+		loadModes(pi)
 		await pi.simulateSessionStart("/users/tester/project/src")
-		await pi.simulateCommand("auto", "", makeCtx(pi, { cwd: "/users/tester/project/src" }))
+		await pi.simulateCommand("mode", "auto", makeCtx(pi, { cwd: "/users/tester/project/src" }))
 		const last = pi.appendEntries[pi.appendEntries.length - 1]
 		expect(last.type).toBe("modes")
 		expect((last.data as any).currentMode).toBe("auto")
@@ -1264,7 +1272,7 @@ describe("permission-modes extension: model profiles", () => {
 		})
 		const fakeModel = { id: "askModel" }
 		pi.flags["model-profile"] = "main"
-		permissionModesExtension(makeFakePiForExtension(pi))
+		loadModes(pi)
 		await pi.simulateSessionStart("/users/tester/project/src", undefined, {
 			find: (provider: string, model: string) => {
 				if (provider === "prov1" && model === "askModel") return fakeModel
@@ -1283,7 +1291,7 @@ describe("permission-modes extension: model profiles", () => {
 		})
 		pi.flags["model-profile"] = "main"
 		const notifs: string[] = []
-		permissionModesExtension(makeFakePiForExtension(pi))
+		loadModes(pi)
 		await pi.simulateSessionStart("/users/tester/project/src", {
 			notify: (m: string) => notifs.push(m),
 			select: async () => "Block",
@@ -1301,7 +1309,7 @@ describe("permission-modes extension: model profiles", () => {
 		})
 		pi.flags["model-profile"] = "main"
 		const notifs: string[] = []
-		permissionModesExtension(makeFakePiForExtension(pi))
+		loadModes(pi)
 		await pi.simulateSessionStart("/users/tester/project/src", {
 			notify: (m: string) => notifs.push(m),
 			select: async () => "Block",
@@ -1322,7 +1330,7 @@ describe("permission-modes extension: model profiles", () => {
 		const originalSetModel = fakePi.setModel
 		fakePi.setModel = async () => false
 		const notifs: string[] = []
-		permissionModesExtension(makeFakePiForExtension(pi))
+		loadModes(pi)
 		await pi.simulateSessionStart("/users/tester/project/src", {
 			notify: (m: string) => notifs.push(m),
 			select: async () => "Block",
@@ -1352,11 +1360,11 @@ describe("permission-modes extension: model profiles", () => {
 			find: (_provider: string, model: string) => fakeModels[model],
 		}
 		pi.flags["model-profile"] = "main"
-		permissionModesExtension(makeFakePiForExtension(pi))
+		loadModes(pi)
 		await pi.simulateSessionStart("/users/tester/project/src", undefined, registry)
 		expect(pi.getThinkingLevel()).toBe("high")
 
-		await pi.simulateCommand("plan", "", makeCtx(pi, {
+		await pi.simulateCommand("mode", "plan", makeCtx(pi, {
 			cwd: "/users/tester/project/src",
 			ui: { notify: () => {}, select: async () => "Block" },
 			modelRegistry: registry,
@@ -1372,7 +1380,7 @@ describe("permission-modes extension: model profiles", () => {
 			},
 		})
 		pi.flags["model-profile"] = "main"
-		permissionModesExtension(makeFakePiForExtension(pi))
+		loadModes(pi)
 		await pi.simulateSessionStart("/users/tester/project/src", undefined, {
 			find: () => ({ id: "askModel" }),
 		})
@@ -1385,7 +1393,7 @@ describe("permission-modes extension: model profiles", () => {
 			main: { ask: "prov1/askModel:xhigh" },
 		})
 		pi.flags["model-profile"] = "main"
-		permissionModesExtension(makeFakePiForExtension(pi))
+		loadModes(pi)
 		await pi.simulateSessionStart("/users/tester/project/src", undefined, {
 			find: () => ({ id: "askModel" }),
 		})
@@ -1399,7 +1407,7 @@ describe("permission-modes extension: model profiles", () => {
 		})
 		pi.flags["model-profile"] = "main"
 		const notifs: string[] = []
-		permissionModesExtension(makeFakePiForExtension(pi))
+		loadModes(pi)
 		await pi.simulateSessionStart("/users/tester/project/src", {
 			notify: (m: string) => notifs.push(m),
 			select: async () => "Block",
@@ -1424,12 +1432,10 @@ describe("permission-modes extension: model profiles", () => {
 			find: (_provider: string, model: string) => fakeModels[model],
 		}
 		pi.flags["model-profile"] = "main"
-		permissionModesExtension(makeFakePiForExtension(pi))
+		loadModes(pi)
 		await pi.simulateSessionStart("/users/tester/project/src", undefined, registry)
 		const initialCalls = pi.setModelCalls.length
-		await pi.simulateCommand(
-			"plan",
-			"",
+		await pi.simulateCommand("mode", "plan",
 			makeCtx(pi, { cwd: "/users/tester/project/src", modelRegistry: registry }),
 		)
 		expect(pi.setModelCalls.length).toBe(initialCalls + 1)
@@ -1444,11 +1450,9 @@ describe("permission-modes extension: model profiles", () => {
 			alpha: { ask: "p/a" },
 			beta: { ask: "p/b" },
 		})
-		permissionModesExtension(makeFakePiForExtension(pi))
+		loadModes(pi)
 		await pi.simulateSessionStart("/users/tester/project/src")
-		await pi.simulateCommand(
-			"model-profile",
-			"beta",
+		await pi.simulateCommand("core", "profile beta",
 			makeCtx(pi, { cwd: "/users/tester/project/src" }),
 		)
 		const last = pi.appendEntries[pi.appendEntries.length - 1]
@@ -1464,7 +1468,7 @@ describe("permission-modes extension: model profiles", () => {
 		const entries = [
 			customMsg("modes", { currentMode: "plan", autoFollowUpDepth: 20, activeProfile: "main" }),
 		]
-		permissionModesExtension(makeFakePiForExtension(pi))
+		loadModes(pi)
 		const list = pi.handlers.get("session_start") ?? []
 		for (const h of list) {
 			await h(
@@ -1495,11 +1499,9 @@ describe("permission-modes extension: model profiles", () => {
 			main: { ask: "p/a", plan: "p/p", auto: "p/au" },
 			alt: { ask: "p2/a" },
 		})
-		permissionModesExtension(makeFakePiForExtension(pi))
+		loadModes(pi)
 		await pi.simulateSessionStart("/users/tester/project/src")
-		await pi.simulateCommand(
-			"model-profile",
-			"list",
+		await pi.simulateCommand("core", "profile list",
 			makeCtx(pi, { cwd: "/users/tester/project/src" }),
 		)
 		const listMessage = pi.sentMessages.at(-1)!
@@ -1512,14 +1514,12 @@ describe("permission-modes extension: model profiles", () => {
 	it("/model-profile <unknown> shows an 'Unknown profile' notification", async () => {
 		setupProfile({ active: "main", main: { ask: "p/a" } })
 		const notifs: string[] = []
-		permissionModesExtension(makeFakePiForExtension(pi))
+		loadModes(pi)
 		await pi.simulateSessionStart("/users/tester/project/src", {
 			notify: (m: string) => notifs.push(m),
 			select: async () => "Block",
 		})
-		await pi.simulateCommand(
-			"model-profile",
-			"nonexistent",
+		await pi.simulateCommand("core", "profile nonexistent",
 			makeCtx(pi, {
 				cwd: "/users/tester/project/src",
 				ui: {
@@ -1537,11 +1537,9 @@ describe("permission-modes extension: model profiles", () => {
 			main: { ask: "p/a" },
 			alt: { ask: "p2/a" },
 		})
-		permissionModesExtension(makeFakePiForExtension(pi))
+		loadModes(pi)
 		await pi.simulateSessionStart("/users/tester/project/src")
-		await pi.simulateCommand(
-			"model-profile",
-			"",
+		await pi.simulateCommand("core", "profile",
 			makeCtx(pi, {
 				cwd: "/users/tester/project/src",
 				ui: {
@@ -1572,7 +1570,7 @@ describe("permission-modes extension: Alt+I cycle profile shortcut", () => {
 
 	it.each(cycles)("%s", async (_id, cfg, next) => {
 		setupProfile(cfg)
-		permissionModesExtension(makeFakePiForExtension(pi))
+		loadModes(pi)
 		await pi.simulateSessionStart("/users/tester/project/src")
 		await pi.simulateShortcut("alt+i", makeCtx(pi, { cwd: "/users/tester/project/src", ui: { notify: () => {}, select: async () => "Block" } }))
 		const last = pi.appendEntries[pi.appendEntries.length - 1]
@@ -1582,7 +1580,7 @@ describe("permission-modes extension: Alt+I cycle profile shortcut", () => {
 	it("warns when no profiles exist in the config", async () => {
 		setupProfile({})
 		const notifs: string[] = []
-		permissionModesExtension(makeFakePiForExtension(pi))
+		loadModes(pi)
 		await pi.simulateSessionStart("/users/tester/project/src", {
 			notify: (m: string) => notifs.push(m),
 			select: async () => "Block",
@@ -1613,7 +1611,7 @@ describe("permission-modes extension: Alt+I cycle profile shortcut", () => {
 		const registry = {
 			find: (_provider: string, model: string) => fakeModels[model],
 		}
-		permissionModesExtension(makeFakePiForExtension(pi))
+		loadModes(pi)
 		await pi.simulateSessionStart("/users/tester/project/src", undefined, registry)
 		await pi.simulateShortcut(
 			"alt+i",
@@ -1634,7 +1632,7 @@ describe("permission-modes extension: Alt+I cycle profile shortcut", () => {
 			beta: { ask: "p/b" },
 		})
 		const notifs: string[] = []
-		permissionModesExtension(makeFakePiForExtension(pi))
+		loadModes(pi)
 		await pi.simulateSessionStart("/users/tester/project/src", {
 			notify: (m: string) => notifs.push(m),
 			select: async () => "Block",
@@ -1668,7 +1666,7 @@ describe("bypass mode: outside-cwd write tracking", () => {
 		realProjectRoot = process.cwd()
 		outsideTmpDir = mkdtempSync(join(tmpdir(), "pm-outside-"))
 		outsideFile = join(outsideTmpDir, "test.txt")
-		permissionModesExtension(makeFakePiForExtension(pi))
+		loadModes(pi)
 		await pi.simulateSessionStart(realProjectRoot)
 	})
 
@@ -1722,7 +1720,7 @@ describe("bypass mode: outside-cwd write tracking", () => {
 describe("W-C1 1.2: the outside-writes surfaces are gone", () => {
 	it("no /outside-writes or /undo-outside-writes command, no outside-writes-list panel shaper", async () => {
 		const pi = createFakePi()
-		permissionModesExtension(makeFakePiForExtension(pi))
+		loadModes(pi)
 		expect(Array.from(pi.commands.keys())).not.toContain("outside-writes")
 		expect(Array.from(pi.commands.keys())).not.toContain("undo-outside-writes")
 		expect(Object.hasOwn(CC_PANEL_SHAPERS, "outside-writes-list")).toBe(false)
@@ -1798,7 +1796,7 @@ describe("before_agent_start keeps the system prompt session-static (modes → m
 	})
 
 	it("injects the same constant skeleton in every mode — no mode block, no one-shot reminders", async () => {
-		permissionModesExtension(makeFakePiForExtension(pi))
+		loadModes(pi)
 		const prompt = skillPrompt(["brainstorming", "systematic-debugging"])
 		const seen = new Set<string>()
 		for (const mode of ["ask", "plan", "auto", "bypass"]) {
@@ -1822,14 +1820,14 @@ describe("before_agent_start keeps the system prompt session-static (modes → m
 			join(tmpDir, "model-profiles.json"),
 			JSON.stringify({ active: "default", default: { plan: { skills: ["brainstorming"] } } }),
 		)
-		permissionModesExtension(makeFakePiForExtension(pi))
+		loadModes(pi)
 		const result = await triggerBeforeAgentStart(skillPrompt(["brainstorming", "systematic-debugging"]), "plan")
 		expect(result?.systemPrompt).toContain("brainstorming")
 		expect(result?.systemPrompt).toContain("systematic-debugging")
 	})
 
 	it("announces the mode as a pi-modes-event message at session start and on every switch", async () => {
-		permissionModesExtension(makeFakePiForExtension(pi))
+		loadModes(pi)
 		await triggerBeforeAgentStart("base", "ask")
 		expect(modeEvents()).toHaveLength(1)
 		expect(modeEvents()[0]).toMatchObject({ kind: "mode", mode: "ask" })
@@ -1870,7 +1868,7 @@ describe("permission-modes: subagent ask forwarding", () => {
 		setAgentDirForTests(agentDir)
 		delete process.env.PI_SUBAGENT_PARENT_SESSION
 		delete process.env.PI_SUBAGENT_CHILD
-		permissionModesExtension(makeFakePiForExtension(pi))
+		loadModes(pi)
 	})
 
 	afterEach(() => {
@@ -2041,7 +2039,7 @@ describe("permission-modes: subagent inherits parent mode", () => {
 		)
 		delete process.env.PI_SUBAGENT_CHILD
 		delete process.env.PERMISSION_MODES_INHERITED_MODE
-		permissionModesExtension(makeFakePiForExtension(pi))
+		loadModes(pi)
 	})
 
 	afterEach(() => {
@@ -2069,7 +2067,7 @@ describe("permission-modes: subagent inherits parent mode", () => {
 
 	it("parent setMode publishes inherited env", async () => {
 		await pi.simulateSessionStart(process.cwd())
-		await pi.simulateCommand("bypass", "", makeCtx(pi, { cwd: process.cwd(), ui: {} }))
+		await pi.simulateCommand("mode", "bypass", makeCtx(pi, { cwd: process.cwd(), ui: {} }))
 		expect(process.env.PERMISSION_MODES_INHERITED_MODE).toBe("bypass")
 	})
 })
@@ -2089,7 +2087,7 @@ describe("W-C3: /permissions import-cc removed, cycleMode toast silent (spec 202
 			join(configTmp, "permission-modes.json"),
 			JSON.stringify({ classifier: { enabled: false }, permissions: { allow: ["Bash(pnpm test:*)"], deny: ["Read(./.env)"] } }),
 		)
-		permissionModesExtension(makeFakePiForExtension(pi))
+		loadModes(pi)
 		pi.flags["permission-mode"] = "ask"
 		await pi.simulateSessionStart(projDir)
 	})
@@ -2099,13 +2097,13 @@ describe("W-C3: /permissions import-cc removed, cycleMode toast silent (spec 202
 		rmSync(projDir, { recursive: true, force: true })
 	})
 
-	it("3.1: /permissions lists merged rules and session grants; no import-cc anywhere", async () => {
-		expect(pi.commands.has("permissions")).toBe(true)
+	it("3.1: /core permissions lists merged rules and session grants; no import-cc anywhere", async () => {
+		expect(pi.commands.has("core")).toBe(true)
 		expect(readFileSync(new URL("./index.ts", import.meta.url), "utf-8")).not.toContain("import-cc")
 		const notices: string[] = []
 		const ctx = makeCtx(pi, { cwd: projDir, ui: { notify: (m: string) => notices.push(m), select: async () => "Block" } })
 		grantSession("Core(codemode:core-only)")
-		await pi.simulateCommand("permissions", "", ctx)
+		await pi.simulateCommand("core", "permissions", ctx)
 		const lists = () =>
 			pi.sentMessages
 				.map((m) => m.message as { customType?: string; content?: unknown; details?: { command?: string } })
@@ -2118,7 +2116,7 @@ describe("W-C3: /permissions import-cc removed, cycleMode toast silent (spec 202
 		expect(text).toContain("Core(codemode:core-only)")
 		expect(notices.filter((m) => /import/i.test(m))).toEqual([])
 		// Legacy arguments fall through to the same listing instead of a migration run.
-		await pi.simulateCommand("permissions", "import-cc --dry-run", ctx)
+		await pi.simulateCommand("core", "permissions import-cc --dry-run", ctx)
 		expect(lists()).toHaveLength(2)
 		expect(String(lists()[1]!.content)).not.toMatch(/dry run|import/i)
 	})
@@ -2150,7 +2148,7 @@ describe("W-C2 2.1: no regex injection scan in before_agent_start (spec 2026-12-
 			join(configTmp, "permission-modes.json"),
 			JSON.stringify({ classifier: { enabled: false } }),
 		)
-		permissionModesExtension(makeFakePiForExtension(pi))
+		loadModes(pi)
 		await pi.simulateSessionStart(realProjectRoot)
 	})
 
@@ -2232,7 +2230,7 @@ describe("approval flow parity: outside-cwd writes (plan B2, tracking removed by
 		outsideTmpDir = mkdtempSync(join(tmpdir(), "pm-par-out-"))
 		outsideFile = join(outsideTmpDir, "file.txt")
 		notifications = []
-		permissionModesExtension(makeFakePiForExtension(pi))
+		loadModes(pi)
 		await pi.simulateSessionStart(realProjectRoot)
 	})
 
@@ -2272,7 +2270,7 @@ describe("permission-modes capability channel (plan B7)", () => {
 			JSON.stringify({ classifier: { enabled: false } }),
 		)
 		delete (globalThis as Record<string, unknown>).__piPermissionModes
-		permissionModesExtension(makeFakePiForExtension(pi))
+		loadModes(pi)
 		await pi.simulateSessionStart("/users/tester/project")
 	})
 
@@ -2305,7 +2303,7 @@ describe("footer slot ownership vs CC-TUI (2026-09-22)", () => {
 	let footerCalls: unknown[]
 
 	const boot = async () => {
-		permissionModesExtension(makeFakePiForExtension(pi))
+		loadModes(pi)
 		await pi.simulateSessionStart("/users/tester/project", {
 			setFooter: () => {
 				footerCalls.push(undefined)
@@ -2356,7 +2354,7 @@ describe("footer slot ownership vs CC-TUI (2026-09-22)", () => {
 		setFooterLine("action-fusion", "action-fusion requires pi >=0.87.0")
 		let rendered: string[] = []
 		footerCalls = []
-		permissionModesExtension(makeFakePiForExtension(pi))
+		loadModes(pi)
 		await pi.simulateSessionStart("/users/tester/project", {
 			setFooter: (factory: unknown) => {
 				footerCalls.push(undefined)
@@ -2415,7 +2413,7 @@ describe("AR1005-ST working-stats cache (wiring)", () => {
 
 	async function stSetup(entries: Array<{ id: string; type: string; message?: unknown }>) {
 		const pi = createFakePi()
-		permissionModesExtension(makeFakePiForExtension(pi))
+		loadModes(pi)
 		const csm = countingSm(entries)
 		let usageCalls = 0
 		const base = makeCtx(pi, { cwd: process.cwd(), ui: {} as never })
@@ -2504,7 +2502,7 @@ describe("AR1005-ST working-stats cache (wiring)", () => {
 describe("P2-4 modes.usage structured channel", () => {
 	async function utSetup(entries: Array<{ id: string; type: string; message?: unknown }>, usage?: () => unknown) {
 		const pi = createFakePi()
-		permissionModesExtension(makeFakePiForExtension(pi))
+		loadModes(pi)
 		const csm = countingSm(entries)
 		const base = makeCtx(pi, { cwd: process.cwd(), ui: {} as never })
 		const ctx = {
@@ -2559,7 +2557,7 @@ describe("P2-4 modes.usage structured channel", () => {
 		expect(u.ctxPercent).toBeUndefined()
 		expect(u.contextWindow).toBe(100_000)
 		const pi2 = createFakePi()
-		permissionModesExtension(makeFakePiForExtension(pi2))
+		loadModes(pi2)
 		const ctx2 = makeCtx(pi2, { cwd: process.cwd() })
 		resetCoreBusForTests()
 		await stFire(pi2, "turn_start", { ...ctx2, sessionManager: countingSm(entries).sm } as never)
@@ -2587,7 +2585,7 @@ describe("plan precedence: rules vs hard limits (SPEC P0-1)", () => {
 		for (const f of ["permissions.json", "permissions.local.json"]) {
 			rmSync(join(permsDir, getProjectId(realProjectRoot), f), { force: true })
 		}
-		permissionModesExtension(makeFakePiForExtension(pi))
+		loadModes(pi)
 	})
 
 	afterEach(() => {
@@ -2815,7 +2813,7 @@ describe("bash path-target checks W3/W4/W5 (2026-11-07 handoff)", () => {
 		for (const f of ["permissions.json", "permissions.local.json"]) {
 			rmSync(join(permsDir, getProjectId(realProjectRoot), f), { force: true })
 		}
-		permissionModesExtension(makeFakePiForExtension(pi))
+		loadModes(pi)
 		pi.flags["permission-mode"] = "bypass"
 		await pi.simulateSessionStart(realProjectRoot)
 	})
@@ -2892,7 +2890,7 @@ describe("review fixes P1-1/P1-4 (2026-11-08 handoff)", () => {
 		for (const f of ["permissions.json", "permissions.local.json"]) {
 			rmSync(join(permsDir, getProjectId(realProjectRoot), f), { force: true })
 		}
-		permissionModesExtension(makeFakePiForExtension(pi))
+		loadModes(pi)
 		pi.flags["permission-mode"] = "bypass"
 		await pi.simulateSessionStart(realProjectRoot)
 	})
@@ -2971,7 +2969,7 @@ describe("BH-R3: flagged mv/cp is not denied by unrelated deny rules (end-to-end
 				permissions: { deny: ["Read(./.env)"] },
 			}),
 		)
-		permissionModesExtension(makeFakePiForExtension(pi))
+		loadModes(pi)
 		pi.flags["permission-mode"] = "bypass"
 		await pi.simulateSessionStart(projDir)
 	})
@@ -3038,7 +3036,7 @@ describe("BH-R6: auto allow/soft_deny match per shell segment", () => {
 				autoMode: { allow: ["npm test", "npm run lint"], soft_deny: ["git reset"] },
 			}),
 		)
-		permissionModesExtension(makeFakePiForExtension(pi))
+		loadModes(pi)
 		pi.flags["permission-mode"] = "auto"
 		await pi.simulateSessionStart(projDir)
 	})
@@ -3088,7 +3086,7 @@ describe("BH-R6 tier order: soft_deny wins over the allow tier (REVIEW-2026-11-1
 				autoMode: { allow: ["git", "npm"], soft_deny: ["npm test"] },
 			}),
 		)
-		permissionModesExtension(makeFakePiForExtension(pi))
+		loadModes(pi)
 		pi.flags["permission-mode"] = "auto"
 		await pi.simulateSessionStart(projDir)
 	})
@@ -3132,7 +3130,7 @@ describe("BH-R7: hostile config arrays + check/setMode/bus hardening", () => {
 				autoMode: { allow: [1, null, "npm test"], soft_deny: ["git reset"] },
 			}),
 		)
-		permissionModesExtension(makeFakePiForExtension(pi))
+		loadModes(pi)
 		pi.flags["permission-mode"] = "auto"
 		await pi.simulateSessionStart(projDir)
 	})
@@ -3219,14 +3217,14 @@ describe("BH-E4: setMode generation — side effects only for the newest request
 			calls.push({ model })
 			return true
 		}
-		permissionModesExtension(makeFakePiForExtension(pi))
+		loadModes(pi)
 		await pi.simulateSessionStart(projDir, undefined, {
 			find: (provider: string, model: string) => ({ provider, id: model }),
 		})
 		const ctx = makeCtx(pi, { cwd: projDir })
-		const p1 = pi.simulateCommand("plan", "", ctx)
-		const p2 = pi.simulateCommand("auto", "", ctx)
-		const p3 = pi.simulateCommand("bypass", "", ctx)
+		const p1 = pi.simulateCommand("mode", "plan", ctx)
+		const p2 = pi.simulateCommand("mode", "auto", ctx)
+		const p3 = pi.simulateCommand("mode", "bypass", ctx)
 		await Promise.all([p1, p2, p3])
 		expect(coreBus().snapshot().modes.mode).toBe("bypass")
 		expect(existsSync(getPlanFilePath(projDir))).toBe(false)
@@ -3238,7 +3236,7 @@ describe("BH-E4: setMode generation — side effects only for the newest request
 			main: { ask: "prov/m", plan: "prov/m", auto: "prov/m", bypass: "prov/m" },
 		})
 		pi.flags["model-profile"] = "main"
-		permissionModesExtension(makeFakePiForExtension(pi))
+		loadModes(pi)
 		await pi.simulateSessionStart(projDir, undefined, {
 			find: (provider: string, model: string) => ({ provider, id: model }),
 		})
@@ -3248,16 +3246,16 @@ describe("BH-E4: setMode generation — side effects only for the newest request
 			cwd: projDir,
 			model: { provider: "prov", id: "m" },
 		})
-		await pi.simulateCommand("plan", "", ctx)
-		await pi.simulateCommand("auto", "", ctx)
-		await pi.simulateCommand("bypass", "", ctx)
+		await pi.simulateCommand("mode", "plan", ctx)
+		await pi.simulateCommand("mode", "auto", ctx)
+		await pi.simulateCommand("mode", "bypass", ctx)
 		expect(pi.setModelCalls.length).toBe(afterSessionStart)
 	})
 
 	it("a single normal entry into plan still creates plan.md", async () => {
-		permissionModesExtension(makeFakePiForExtension(pi))
+		loadModes(pi)
 		await pi.simulateSessionStart(projDir)
-		await pi.simulateCommand("plan", "", makeCtx(pi, { cwd: projDir }))
+		await pi.simulateCommand("mode", "plan", makeCtx(pi, { cwd: projDir }))
 		expect(existsSync(getPlanFilePath(projDir))).toBe(true)
 	})
 })
@@ -3293,7 +3291,7 @@ describe("BH-E5: model-switch thinking reset is not adopted as explicit (modes i
 			pi.setModelCalls.push({ model })
 			return true
 		}
-		permissionModesExtension(makeFakePiForExtension(pi))
+		loadModes(pi)
 		await pi.simulateSessionStart(projDir, undefined, {
 			find: (provider: string, model: string) => ({
 				provider,
@@ -3377,10 +3375,10 @@ describe("BH-E5: model-switch thinking reset is not adopted as explicit (modes i
 			model: capableModel as unknown as { provider: string; id: string },
 			modelRegistry: capableRegistry,
 		})
-		await pi.simulateCommand("plan", "", ctx)
+		await pi.simulateCommand("mode", "plan", ctx)
 		expect(pi.getThinkingLevel()).toBe("high")
 		expect(owner.currentSource()).toBe("profile")
-		await pi.simulateCommand("auto", "", ctx)
+		await pi.simulateCommand("mode", "auto", ctx)
 		expect(pi.getThinkingLevel()).toBe("low")
 		expect(owner.currentSource()).toBe("profile")
 	})

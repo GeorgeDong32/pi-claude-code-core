@@ -108,7 +108,6 @@ function goalCommandsHarness(loopOccupies: boolean): { handlers: Map<string, (ar
 		clearActiveAccounting: () => {},
 		armFocusedContinuation: () => {},
 		queueContinuation: () => {},
-		replaceGoal: () => {},
 		pauseActiveGoal: () => {},
 		setPendingResumeNote: () => {},
 		resetErrorStreak: () => {},
@@ -116,20 +115,19 @@ function goalCommandsHarness(loopOccupies: boolean): { handlers: Map<string, (ar
 	return { drain, handlers, ctx };
 }
 
-test("goal-side creation/focus/resume commands are refused while loops occupy the session", async () => {
+test("goal creation and resume are refused while loops occupy the session; bare /goal status is not", async () => {
 	resetCoreBusForTests();
 	const h = goalCommandsHarness(true);
-	await h.handlers.get("goals")!("ship the thing", h.ctx);
-	await h.handlers.get("goals-set")!("ship the thing", h.ctx);
-	await h.handlers.get("goal-focus")!("", h.ctx);
-	await h.handlers.get("goal-resume")!("", h.ctx);
 	await h.handlers.get("goal")!("ship the thing", h.ctx);
+	await h.handlers.get("goal")!("resume", h.ctx);
 	const notes = h.drain();
 	for (const n of notes) {
 		assert.equal(n.msg, LOOP_MUTEX_MESSAGE);
 		assert.equal(n.level, "warning");
 	}
-	assert.equal(notes.length, 5, "all five entry points refused, including /goal <topic>");
+	assert.equal(notes.length, 2, "/goal <topic> and /goal resume refused");
+	await h.handlers.get("goal")!("", h.ctx);
+	for (const n of h.drain()) assert.notEqual(n.msg, LOOP_MUTEX_MESSAGE);
 });
 
 test("read-only goal queries still work while loops occupy the session", async () => {
@@ -143,7 +141,7 @@ test("read-only goal queries still work while loops occupy the session", async (
 test("goal-side gates are open once loops are gone", async () => {
 	resetCoreBusForTests();
 	const h = goalCommandsHarness(false);
-	await h.handlers.get("goal-focus")!("", h.ctx);
+	await h.handlers.get("goal")!("resume", h.ctx);
 	assert.ok(h.drain().every((n) => n.msg !== LOOP_MUTEX_MESSAGE));
 });
 
@@ -167,6 +165,7 @@ test("propose_goal_draft is refused while loops occupy the session (AC-09)", asy
 		isLoopOccupying: () => true,
 		reconcileFocusedGoalFromDisk: () => true,
 		syncGoalPromptFromDisk: () => false,
+		persist: () => {},
 		syncGoalTools: () => {},
 		goalForDisplay: () => null,
 		openGoals: () => [],

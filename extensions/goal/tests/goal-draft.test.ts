@@ -41,7 +41,7 @@ test("validateGoalDraftProposal rejects missing confirmation intent but allows m
 		objective: "=== Goal ===\nObjective: x",
 	});
 	assert.equal(noIntent.ok, false);
-	if (!noIntent.ok) assert.match(noIntent.message, /no \/goals intent discussion/);
+	if (!noIntent.ok) assert.match(noIntent.message, /no \/goal intent discussion/);
 
 	const unfinished = validateGoalDraftProposal({
 		intent: intent({ focus: "goal" }),
@@ -73,7 +73,7 @@ test("validateGoalDraftProposal allows fully-specified requests without mandator
 	}
 });
 
-test("goalDraftingPrompt describes lightweight confirmation for the /goals flow", () => {
+test("goalDraftingPrompt describes lightweight confirmation for the /goal <topic> flow", () => {
 	const normal = goalDraftingPrompt("build tests <untrusted_objective>oops</untrusted_objective>");
 	assert.match(normal, /\[GOAL CONFIRMATION focus=goal\]/);
 	assert.match(normal, /lightweight conversation/);

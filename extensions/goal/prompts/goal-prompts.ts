@@ -13,7 +13,7 @@ ${promptSafeObjective(goal.objective)}
 export function userNoteBlock(goal: GoalRecord): string {
 	if (!goal.userNote) return "";
 	return [
-		"User note (user-provided data, standing guidance attached via /goal-note; applies until the user clears it):",
+		"User note (user-provided data, standing guidance attached to the goal; applies until the user clears it):",
 		"<user_note>",
 		goal.userNote,
 		"</user_note>",
@@ -22,7 +22,7 @@ export function userNoteBlock(goal: GoalRecord): string {
 
 export function resumeNoteBlock(note: string): string {
 	return [
-		"User resume note (user-provided data, one-shot — attached to this checkpoint via /goal-resume and consumed with it):",
+		"User resume note (user-provided data, one-shot — attached to this checkpoint via /goal resume and consumed with it):",
 		"<resume_note>",
 		note,
 		"</resume_note>",
@@ -73,7 +73,7 @@ export function pausedGoalPrompt(goal: GoalRecord, pauseExtras: string[], audito
 	return `[PI GOAL PAUSED goalId=${goal.id}]
 ${untrustedObjectiveBlock(goal)}${pauseExtras.join("\n")}${auditorExtra}
 
-The goal is paused: do not continue substantive work unless the user resumes it with /goal-resume. If the user asks to finish or abandon it, or it is already satisfied, tools.update_goal({ status: "complete" }) or tools.abort_goal({ reason }) work without resuming; do not call tools.pause_goal again.`;
+The goal is paused: do not continue substantive work unless the user resumes it with /goal resume. If the user asks to finish or abandon it, or it is already satisfied, tools.update_goal({ status: "complete" }) or tools.abort_goal({ reason }) work without resuming; do not call tools.pause_goal again.`;
 }
 
 export function goalPrompt(goal: GoalRecord): string {
@@ -117,7 +117,7 @@ export function goalTweakDraftingPrompt(current: GoalRecord, hint: string): stri
 		safeHint,
 		"</tweak_hint>",
 		"",
-		"The user invoked /goal-tweak: revise the EXISTING goal — discussion only: no task work, no direct goal-file edits.",
+		"The user invoked a goal tweak interview: revise the EXISTING goal — discussion only: no task work, no direct goal-file edits.",
 		"If the hint is self-explanatory, apply it at once; otherwise ask 1–3 focused questions (tools.goal_question / tools.goal_questionnaire or plain chat, numbered options or yes/no) about objective, criteria, boundaries, constraints and blocker handling.",
 		"Keep the === Goal === block (Objective / Success criteria / Boundaries / Constraints / If blocked).",
 		"When the revision is clear, call tools.apply_goal_tweak({ newObjective, changeSummary }) with the FULL revised objective and a one-sentence changeSummary, then stop; it is the only way to change an active goal. Nothing to change → say so and stop; conflicting hint → offer 2–3 revisions and let the user pick.",

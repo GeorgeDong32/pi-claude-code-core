@@ -3,6 +3,7 @@ import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-a
 import { clampToSupported, getSharedEffortOwner, type EffortLevel, type OwnerEffortLevel } from "../../lib/effort-owner.ts";
 import { modelIdentityKey } from "../../lib/model-id.ts";
 import { notify as uiNotify } from "../ui/notify.ts";
+import { registerCoreSection, registerCoreSubcommand, runCoreSubcommand, type CorePanelRegistry } from "../core-panel.ts";
 import type { PermissionMode } from "./mode-prompt.ts";
 import {
 	ensureModelProfilesConfig,
@@ -36,6 +37,7 @@ export interface ProfileController {
 	readonly config: ModelProfilesConfig;
 	applyForMode(mode: PermissionMode, ctx: ExtensionContext): Promise<void>;
 	setActive(name: string, ctx: ExtensionContext): Promise<void>;
+	clear(ctx: ExtensionContext): void;
 	cycle(ctx: ExtensionContext): Promise<void>;
 	initSession(ctx: ExtensionContext): void;
 	restoreFromEntry(name: string | undefined): void;
@@ -43,6 +45,7 @@ export interface ProfileController {
 
 export function createProfileController(pi: ExtensionAPI, wiring: ProfileWiring): ProfileController {
 	let activeProfile: string | undefined;
+	let profileOff = false;
 	let modelProfileConfig: ModelProfilesConfig = {};
 
 	function notify(ctx: ExtensionContext, message: string, level: "info" | "warning" | "error"): void {
@@ -50,6 +53,7 @@ export function createProfileController(pi: ExtensionAPI, wiring: ProfileWiring)
 	}
 
 	async function applyForMode(mode: PermissionMode, ctx: ExtensionContext): Promise<void> {
+		if (profileOff) return;
 		if (activeProfile === undefined) {
 			const cfg = loadModelProfiles();
 			if (Object.keys(cfg).length === 0) return;
@@ -128,11 +132,19 @@ export function createProfileController(pi: ExtensionAPI, wiring: ProfileWiring)
 			notify(ctx, `Unknown profile "${name}"`, "error");
 			return;
 		}
+		profileOff = false;
 		activeProfile = name;
 		modelProfileConfig = config;
 		await applyForMode(wiring.getMode(), ctx);
 		wiring.onStateChanged(ctx);
 		notify(ctx, `Profile "${name}" activated`, "info");
+	}
+
+	function clear(ctx: ExtensionContext): void {
+		profileOff = true;
+		activeProfile = undefined;
+		wiring.onStateChanged(ctx);
+		notify(ctx, "Model profile off (session choice and model defaults apply)", "info");
 	}
 
 	async function cycle(ctx: ExtensionContext): Promise<void> {
@@ -181,16 +193,21 @@ export function createProfileController(pi: ExtensionAPI, wiring: ProfileWiring)
 		},
 		applyForMode,
 		setActive,
+		clear,
 		cycle,
 		initSession,
 		restoreFromEntry,
 	};
 }
 
-export function registerProfileSurfaces(pi: ExtensionAPI, controller: ProfileController, wiring: ProfileWiring): void {
-	pi.registerCommand("model-profile", {
-		description:
-			"Show or set model profile (named set of per-mode models from ~/.pi/agent/model-profiles.json)",
+export function registerProfileSurfaces(pi: ExtensionAPI, controller: ProfileController, wiring: ProfileWiring, corePanel: CorePanelRegistry): void {
+	registerCoreSubcommand(corePanel, "profile", {
+		description: "Show or set model profile (named set of per-mode models from ~/.pi/agent/model-profiles.json); 'list' lists, 'off' clears",
+		completions: (prefix: string) => {
+			const value = prefix.trimStart();
+			if (value === "") return [{ value: "list", label: "list" }, { value: "off", label: "off" }];
+			return [];
+		},
 		handler: async (args, ctx) => {
 			const arg = (args ?? "").trim();
 
@@ -230,8 +247,33 @@ export function registerProfileSurfaces(pi: ExtensionAPI, controller: ProfileCon
 				return;
 			}
 
+			if (arg === "off") {
+				controller.clear(ctx);
+				return;
+			}
+
 			await controller.setActive(arg, ctx);
 		},
+	});
+	registerCoreSection(corePanel, {
+		id: "model-profile",
+		title: "Model profile",
+		label: () => `Model profile: ${controller.active ?? "off"}`,
+		items: () => [
+			...listProfiles(loadModelProfiles()).map((name) => ({
+				label: name,
+				run: async (_args: string, ctx: ExtensionContext) => {
+					await controller.setActive(name, ctx);
+				},
+			})),
+			{
+				label: "off",
+				run: (_args, ctx) => {
+					controller.clear(ctx);
+				},
+			},
+			{ label: "Show list", run: (_args, ctx) => runCoreSubcommand(corePanel, "profile", "list", ctx) },
+		],
 	});
 
 	pi.registerShortcut("alt+i", {

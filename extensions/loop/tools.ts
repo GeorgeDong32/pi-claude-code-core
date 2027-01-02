@@ -12,7 +12,7 @@ export function registerLoopTools(pi: ExtensionAPI, scheduler: LoopScheduler): v
 		exposure: "codemode" as const,
 		description: "Create a session loop that re-sends a prompt on a schedule (interval, one-shot delay, or 5-field local cron) while this session is open. Loops cannot be scheduled while a goal is active.",
 		parameters: Type.Object({
-			prompt: Type.String({ description: "The prompt to send on every fire. Must not start with /loop, /goal or /goals." }),
+			prompt: Type.String({ description: "The prompt to send on every fire. Must not start with /loop or /goal." }),
 			interval: Type.Optional(Type.String({ description: 'Fixed interval, e.g. "5m", "1h30m". Recurring.' })),
 			delay: Type.Optional(Type.String({ description: 'One-shot delay, e.g. "30m". Runs once after the delay, then is removed.' })),
 			cron: Type.Optional(Type.String({ description: '5-field local cron, e.g. "*/5 * * * *", "0 9 * * 1-5".' })),

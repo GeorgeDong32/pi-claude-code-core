@@ -2,6 +2,7 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { statSync, readFileSync, readdirSync } from "node:fs";
 
+import { registerCoreSection, registerCoreSubcommand, type CorePanelRegistry } from "../core-panel.ts";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 
 import { CONTEXT_BUDGET } from "../../lib/context-budget.js";
@@ -19,6 +20,7 @@ export interface RulesExtensionOptions {
 	extraDirs?: string[];
 	budgetChars?: number;
 	inlineThresholdChars?: number;
+	corePanel?: CorePanelRegistry;
 }
 
 interface CtxLike {
@@ -174,31 +176,40 @@ export function createRulesExtension(options?: RulesExtensionOptions) {
 			return undefined;
 		});
 
-		pi.registerCommand("rules", {
-			description: "List rules (read-only): name, scope, always/globs, budget usage",
-			handler: async (_args, ctx) => {
-				const commandCtx = ctx as ExtensionContext;
-				const cwd = commandCtx.cwd ?? process.cwd();
-				const result = renderRules({
-					dirs: dirsOf(cwd),
-					cwd,
-					projectTrusted: trusted(commandCtx),
-					touchedPaths: [],
-					budgetChars: options?.budgetChars,
-					inlineThresholdChars: options?.inlineThresholdChars,
-					fs: realFs,
-				});
-				const inlineCount = (result.output.match(/^### /gm) ?? []).length;
-				const rowCount = (result.output.match(/^- .+ read .+ on demand$/gm) ?? []).length;
-				const budget = options?.budgetChars ?? CONTEXT_BUDGET.rulesMax;
-				const summary = `rules: ${inlineCount} inline, ${rowCount} indexed, ${result.output.length}/${budget} chars, ${activation.sessionActivatedCount()} activated this session`;
-				pi.sendMessage({
-					customType: "pi-rules-list",
-					content: `${summary}\n\n${result.output}`,
-					details: { command: "/rules" },
-					display: true,
-				});
-			},
-		});
+		const listRules = async (_args: string, ctx: ExtensionContext) => {
+			const commandCtx = ctx;
+			const cwd = commandCtx.cwd ?? process.cwd();
+			const result = renderRules({
+				dirs: dirsOf(cwd),
+				cwd,
+				projectTrusted: trusted(commandCtx),
+				touchedPaths: [],
+				budgetChars: options?.budgetChars,
+				inlineThresholdChars: options?.inlineThresholdChars,
+				fs: realFs,
+			});
+			const inlineCount = (result.output.match(/^### /gm) ?? []).length;
+			const rowCount = (result.output.match(/^- .+ read .+ on demand$/gm) ?? []).length;
+			const budget = options?.budgetChars ?? CONTEXT_BUDGET.rulesMax;
+			const summary = `rules: ${inlineCount} inline, ${rowCount} indexed, ${result.output.length}/${budget} chars, ${activation.sessionActivatedCount()} activated this session`;
+			pi.sendMessage({
+				customType: "pi-rules-list",
+				content: `${summary}\n\n${result.output}`,
+				details: { command: "/core rules" },
+				display: true,
+			});
+		};
+		if (options?.corePanel) {
+			registerCoreSubcommand(options.corePanel, "rules", {
+				description: "List rules (read-only): name, scope, always/globs, budget usage",
+				handler: listRules,
+			});
+			registerCoreSection(options.corePanel, {
+				id: "rules",
+				title: "Rules",
+				label: () => "Rules",
+				run: (ctx) => listRules("", ctx),
+			});
+		}
 	};
 }
