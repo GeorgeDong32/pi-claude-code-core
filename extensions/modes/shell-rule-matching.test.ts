@@ -27,7 +27,7 @@ describe("shell-rule-matching", () => {
 
 	it("matches prefix with word boundary", () => {
 		const rule = parsePermissionRule("git:*")
-		expect(matchShellRule(rule, "git status", "prefix", true)).toBe(true)
-		expect(matchShellRule(rule, "github", "prefix", true)).toBe(false)
+		expect(matchShellRule(rule, "git status", "prefix")).toBe(true)
+		expect(matchShellRule(rule, "github", "prefix")).toBe(false)
 	})
 })

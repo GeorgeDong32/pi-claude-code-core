@@ -78,3 +78,9 @@ output and the glob subset. The module-level memo maps are FIFO-bounded via
 256, `path-safety.ts#projectIdCache` 64 — a miss falls back to the original
 read/compile path. Pinned in `test/lib/rules-single-read.test.ts` and
 `test/lib/bounded-map.test.ts` (MEM-05).
+
+**Globs compiled once per render (2027-01-02, Batch B5).** `renderFor`
+compiles every glob-conditional rule's matchers (`RegExp[]`) while it
+builds `cachedRules`, so a read/edit/write `tool_call` only runs `test` on
+the path and never `globToRegExp` (the memo lookup it used to pay per rule ×
+path is gone too). Pinned in `test/lib/rules-precompile.test.ts`.

@@ -25,7 +25,8 @@
   逗号列表(如 `exa`);native `mcp__…` 命名始终可用。
 - **env(测试接缝)**:`PI_B4_TEST_HOME` —— 覆盖 `/core exposure` 写入用的
   home 目录(仅测试)。
-- **特异度阶梯**:精确规则 > server 前缀 > 裸 `mcp_*`(S5)。
+- **规则裁决(S5,2027-01-02 修订 / DEVIATIONS #175)**:任意命中的 `deny` 永远胜出;无 deny 时按特异度——精确 tool(`mcp_exa_search`、`mcp__exa__search`)> 整服(`mcp_exa_*`、`mcp__exa__*`、`mcp_exa`、`mcp__exa`)> 裸 `mcp_*`——同特异度 `ask` 压 `allow`。因此 `deny mcp_*` + `allow mcp_exa_search` 判 deny,`ask mcp_*` + `allow mcp_exa_search` 判 allow。
+- **规则形态**:Claude Code 的 `mcp__<server>__<tool>` / `mcp__<server>__*` / `mcp__<server>` 与历史 `mcp_<server>_<tool>` / `mcp_<server>_*` / `mcp_<server>` 等价(CC 形态显式携带 server 边界;tool 段本身可含 `__`)。**server 边界**:canonical id `mcp_<server>_<tool>` 本身说不清带下划线的 server 名在哪结束,所以 `canonicalizeMcpShape` 对每个由 pi 原生 `mcp__<server>__<tool>` 名或 `PI_CORE_MCP_DIRECT_SERVERS` 直连名派生的 id 记住 server(`lib/mcp-shape.ts`,有界 Map),并用该边界解读 legacy 规则——`allow mcp_foo_*` 不会越权匹配 server `foo_bar` 的工具,`mcp_foo_bar_*` 才会。未经 canonicalize 见过的 legacy id 仍按首个 `_` 切分(已知局限)。裸 `WebFetch` 规则没有家族认领(A-R13)。
 
 ## 不变量与坑
 
@@ -37,5 +38,5 @@
 
 ## 测试
 
-`test/lib/p4-families.test.ts` 覆盖两个规则族行为;broker 语义另在
+`extensions/modes/families/p4-families.test.ts` 覆盖两个规则族行为;broker 语义另在
 `test/contracts/`(宿主语义)钉住,真机验证归 P4-REL(OPEN-QUESTIONS #6)。

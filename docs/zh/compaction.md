@@ -134,6 +134,8 @@ compose 时 narrative 段先经标签中和——LLM 回显用户文本伪造的
 `<cc-core-ledger>` 块不再遮蔽真台账（D4）。降级阶梯 ⑤ 的 goal 行 clamp
 只钳 objective——id/status 等身份字段逐字保留（LED-01⑤，D5）。
 
+**Batch B5（2026-01-02，热路径）**：每个调用点只算一次 `lastSummaryTokens`（它要读 branch）并下传给 `windowPlanFor` / `jointFeasibility`，一个 apply point 最多做一次 `buildSessionProjection()`——commit 位置读取、`tryPropose`、`composeFinalSummary` 与 `gatesForSnapshot` 共用同一份。纯重构，数值不变（DEVIATIONS #179）。
+
 ## W2 回放校准记录（2026-11-09）
 
 工具：`tsx scripts/compaction-replay.mjs <语料目录>… [--self-check] [--json]`

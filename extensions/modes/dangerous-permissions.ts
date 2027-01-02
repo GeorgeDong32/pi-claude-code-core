@@ -24,6 +24,11 @@ export const CROSS_PLATFORM_CODE_EXEC = [
 	"bash",
 	"sh",
 	"ssh",
+	"timeout",
+	"nohup",
+	"nice",
+	"time",
+	"stdbuf",
 ] as const
 
 export const DANGEROUS_BASH_PATTERNS: readonly string[] = [
@@ -98,7 +103,7 @@ export function isDangerousBashPermission(
 	if (ruleContent === undefined || ruleContent === "") return true
 
 	const content = ruleContent.trim().toLowerCase()
-	if (content === "*") return true
+	if (content === "*" || /^\*+$/.test(content)) return true
 
 	for (const pattern of DANGEROUS_BASH_PATTERNS) {
 		const lowerPattern = pattern.toLowerCase()

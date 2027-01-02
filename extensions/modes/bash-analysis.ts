@@ -26,6 +26,8 @@ const DESTRUCTIVE_PATTERNS: RegExp[] = [
 	/\bfind\b[^\n|;&]*\s-exec\b/i,
 	/\bfind\b[^\n|;&]*\s-execdir\b/i,
 	/\bfind\b[^\n|;&]*\s-fexec\b/i,
+	/\bfind\b[^\n|;&]*\s-(?:ok|okdir)\b/i,
+	/\bfind\b[^\n|;&]*\s-(?:fprint0?|fprintf|fls)\b/i,
 	/\bsudo\b/i,
 	/\bsu\b/i,
 	/\bkill\b/i,
@@ -83,7 +85,7 @@ const SAFE_PATTERNS: RegExp[] = [
 	/^\s*node\s+-v\b/i,
 	/^\s*python\s+--version/i,
 	/^\s*jq\b/,
-	/^\s*sed\s+-n(?![^\n]*(?:["',;/0-9}]|\s)w\s*["']?\s*[/~])/i,
+	/^\s*sed\s+-n(?![A-Za-z]*i)(?![^\n]*(?:--in-place|\s-[A-Za-z]*i[A-Za-z]*(?:[.\s]|$)|(?<![A-Za-z])w(?:[ \t]|["'~/])|s[^\n;]*w(?:[ \t]|["'~/])))/i,
 	/^\s*rg\b/,
 	/^\s*fd\b/,
 	/^\s*bat\b/,
@@ -233,7 +235,7 @@ function hasNestedShellExecution(command: string): boolean {
 	for (let i = 0; i < command.length; i++) {
 		const ch = command[i]!
 		if (quote === "'") {
-			if (ch === "'" && !isCharEscaped(command, i)) quote = null
+			if (ch === "'") quote = null
 			continue
 		}
 		if (quote === '"') {
@@ -372,27 +374,27 @@ const AUTO_APPROVABLE_PATTERNS: RegExp[] = [
 ];
 
 const AUTO_APPROVABLE_EXCLUDE: RegExp[] = [
-	/\brm\b/,
-	/\bsudo\b/,
-	/\bsu\b/,
-	/--force\b/,
-	/\s-f\b/,
-	/\bgit\s+push\b/,
-	/\bgit\s+reset\s+--hard\b/,
-	/\bgit\s+clean\b/,
-	/\bnpm\s+publish\b/,
-	/\b--exec\b/,
-	/\b-exec\b/,
-	/\bexec\b/,
-	/\bkill\b/,
-	/\bpkill\b/,
-	/\bkillall\b/,
-	/\breboot\b/,
-	/\bshutdown\b/,
-	/\bdd\b/,
-	/\bshred\b/,
-	/\bchmod\b/,
-	/\bchown\b/,
+	/\brm\b/i,
+	/\bsudo\b/i,
+	/\bsu\b/i,
+	/--force\b/i,
+	/\s-f\b/i,
+	/\bgit\s+push\b/i,
+	/\bgit\s+reset\s+--hard\b/i,
+	/\bgit\s+clean\b/i,
+	/\bnpm\s+publish\b/i,
+	/\b--exec\b/i,
+	/\b-exec\b/i,
+	/\bexec\b/i,
+	/\bkill\b/i,
+	/\bpkill\b/i,
+	/\bkillall\b/i,
+	/\breboot\b/i,
+	/\bshutdown\b/i,
+	/\bdd\b/i,
+	/\bshred\b/i,
+	/\bchmod\b/i,
+	/\bchown\b/i,
 	/>/,
 ];
 

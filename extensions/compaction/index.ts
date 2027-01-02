@@ -1,5 +1,5 @@
 
-import { VERSION, getLatestCompactionEntry, type ExtensionAPI, type ExtensionContext } from "@earendil-works/pi-coding-agent";
+import { VERSION, getLatestCompactionEntry, type ExtensionAPI, type ExtensionContext, type SessionProjection } from "@earendil-works/pi-coding-agent";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { randomUUID } from "node:crypto";
@@ -186,7 +186,7 @@ export default function compactionController(pi: ExtensionAPI, corePanel: CorePa
 		try {
 			const tn = thresholdOf(ctx).tn;
 			const { keep } = thresholdOf(ctx);
-			const plan = windowPlanFor(ctx, tn, keep);
+			const plan = windowPlanFor(tn, keep, lastSummaryTokensOf(ctx));
 			recordCompactionMetric((data) => pi.appendEntry(COMPACTION_METRICS_ENTRY_TYPE, data), {
 				event, tokens: pressureOf(ctx), tn,
 				phase: runtime.state.phase, degraded: runtime.degraded,
@@ -200,12 +200,14 @@ export default function compactionController(pi: ExtensionAPI, corePanel: CorePa
 
 	/** `commitWindow: "auto"` derives the start point from Tn and this session's own
 	 * compute growth; undefined keeps the static ratios (spec §2.2, POL-09 gate). */
-	const windowPlanFor = (ctx: ExtensionContext, tn: number | null, keep: number): CommitWindowPlan | undefined => {
+	// `lastSummaryTokens` is computed once per call site (it reads the branch)
+	// and handed down; the plan never re-derives it.
+	const windowPlanFor = (tn: number | null, keep: number, lastSummaryTokens: number | undefined): CommitWindowPlan | undefined => {
 		if (settings.commitWindow !== "auto" || tn === null) return undefined;
 		return commitWindowPlan(tn, growthSamples, {
 			keepRecentTokens: keep,
 			summaryTokenEstimate: settings.summaryTokenEstimate,
-			...(lastSummaryTokensOf(ctx) !== undefined ? { lastSummaryTokens: lastSummaryTokensOf(ctx) } : {}),
+			...(lastSummaryTokens !== undefined ? { lastSummaryTokens } : {}),
 			targetPostRatio: settings.targetPostRatio,
 		});
 	};
@@ -293,13 +295,14 @@ export default function compactionController(pi: ExtensionAPI, corePanel: CorePa
 					return;
 				}
 				const pressureBefore = pressureOf(ctx);
-				const plan = windowPlanFor(ctx, tn, keep);
+				const lastSummaryTokens = lastSummaryTokensOf(ctx);
+				const plan = windowPlanFor(tn, keep, lastSummaryTokens);
 				const ratios = policyFor(plan, tn);
 				const feasibility = jointFeasibility({
 					tn,
 					keepRecentTokens: keep,
 					summaryTokenEstimate: settings.summaryTokenEstimate,
-					lastSummaryTokens: lastSummaryTokensOf(ctx),
+					lastSummaryTokens,
 					precomputeRatio: ratios?.precomputeRatio ?? settings.precomputeRatio,
 					applyRatio: ratios?.applyRatio ?? settings.applyRatio,
 					targetPostRatio: settings.targetPostRatio,
@@ -435,9 +438,9 @@ export default function compactionController(pi: ExtensionAPI, corePanel: CorePa
 
 	let _lastFlowTrusted = false;
 
-	const composeFinalSummary = (ctx: ExtensionContext, cut: { firstKeptEntryIndex: number }, rawSummary: string) => {
+	const composeFinalSummary = (ctx: ExtensionContext, cut: { firstKeptEntryIndex: number }, rawSummary: string, entries?: ProjectedEntry[]) => {
 		try {
-			const entries = ctx.sessionManager.buildSessionProjection().entries as ProjectedEntry[];
+			entries ??= ctx.sessionManager.buildSessionProjection().entries as ProjectedEntry[];
 			const region = compressedRegionOf(entries, cut.firstKeptEntryIndex);
 			const providers = ledgerProviders(ctx, region);
 			const ledger = assembleLedger({ region, providers, settings });
@@ -457,14 +460,14 @@ export default function compactionController(pi: ExtensionAPI, corePanel: CorePa
 		}
 	};
 
-	const tryPropose = (event: { entries?: unknown[] }, ctx: ExtensionContext, midRun: boolean, applySafe: boolean, decided = false): { entries: unknown[] } | undefined => {
+	const tryPropose = (event: { entries?: unknown[] }, ctx: ExtensionContext, midRun: boolean, applySafe: boolean, decided = false, projection?: SessionProjection): { entries: unknown[] } | undefined => {
 		const snapshot = runtime.snapshot;
 		if (!snapshot || runtime.state.phase !== "ready") return undefined;
 		const { tn } = thresholdOf(ctx);
 		if (tn === null) return undefined;
 		const tokensBefore = pressureOf(ctx);
 		const branch = ctx.sessionManager.getBranch();
-		const projection = ctx.sessionManager.buildSessionProjection();
+		projection ??= ctx.sessionManager.buildSessionProjection();
 		const entries = projection.entries as ProjectedEntry[];
 		const cutBranchIndex = branch.findIndex((entry) => (entry as { id?: string }).id === snapshot.cut.firstKeptEntryId);
 		if (cutBranchIndex < 0) {
@@ -473,7 +476,7 @@ export default function compactionController(pi: ExtensionAPI, corePanel: CorePa
 		}
 		const compressedRegionIds = new Set(branch.slice(0, cutBranchIndex).map((entry) => (entry as { id?: string }).id ?? ""));
 
-		const composed = composeFinalSummary(ctx, snapshot.cut, snapshot.summary);
+		const composed = composeFinalSummary(ctx, snapshot.cut, snapshot.summary, entries as ProjectedEntry[]);
 		if (!composed.ok) {
 			const { reason, ...detail } = composed;
 			runtime.onDiscarded("v6-summary-invalid", { reason, ...detail });
@@ -617,14 +620,15 @@ export default function compactionController(pi: ExtensionAPI, corePanel: CorePa
 			if (tn === null) return undefined;
 			const tokens = pressureOf(ctx);
 			const P = tokens === null ? null : tokens / tn;
-			const plan = windowPlanFor(ctx, tn, keep);
+			const lastSummaryTokens = lastSummaryTokensOf(ctx);
+			const plan = windowPlanFor(tn, keep, lastSummaryTokens);
 			const ratios = policyFor(plan, tn);
 			runtime.policyOverride = ratios;
 			const feasibility = jointFeasibility({
 				tn,
 				keepRecentTokens: keep,
 				summaryTokenEstimate: settings.summaryTokenEstimate,
-				lastSummaryTokens: lastSummaryTokensOf(ctx),
+				lastSummaryTokens,
 				precomputeRatio: ratios?.precomputeRatio ?? settings.precomputeRatio,
 				applyRatio: ratios?.applyRatio ?? settings.applyRatio,
 				targetPostRatio: settings.targetPostRatio,
@@ -650,9 +654,11 @@ export default function compactionController(pi: ExtensionAPI, corePanel: CorePa
 				}
 				if (plan) {
 					const grown = tokens - (runtime.windowAnchor ?? tokens);
-					const position = commitPositionOf(ctx.sessionManager.buildSessionProjection().entries as ProjectedEntry[]);
+					// one projection per apply point: the position read and the proposal share it
+					const projection = ctx.sessionManager.buildSessionProjection();
+					const position = commitPositionOf(projection.entries as ProjectedEntry[]);
 					if (windowCommitDecision(grown, plan.windowTokens, position, tokens >= plan.forceTokens) === "commit") {
-						return tryPropose(event, ctx, midRun, applySafe, true);
+						return tryPropose(event, ctx, midRun, applySafe, true, projection);
 					}
 					return undefined;
 				}
@@ -685,10 +691,10 @@ export default function compactionController(pi: ExtensionAPI, corePanel: CorePa
 			const gatesForSnapshot = (): Gates => {
 				const snapshot = runtime.snapshot;
 				if (!snapshot) return { gates: false, fit: false, estimate: Number.POSITIVE_INFINITY };
-				const composed = composeFinalSummary(ctx, snapshot.cut, snapshot.summary);
-				if (!composed.ok) return { gates: false, fit: false, estimate: Number.POSITIVE_INFINITY };
 				const projection = ctx.sessionManager.buildSessionProjection();
 				const entries = projection.entries as ProjectedEntry[];
+				const composed = composeFinalSummary(ctx, snapshot.cut, snapshot.summary, entries);
+				if (!composed.ok) return { gates: false, fit: false, estimate: Number.POSITIVE_INFINITY };
 				const kept = entries.slice(snapshot.cut.firstKeptEntryIndex).flatMap((entry) => entry.messages);
 				const estimate = estimatePost({
 					summary: composed.summary,
@@ -974,7 +980,7 @@ export default function compactionController(pi: ExtensionAPI, corePanel: CorePa
 			if (resolvedMode === "on" && !runtime.degraded) {
 				const { tn, keep } = thresholdOf(ctx);
 				const tokens = pressureOf(ctx);
-				const plan = windowPlanFor(ctx, tn, keep);
+				const plan = windowPlanFor(tn, keep, lastSummaryTokensOf(ctx));
 				if (tn !== null && tokens !== null && tokens >= (plan?.startTokens ?? settings.precomputeRatio * tn)) launchCompute(ctx, undefined, true);
 			}
 		} catch {
@@ -1157,7 +1163,7 @@ export default function compactionController(pi: ExtensionAPI, corePanel: CorePa
 			}
 			const { tn, keep } = thresholdOf(ctx);
 			const tokens = pressureOf(ctx);
-			const plan = windowPlanFor(ctx, tn, keep);
+			const plan = windowPlanFor(tn, keep, lastSummaryTokensOf(ctx));
 			const ratios = policyFor(plan, tn ?? 1);
 			const feasibility = tn === null ? null : jointFeasibility({
 				tn,

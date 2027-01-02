@@ -34,7 +34,6 @@ type SessionManagerLike = {
 	getEntries?: () => unknown
 	getGitBranch?: () => unknown
 	getSessionId?: () => unknown
-	buildSessionProjection?: () => { messages?: unknown[] } | undefined
 }
 
 export function readLeafId(sessionManager: unknown): string | null | undefined {
@@ -95,15 +94,6 @@ export function readGitBranch(sessionManager: unknown): string | undefined {
 		return typeof raw === "string" ? raw : undefined
 	} catch {
 		return undefined
-	}
-}
-
-export function readSessionProjection(sessionManager: unknown): readonly unknown[] {
-	try {
-		const raw = (sessionManager as SessionManagerLike | undefined)?.buildSessionProjection?.()
-		return raw?.messages ?? []
-	} catch {
-		return []
 	}
 }
 

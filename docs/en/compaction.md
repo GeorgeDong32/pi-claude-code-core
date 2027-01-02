@@ -210,6 +210,13 @@ is tag-sanitized — a forged `<cc-core-ledger>` block echoed by the LLM can
 no longer shadow the real ledger (D4). The ladder's step ⑤ clamps only the
 goal objective — id/status identity fields stay verbatim (LED-01⑤, D5).
 
+**Batch B5 (2027-01-02, hot path)**: each call site computes
+`lastSummaryTokens` once (it reads the branch) and hands it to
+`windowPlanFor` / `jointFeasibility`, and one apply point builds at most one
+`buildSessionProjection()` — the commit-position read, `tryPropose`,
+`composeFinalSummary` and `gatesForSnapshot` share it. Pure refactor, same
+values (DEVIATIONS #179).
+
 ## W2 replay calibration record (2026-11-09)
 
 Tool: `tsx scripts/compaction-replay.mjs <corpus>… [--self-check] [--json]`

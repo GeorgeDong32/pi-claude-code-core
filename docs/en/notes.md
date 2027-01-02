@@ -41,9 +41,13 @@ Directory: <dir> — read a note with rg/read when a row is relevant.
   back to its first heading, otherwise to `(no description)`; a description
   over 80 chars carries a `⚠`. `MEMORY.md` and `index.md` are navigation, not
   notes. Nothing is rejected and nothing is rewritten.
-- The block is built once per session and rebuilt only after a compaction, so
-  the system prompt does not move mid-session (KV cache). A read error yields
-  no block and one warning — never a failed turn.
+- The block is built once per session and rebuilt only on pi's `session_start`,
+  `session_tree` and `session_compact` events, so the system prompt does not
+  move mid-session (KV cache). Since 2027-01-02 (Batch B5) those events are
+  the only invalidation: `before_agent_start` no longer builds a full session
+  projection to count compactions (the old key was 0/1 anyway); note-file
+  changes are picked up by the directory fingerprint at the next rebuild. A
+  read error yields no block and one warning — never a failed turn.
 
 ## Directory resolution
 

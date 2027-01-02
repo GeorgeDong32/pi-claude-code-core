@@ -333,13 +333,13 @@ describe("P4-FAM-05 session grants lifecycle + visibility", () => {
 });
 
 describe("review-2026-09-22-II fixes", () => {
-	it("S5: rule specificity — exact name beats broader prefixes across behaviors", () => {
+	it("S5: deny always wins; otherwise the higher tier, then ask over allow", () => {
 		expect(
 			resolveMcpVerdict("mcp_exa_search", [
 				rule("deny", "mcp_*"),
 				rule("allow", "mcp_exa_search"),
 			]),
-		).toBe("allow");
+		).toBe("deny");
 		expect(
 			resolveMcpVerdict("mcp_exa_search", [
 				rule("allow", "mcp_*"),

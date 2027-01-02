@@ -12,6 +12,17 @@ function legacyWholeCommandMatch(command: string, pattern: string): boolean {
 	return trimmed.includes(p)
 }
 
+function allowSemantics(command: string, pattern: string): boolean {
+	const trimmed = command.trim()
+	const p = pattern.trim()
+	if (!trimmed || p === "*") return false
+	if (trimmed === p) return true
+	if (!p.endsWith("*")) return false
+	const prefix = p.slice(0, -1).trim()
+	if (!prefix || !trimmed.startsWith(prefix) || trimmed === prefix) return trimmed === prefix
+	return !/[A-Za-z0-9_]/.test(trimmed[prefix.length]!)
+}
+
 describe("BH-R6: auto-rule-match", () => {
 	
 	
@@ -33,12 +44,12 @@ describe("BH-R6: auto-rule-match", () => {
 		]
 		const patterns = ["npm test", "npm run lint", "git status*", "git reset", "curl *", "rm -rf", "echo*"]
 
-		it("allow facts identical for every (command, pattern) pair", () => {
+		it("allow: exact or trailing * at a word boundary (no substring, no bare *)", () => {
 			for (const command of commands) {
 				for (const pattern of patterns) {
-					const legacy = command.trim().length > 0 && legacyWholeCommandMatch(command, pattern)
+					const expected = allowSemantics(command, pattern)
 					const next = matchAutoRules(command, [pattern], undefined).allowMatched
-					expect(next, `allow "${command}" vs "${pattern}"`).toBe(legacy)
+					expect(next, `allow "${command}" vs "${pattern}"`).toBe(expected)
 				}
 			}
 		})

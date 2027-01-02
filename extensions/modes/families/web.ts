@@ -113,9 +113,10 @@ export function extractHost(input: Record<string, unknown>): string | null {
 const URL_TOOL_HINT = /search|crawl|fetch|browse|webfetch|web/i;
 
 function domainRuleMatchesHost(rule: PermissionRule, host: string): boolean {
-	const m = /^webfetch\(domain:(.+)\)$/.exec(ruleValueText(rule));
+	const m = /^webfetch\(domain:(.+)\)$/i.exec(ruleValueText(rule));
 	if (!m) return false;
-	const domain = m[1].toLowerCase();
+	const domain = m[1].trim().toLowerCase().replace(/\.+$/, "");
+	if (!domain) return false;
 	return host === domain || (rule.behavior !== "allow" && host.endsWith(`.${domain}`));
 }
 

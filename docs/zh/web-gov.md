@@ -21,6 +21,7 @@
 - 经 `modes/rule-families.ts#registerRuleFamily` 注册;规则文本用
   `lib/rule-text.ts`,并复用 `mcp-gov/family.ts`(`canonicalizeMcpTool`、
   `directKnownServersFromEnv`),不重新实现 MCP 形态判定。
+- `webfetch(domain:…)` 规则对工具名不区分大小写,domain 去 trim、转小写并去掉尾点(Batch A6,2027-01-02),Claude Code 写法如 `WebFetch(domain:GitHub.com.)` 会被采纳而非静默忽略。
 - 主机提取用 `new URL()` 解析 URL 字段(BH-S2):主机名转小写并去掉末尾的
   点。带 userinfo(`user@host`)的 URL 绝不视为预批准 —— 显式 `domain:`
   规则仍按真实主机匹配,否则一律 ask。无法解析为绝对 URL 的字段按
@@ -44,7 +45,7 @@
 
 ## 测试
 
-`test/lib/p4-families.test.ts`(vitest)—— 认领映射、主机提取、
+`extensions/modes/families/p4-families.test.ts`(vitest)—— 认领映射、主机提取、
 deny/ask/allow 求值、预批准渲染。
 `extensions/modes/families/web.test.ts`(vitest,就近摆放;迁入 modes 目录时由 node:test 移植)——
 BH-S2 主机解析契约:userinfo、IP 字面量、末尾点归一化、无法解析字段的

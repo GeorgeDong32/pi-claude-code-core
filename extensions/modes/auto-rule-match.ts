@@ -1,7 +1,8 @@
 
 import { splitShellSegments } from "./bash-analysis.ts"
 
-export function matchAutoModePattern(command: string, pattern: string): boolean {
+// soft_deny bullets keep the substring semantics they always had.
+function softDenyPatternMatches(command: string, pattern: string): boolean {
 	const trimmed = command.trim()
 	const p = pattern.trim()
 	if (trimmed === p) return true
@@ -10,6 +11,20 @@ export function matchAutoModePattern(command: string, pattern: string): boolean 
 		return trimmed.startsWith(prefix)
 	}
 	return trimmed.includes(p)
+}
+
+// An allow bullet is the exact segment, or a trailing `*` that must stop at a
+// word boundary; a bare `*` allows nothing.
+function allowPatternMatches(command: string, pattern: string): boolean {
+	const trimmed = command.trim()
+	const p = pattern.trim()
+	if (!trimmed || p === "*") return false
+	if (trimmed === p) return true
+	if (!p.endsWith("*")) return false
+	const prefix = p.slice(0, -1).trim()
+	if (!prefix || !trimmed.startsWith(prefix)) return false
+	const next = trimmed[prefix.length]
+	return next === undefined || !/[A-Za-z0-9_]/.test(next)
 }
 
 const NESTED_SHELL_PATTERNS: RegExp[] = [/`/, /\$\(/, /\$\{/, /<\(/, />\(/]
@@ -32,10 +47,10 @@ export function matchAutoRules(
 		return { allowMatched: false, softDenyMatched: false }
 	}
 	const softDenyMatched =
-		!!softDeny?.length && segments.some((seg) => softDeny.some((p) => matchAutoModePattern(seg, p)))
+		!!softDeny?.length && segments.some((seg) => softDeny.some((p) => softDenyPatternMatches(seg, p)))
 	const allowMatched =
 		!!allow?.length &&
 		!NESTED_SHELL_PATTERNS.some((p) => p.test(command)) &&
-		segments.every((seg) => allow.some((p) => matchAutoModePattern(seg, p)))
+		segments.every((seg) => allow.some((p) => allowPatternMatches(seg, p)))
 	return { allowMatched, softDenyMatched }
 }

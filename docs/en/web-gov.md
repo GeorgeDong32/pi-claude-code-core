@@ -21,6 +21,10 @@ The second rule family, and the proof that the family seam is real
 
 ## Key facts
 
+- `webfetch(domain:…)` rules are case-insensitive on the tool name and the
+  domain is trimmed, lowercased and stripped of trailing dots (Batch A6,
+  2027-01-02), so Claude-Code spellings like `WebFetch(domain:GitHub.com.)`
+  are honoured instead of silently ignored.
 - Registered via `modes/rule-families.ts#registerRuleFamily`; uses
   `lib/rule-text.ts` for rule text and reuses `mcp-gov/family.ts`
   (`canonicalizeMcpTool`, `directKnownServersFromEnv`) instead of
@@ -55,7 +59,7 @@ The second rule family, and the proof that the family seam is real
 
 ## Tests
 
-`test/lib/p4-families.test.ts` (vitest) — claim mapping, host extraction,
+`extensions/modes/families/p4-families.test.ts` (vitest) — claim mapping, host extraction,
 deny/ask/allow evaluation, preapproved rendering.
 `extensions/modes/families/web.test.ts` (vitest, colocated; ported from node:test when it moved into the modes directory) — the
 BH-S2 host-parsing contract: userinfo, IP literals, trailing-dot

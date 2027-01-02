@@ -10,9 +10,6 @@ import { createRuleActivation } from "./activation.ts";
 import { coreBus } from "../bus.js";
 import { globToRegExp, renderRules, setRulesHome, type RenderedRule, type RuleDir, type RuleFs } from "./render.ts";
 
-function globMatches(path: string, glob: string): boolean {
-	return globToRegExp(glob).test(path);
-}
 import { extractToolPaths } from "./paths.ts";
 import { coreAgentDir } from "../../lib/agent-dir.ts";
 
@@ -54,9 +51,12 @@ export function createRulesExtension(options?: RulesExtensionOptions) {
 			},
 		};
 
+		// The glob-conditional subset with its matchers compiled once per render:
+		// a read/edit/write tool call then only runs `test`, never a compile.
+		type CompiledRule = { rule: RenderedRule; matchers: RegExp[] };
 		let fingerprint: string | null = null;
 		let cachedOutput: string | null = null;
-		let cachedRules: RenderedRule[] | null = null;
+		let cachedRules: CompiledRule[] | null = null;
 		let budgetPublished = false;
 
 		function fingerprintOf(dirs: RuleDir[]): string {
@@ -103,7 +103,9 @@ export function createRulesExtension(options?: RulesExtensionOptions) {
 					fs: realFs,
 				});
 				cachedOutput = rendered.output;
-				cachedRules = rendered.rules.filter((rule) => rule.globs !== undefined);
+				cachedRules = rendered.rules
+					.filter((rule) => rule.globs !== undefined)
+					.map((rule) => ({ rule, matchers: rule.globs!.map((g) => globToRegExp(g)) }));
 			}
 			return cachedOutput;
 		}
@@ -149,19 +151,13 @@ export function createRulesExtension(options?: RulesExtensionOptions) {
 			const paths = extractToolPaths(event.input);
 			if (paths.length === 0) return undefined;
 
-			const dirs = dirsOf(ctx.cwd);
 			if (cachedRules !== null) {
-				const fresh: string[] = [];
-				for (const rule of cachedRules) {
-					if (rule.globs === undefined) continue;
-					if (paths.some((p) => rule.globs!.some((g) => globMatches(p, g)))) {
-						fresh.push(rule.name);
-					}
-				}
+				const fresh = cachedRules.filter((entry) => paths.some((p) => entry.matchers.some((re) => re.test(p))));
 				if (fresh.length === 0) return undefined;
-				activation.activate(fresh.map((ruleName) => cachedRules!.find((r) => r.name === ruleName)!));
+				activation.activate(fresh.map((entry) => entry.rule));
 				return undefined;
 			}
+			const dirs = dirsOf(ctx.cwd);
 			const rendered = renderRules({
 				dirs,
 				cwd: ctx.cwd,

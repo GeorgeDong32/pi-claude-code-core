@@ -34,7 +34,8 @@ function sanitizeUsageNumbers(
 
 export interface StatsPresenterDeps {
   getFallbackAdapter(): ReturnType<typeof createFallbackAdapter>;
-  publishCapability(patch: Partial<PmCapability>): void;
+  /** true when a new snapshot was published (a value-equal patch publishes nothing). */
+  publishCapability(patch: Partial<PmCapability>): boolean;
 }
 
 export function createStatsPresenter(deps: StatsPresenterDeps) {
@@ -77,7 +78,7 @@ export function createStatsPresenter(deps: StatsPresenterDeps) {
     if (!ctx.hasUI) return;
     const entry = workingStatsEntry(ctx, opts);
     const stats = workingStatsParts(entry).join(" · ");
-    deps.publishCapability({ workingStats: stats, usage: sanitizeUsageNumbers(entry.stats, entry.tps, entry.usage) });
+    if (!deps.publishCapability({ workingStats: stats, usage: sanitizeUsageNumbers(entry.stats, entry.tps, entry.usage) })) return;
     deps.getFallbackAdapter().onSnapshot(coreBus().snapshot());
   }
 

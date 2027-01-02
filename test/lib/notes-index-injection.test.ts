@@ -180,19 +180,33 @@ describe("notes-index: the only memory feature core keeps", () => {
 		}
 	});
 
-	it("stays byte-identical within a session (a new note does not move it) and rebuilds after a compaction", async () => {
+	it("stays byte-identical within a session (a new note does not move it) and rebuilds on session_compact / session_tree / session_start, never via a session projection", async () => {
 		const dir = defaultNotesDir();
 		note(dir, "alpha", "row");
 		const host = new FakeHost();
 		notesExtension(host.asPi());
-		const projection: unknown[] = [];
-		const ctx = host.makeCtx({ cwd, projectionMessages: projection });
+		const ctx = host.makeCtx({ cwd });
+		let projections = 0;
+		(ctx.sessionManager as Record<string, unknown>).buildSessionProjection = () => {
+			projections += 1;
+			return { messages: [] };
+		};
 		const first = await firstRun(host, ctx);
 		note(dir, "beta", "added mid-session");
 		expect(await firstRun(host, ctx)).toBe(first);
-		projection.push({ role: "compactionSummary" }, { role: "user" });
-		const afterCompaction = await firstRun(host, ctx);
-		expect(afterCompaction).toContain("- beta — added mid-session");
+		expect(projections).toBe(0);
+		await host.fire("session_compact", {}, ctx);
+		expect(await firstRun(host, ctx)).toContain("- beta — added mid-session");
+		expect(projections).toBe(0);
+		note(dir, "gamma", "after a tree switch");
+		expect(await firstRun(host, ctx)).not.toContain("- gamma —");
+		await host.fire("session_tree", {}, ctx);
+		expect(await firstRun(host, ctx)).toContain("- gamma —");
+		note(dir, "delta", "after a new session");
+		expect(await firstRun(host, ctx)).not.toContain("- delta —");
+		await host.fire("session_start", {}, ctx);
+		expect(await firstRun(host, ctx)).toContain("- delta —");
+		expect(projections).toBe(0);
 	});
 
 	it("an unreadable directory yields a header-only block instead of throwing", async () => {

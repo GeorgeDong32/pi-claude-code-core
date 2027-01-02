@@ -1,7 +1,24 @@
 // Ported from Claude Code permissionRuleParser.ts (subset).
+import { diag } from "../../lib/diag.ts"
+import { remember } from "../../lib/bounded-map.ts"
+
 export interface PermissionRuleValue {
 	toolName: string
 	ruleContent?: string
+}
+
+const WHITESPACE_WARNED_LIMIT = 64
+const whitespaceWarned = new Map<string, true>()
+
+// A rule with surrounding whitespace is used trimmed; the user hears about
+// it once per distinct rule, because otherwise the rule silently never fires.
+function trimmedRuleString(ruleString: string): string {
+	const trimmed = ruleString.trim()
+	if (trimmed !== ruleString && !whitespaceWarned.has(ruleString)) {
+		remember(whitespaceWarned, ruleString, true, WHITESPACE_WARNED_LIMIT)
+		diag.warn(`[permission-rules] rule "${ruleString}" has leading/trailing whitespace; using "${trimmed}"`)
+	}
+	return trimmed
 }
 
 export function escapeRuleContent(content: string): string {
@@ -47,6 +64,7 @@ function findLastUnescapedChar(str: string, char: string): number {
 export function permissionRuleValueFromString(
 	ruleString: string,
 ): PermissionRuleValue {
+	ruleString = trimmedRuleString(ruleString)
 	const openParenIndex = findFirstUnescapedChar(ruleString, "(")
 	if (openParenIndex === -1) {
 		return { toolName: ruleString.trim() }

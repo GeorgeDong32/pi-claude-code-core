@@ -12,8 +12,10 @@ import {
 	permissionRuleValueToString,
 	type PermissionRuleValue,
 } from "./permission-rule-parser.ts"
+import { expandUserPath, realpathNearestExisting } from "./path-safety.ts"
 import { familyRuleMentions, familyVerdictFor, hasSessionGrant, matchFamily } from "./rule-families.ts"
 import { ruleValueText } from "../../lib/rule-text.ts"
+import path from "node:path"
 
 export type PermissionBehavior = "allow" | "deny" | "ask"
 
@@ -92,7 +94,7 @@ function ruleMatchesToolCall(
 	toolName: string,
 	input: Record<string, unknown>,
 	cwd: string,
-	opts?: { allowHardening?: boolean },
+	opts?: { allowHardening?: boolean; realTargetPath?: string },
 ): boolean {
 	const ccTool = mapPiToolToCcTool(toolName)
 	if (!ccTool) return false
@@ -112,33 +114,26 @@ function ruleMatchesToolCall(
 	if (!pathStr && rule.ruleValue.ruleContent !== undefined) {
 		return false
 	}
+	if (ccTool !== "Read" && ccTool !== "Edit" && ccTool !== "Write") return false
 
-	if (ccTool === "Read") {
-		return pathToolMatchesRuleContent(
-			"Read",
-			pathStr,
-			rule.ruleValue.ruleContent,
-			cwd,
-		)
-	}
-	if (ccTool === "Edit") {
-		return pathToolMatchesRuleContent(
-			"Edit",
-			pathStr,
-			rule.ruleValue.ruleContent,
-			cwd,
-		)
-	}
-	if (ccTool === "Write") {
-		return pathToolMatchesRuleContent(
-			"Write",
-			pathStr,
-			rule.ruleValue.ruleContent,
-			cwd,
-		)
-	}
+	// The symlink-resolved spelling is shared by every rule of this call (A7).
+	const realTargetPath = opts?.realTargetPath ?? realpathOnce(pathStr, cwd)
+	return pathToolMatchesRuleContent(
+		ccTool,
+		pathStr,
+		rule.ruleValue.ruleContent,
+		cwd,
+		cwd,
+		process.platform,
+		realTargetPath,
+	)
+}
 
-	return false
+function realpathOnce(pathStr: string, cwd: string): string | undefined {
+	if (!pathStr) return undefined
+	const expanded = expandUserPath(pathStr)
+	const absolute = path.isAbsolute(expanded) ? path.resolve(expanded) : path.resolve(cwd, expanded)
+	return realpathNearestExisting(absolute)
 }
 
 export function evaluateToolPermission(
@@ -173,10 +168,11 @@ export function evaluateToolPermission(
 		return { behavior: "passthrough" }
 	}
 
+	const callOpts = realTargetOpts(opts, toolName, input, cwd)
 	for (const behavior of ["deny", "ask", "allow"] as PermissionBehavior[]) {
 		for (const rule of rules) {
 			if (rule.behavior !== behavior) continue
-			if (!ruleMatchesToolCall(rule, toolName, input, cwd, opts)) continue
+			if (!ruleMatchesToolCall(rule, toolName, input, cwd, callOpts)) continue
 			return {
 				behavior,
 				rule: permissionRuleValueToString(rule.ruleValue),
@@ -186,6 +182,18 @@ export function evaluateToolPermission(
 	}
 
 	return { behavior: "passthrough" }
+}
+
+// One realpath per tool call, not per rule; only path tools need it.
+function realTargetOpts(
+	opts: { allowHardening?: boolean } | undefined,
+	toolName: string,
+	input: Record<string, unknown>,
+	cwd: string,
+): { allowHardening?: boolean; realTargetPath?: string } | undefined {
+	const ccTool = mapPiToolToCcTool(toolName)
+	if (ccTool !== "Read" && ccTool !== "Edit" && ccTool !== "Write") return opts
+	return { ...opts, realTargetPath: realpathOnce(String(input.path ?? ""), cwd) }
 }
 
 export function suggestAllowRuleForToolCall(

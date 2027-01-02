@@ -1,5 +1,5 @@
 import { splitShellChain, isSafeCommand } from "./bash-analysis.ts"
-import { isCcSafetyPath, expandUserPath } from "./path-safety.ts"
+import { isCcSafetyPath, expandUserPath, realpathNearestExisting } from "./path-safety.ts"
 import type { PermissionModesConfig } from "./config.ts"
 import type { PermissionRule } from "./permissions.ts"
 import { pathToolMatchesRuleContent } from "./path-permission-match.ts"
@@ -71,6 +71,12 @@ function resolveToken(token: string): string | null {
 	return token
 }
 
+function isEscapedAt(text: string, index: number): boolean {
+	let backslashes = 0
+	for (let j = index - 1; j >= 0 && text[j] === "\\"; j--) backslashes++
+	return backslashes % 2 === 1
+}
+
 function tokenizeSegment(segment: string): string[] {
 	const tokens: string[] = []
 	let current = ""
@@ -81,14 +87,19 @@ function tokenizeSegment(segment: string): string[] {
 	}
 	for (let i = 0; i < segment.length; i++) {
 		const ch = segment[i]!
-		if (quote) {
+		if (quote === "'") {
 			current += ch
-			if (ch === quote) quote = null
+			if (ch === "'") quote = null
+			continue
+		}
+		if (quote === '"') {
+			current += ch
+			if (ch === '"' && !isEscapedAt(segment, i)) quote = null
 			continue
 		}
 		if (ch === "'" || ch === '"') {
 			current += ch
-			quote = ch
+			if (!isEscapedAt(segment, i)) quote = ch
 			continue
 		}
 		if (/\s/.test(ch)) {
@@ -573,13 +584,18 @@ function maskQuotedSpans(line: string): string {
 	let quote: "'" | '"' | null = null
 	for (let i = 0; i < line.length; i++) {
 		const ch = line[i]!
-		if (quote) {
+		if (quote === "'") {
 			out[i] = " "
-			if (ch === quote) quote = null
+			if (ch === "'") quote = null
+			continue
+		}
+		if (quote === '"') {
+			out[i] = " "
+			if (ch === '"' && !isEscapedAt(line, i)) quote = null
 			continue
 		}
 		if (ch === "'" || ch === '"') {
-			quote = ch
+			if (!isEscapedAt(line, i)) quote = ch
 			out[i] = " "
 		}
 	}
@@ -748,11 +764,13 @@ function matchRules(
 	targetCwd: string,
 	platform: Platform,
 ): BashDenyHit | null {
+	// One symlink resolution per path, shared by every rule (A7).
+	const realOf = new Map(paths.map((p) => [p, realpathNearestExisting(resolveAbs(p, targetCwd, platform), platform)]))
 	for (const rule of rules) {
 		if (rule.behavior !== "deny") continue
 		if (rule.ruleValue.toolName !== ccTool) continue
 		for (const p of paths) {
-			if (pathToolMatchesRuleContent(ccTool, p, rule.ruleValue.ruleContent, cwd, targetCwd, platform)) {
+			if (pathToolMatchesRuleContent(ccTool, p, rule.ruleValue.ruleContent, cwd, targetCwd, platform, realOf.get(p))) {
 				return {
 					path: p,
 					rule: `${rule.ruleValue.toolName}(${rule.ruleValue.ruleContent ?? ""})`,

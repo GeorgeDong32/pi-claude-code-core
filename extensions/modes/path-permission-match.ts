@@ -1,6 +1,7 @@
 
 import path from "node:path"
-import { expandUserPath } from "./path-safety.ts"
+import { remember } from "../../lib/bounded-map.ts"
+import { expandUserPath, realpathNearestExisting } from "./path-safety.ts"
 
 type Platform = NodeJS.Platform
 
@@ -28,21 +29,44 @@ function escapeRegex(s: string): string {
 	return s.replace(/[.+*?^${}()|[\]\\]/g, "\\$&")
 }
 
-function globToRegex(globPattern: string, platform: Platform): RegExp {
-	let g = globPattern.replace(/\\/g, "/")
-	g = g.replace(/\*\*/g, "\x00GLOBSTAR\x00")
+const GLOBSTAR_DIR = "\x00GLOBSTAR_DIR\x00"
+const GLOBSTAR = "\x00GLOBSTAR\x00"
+const compiledGlobs = new Map<string, RegExp>()
+const COMPILED_GLOBS_LIMIT = 256
+
+// `/**/` spans zero or more directories (CC gitignore semantics), a bare `**`
+// spans anything including separators, `*` stays inside one segment, and
+// runs of stars collapse. The `s` flag lets `**` cross newlines.
+function compileGlob(globPattern: string, platform: Platform): RegExp {
+	const key = `${platform}\0${globPattern}`
+	const cached = compiledGlobs.get(key)
+	if (cached) return cached
+	let g = globPattern.replace(/\\/g, "/").replace(/\*{2,}/g, "**")
+	g = g.replaceAll(`/**/`, `/${GLOBSTAR_DIR}`)
+	g = g.replaceAll(`**`, GLOBSTAR)
 	g = escapeRegex(g)
-	g = g.replace(/\x00GLOBSTAR\x00/g, ".*")
+	g = g.replaceAll(GLOBSTAR_DIR, `(?:.*/)?`)
+	g = g.replaceAll(GLOBSTAR, `.*`)
 	g = g.replace(/\\\*/g, "[^/]*")
-	return new RegExp(`^${g}$`, platform === "win32" ? "i" : "")
+	const compiled = new RegExp(`^${g}$`, platform === "win32" ? "is" : "s")
+	remember(compiledGlobs, key, compiled, COMPILED_GLOBS_LIMIT)
+	return compiled
 }
 
+function globToRegex(globPattern: string, platform: Platform): RegExp {
+	return compileGlob(globPattern, platform)
+}
+
+/** `realTargetPath`, when given, is the target resolved through symlinks
+ * (`realpathNearestExisting`); a caller testing many rules computes it once
+ * per tool call. Either spelling of the target may satisfy the rule. */
 export function pathMatchesRulePattern(
 	targetPath: string,
 	rulePattern: string,
 	cwd: string,
 	targetCwd: string = cwd,
 	platform: Platform = process.platform,
+	realTargetPath?: string,
 ): boolean {
 	if (!rulePattern || rulePattern === "*") return true
 
@@ -55,17 +79,17 @@ export function pathMatchesRulePattern(
 	const normalizedRule = normalize(ruleResolved, platform)
 
 	if (rulePattern.includes("*")) {
-		return globToRegex(normalizedRule, platform).test(normalizedTarget)
+		const re = globToRegex(normalizedRule, platform)
+		return re.test(normalizedTarget) || re.test(normalizedRealTarget())
 	}
 
-	if (normalizedTarget === normalizedRule) return true
-	if (normalizedRule.endsWith("/")) {
-		return normalizedTarget.startsWith(normalizedRule)
+	const under = (p: string) =>
+		normalizedRule.endsWith("/") ? p.startsWith(normalizedRule) : p.startsWith(normalizedRule + "/") || p === normalizedRule
+	return under(normalizedTarget) || under(normalizedRealTarget())
+
+	function normalizedRealTarget(): string {
+		return normalize(realTargetPath ?? realpathNearestExisting(resolvedTarget, platform), platform)
 	}
-	return (
-		normalizedTarget.startsWith(normalizedRule + "/") ||
-		normalizedTarget === normalizedRule
-	)
 }
 
 export function suggestPathAllowRule(
@@ -94,9 +118,10 @@ export function pathToolMatchesRuleContent(
 	cwd: string,
 	targetCwd: string = cwd,
 	platform: Platform = process.platform,
+	realTargetPath?: string,
 ): boolean {
 	if (ruleContent === undefined) {
 		return true
 	}
-	return pathMatchesRulePattern(targetPath, ruleContent, cwd, targetCwd, platform)
+	return pathMatchesRulePattern(targetPath, ruleContent, cwd, targetCwd, platform, realTargetPath)
 }

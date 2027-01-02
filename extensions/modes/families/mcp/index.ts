@@ -2,10 +2,10 @@ import { join } from "node:path";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 
 import { loadMergedPermissionRules } from "../../permissions-loader.ts";
-import { ruleMatchesId, ruleValueText } from "../../../../lib/rule-text.js";
+import { ruleValueText } from "../../../../lib/rule-text.js";
 import { getAdjudication, hasSessionGrant, isBypassActive } from "../../rule-families.ts";
 import { createBrokerMirror, probeMcpAdapterPort, type McpEventPort } from "./broker.ts";
-import { createMcpRuleFamily, directKnownServersFromEnv } from "./family.ts";
+import { createMcpRuleFamily, directKnownServersFromEnv, mcpRuleMentionsId } from "./family.ts";
 import { renderMcpPanel } from "./panel.ts";
 // NOTE (DEVIATIONS #133): inline copy of pi-ai's estimateTextTokens
 // (ceil(len / 3.5), pi-ai 1.4.0 dist/utils/estimate.js). The public
@@ -149,7 +149,7 @@ function globalMcpServers(): Record<string, unknown> {
 
 function resolveHasAllow(rules: ReturnType<typeof loadMergedPermissionRules>, canonicalId: string): boolean {
 	return rules.some(
-		(r) => r.behavior === "allow" && ruleMatchesId(ruleValueText(r), canonicalId),
+		(r) => r.behavior === "allow" && mcpRuleMentionsId(ruleValueText(r), canonicalId),
 	);
 }
 

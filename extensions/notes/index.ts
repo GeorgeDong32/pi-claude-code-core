@@ -3,21 +3,12 @@ import { Type } from "typebox";
 import { defineTool, type ExtensionAPI, type ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { sessionsDirFor, vaultNotesDirs } from "../../lib/agent-paths.ts";
 import { loadCoreEconomy } from "../../lib/core-economy.ts";
-import { readSessionProjection } from "../../lib/session-branch.ts";
 import { renderRows } from "../../lib/tool-render.ts";
 import { notify as uiNotify } from "../ui/notify.ts";
 import { buildIndexBlock } from "./index-block.ts";
 import { isDirectory, scanNotesDirCached, type NoteFile } from "./notes-dir.ts";
 import { renderSessionRecallCall, sessionRecallResultRows, type SessionRecallArgs } from "./recall-renderers.ts";
 import { recallTransparencyLine, sessionRecall } from "./session-recall.ts";
-
-function countCompactions(ctx: ExtensionContext): number {
-	let n = 0;
-	for (const m of readSessionProjection(ctx.sessionManager) as Array<{ role?: string }>) {
-		if (m?.role === "compactionSummary") n += 1;
-	}
-	return n;
-}
 
 function registerSessionRecall(pi: ExtensionAPI): void {
 	pi.registerTool(defineTool({
@@ -75,7 +66,10 @@ function registerSessionRecall(pi: ExtensionAPI): void {
 export default function notesExtension(pi: ExtensionAPI): void {
 	registerSessionRecall(pi);
 
-	let cache: { text: string; compactions: number; dirs: string } | null = null;
+	// The directory scan is fingerprinted on its own; the index is rebuilt
+	// only when pi starts a session, moves the tree or compacts (the prompt
+	// stays byte-identical in between), so no session projection is read here.
+	let cache: { text: string; dirs: string } | null = null;
 	let warned = false;
 
 	function injectionFor(ctx: ExtensionContext): string | null {
@@ -85,9 +79,8 @@ export default function notesExtension(pi: ExtensionAPI): void {
 		const candidates = config.dir ? [config.dir] : config.vaultDir ? vaultNotesDirs(cwd, config.vaultDir) : [];
 		const dirs = candidates.filter(isDirectory);
 		if (dirs.length === 0) return null;
-		const compactions = countCompactions(ctx);
 		const key = dirs.join("\n");
-		if (cache && cache.compactions === compactions && cache.dirs === key) return cache.text;
+		if (cache && cache.dirs === key) return cache.text;
 		// Directories are in precedence order (this machine first): a note that
 		// exists on several machines is read from the first one.
 		const seen = new Set<string>();
@@ -103,13 +96,19 @@ export default function notesExtension(pi: ExtensionAPI): void {
 			}
 		}
 		const text = buildIndexBlock(dirs.join(" + "), files, [], skipped);
-		cache = { text, compactions, dirs: key };
+		cache = { text, dirs: key };
 		return text;
 	}
 
 	pi.on("session_start", () => {
 		cache = null;
 		warned = false;
+	});
+	pi.on("session_tree", () => {
+		cache = null;
+	});
+	pi.on("session_compact", () => {
+		cache = null;
 	});
 
 	pi.on("before_agent_start", async (event, ctx: ExtensionContext) => {

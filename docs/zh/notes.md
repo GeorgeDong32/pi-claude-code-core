@@ -24,7 +24,7 @@ Directory: <dir> — read a note with rg/read when a row is relevant.
 
 - 置顶笔记在前:frontmatter 里 `pinned: true`,来源包括笔记目录和全局置顶目录。上限:5 个文件、总计 2,000 字节、正文 ≤ 1,200 字符;被丢弃的置顶笔记用注释说明。已渲染的置顶笔记不再重复成行。
 - 行由每个 `*.md` 的 frontmatter(`name`、`description`)生成,按 slug 排序,受 `MEMORY_INDEX_MAX`(25,000,`lib/context-budget.ts`)字节上限约束;截断时末尾补一行 `… +N more`。没有 frontmatter 的笔记退化为第一个标题,否则 `(no description)`;描述超过 80 字符带 `⚠`。`MEMORY.md` 与 `index.md` 是导航不是笔记。不拒绝、不改写任何文件。
-- 每个会话只构建一次,只在 compaction 之后重建,所以 system prompt 会话中途不动(KV 缓存)。读取出错时没有块、只警告一次,绝不打断回合。
+- 每个会话只构建一次,只在 Pi 的 `session_start` / `session_tree` / `session_compact` 事件时重建,所以 system prompt 会话中途不动(KV 缓存)。2027-01-02 起(Batch B5)失效只由这些事件驱动:`before_agent_start` 不再为了数压缩次数而做全量会话投影(旧键本来就只有 0/1);笔记文件变化在下一次重建时由目录指纹感知。读取出错时没有块、只警告一次,绝不打断回合。
 
 ## 目录解析
 

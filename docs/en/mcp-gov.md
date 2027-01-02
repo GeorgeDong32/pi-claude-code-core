@@ -28,7 +28,25 @@ Three duties, assembled in `index.ts`:
   to claim bare tool names (e.g. `exa`); native `mcp__…` naming always works.
 - **Env (test seam)**: `PI_B4_TEST_HOME` — overrides the home dir for
   `/core exposure` writes (tests only).
-- **Specificity ladder**: exact rule > server prefix > bare `mcp_*` (S5).
+- **Rule resolution (S5, revised 2027-01-02 / DEVIATIONS #175)**: any matching
+  `deny` wins outright; without one the most specific rule decides — exact
+  tool (`mcp_exa_search`, `mcp__exa__search`) > whole server (`mcp_exa_*`,
+  `mcp__exa__*`, `mcp_exa`, `mcp__exa`) > bare `mcp_*` — and at equal
+  specificity `ask` outranks `allow`. So `deny mcp_*` + `allow mcp_exa_search`
+  is deny, `ask mcp_*` + `allow mcp_exa_search` is allow.
+- **Rule forms**: Claude-Code `mcp__<server>__<tool>` / `mcp__<server>__*` /
+  `mcp__<server>` and the legacy `mcp_<server>_<tool>` / `mcp_<server>_*` /
+  `mcp_<server>` are equivalent (the CC forms carry the server boundary
+  explicitly; a tool segment may itself contain `__`). **Server boundary**: the
+  canonical id `mcp_<server>_<tool>` cannot say where an underscore-bearing
+  server name ends, so `canonicalizeMcpShape` remembers the server of every
+  id it derived from pi's native `mcp__<server>__<tool>` name or a
+  `PI_CORE_MCP_DIRECT_SERVERS` direct name (`lib/mcp-shape.ts`, bounded map)
+  and reads a legacy rule with that boundary — `allow mcp_foo_*` does not
+  reach a tool of server `foo_bar`, while `mcp_foo_bar_*` does. A legacy id
+  never seen through canonicalization is read with the first `_` as the
+  boundary (known limit). Bare `WebFetch` rules are not claimed by any
+  family (A-R13).
 
 ## Invariants & gotchas
 
@@ -40,6 +58,6 @@ Three duties, assembled in `index.ts`:
 
 ## Tests
 
-`test/lib/p4-families.test.ts` covers both families' behavior; broker
+`extensions/modes/families/p4-families.test.ts` covers both families' behavior; broker
 semantics are additionally pinned in `test/contracts/` (host semantics) and
 documented in OPEN-QUESTIONS #6 (true-device verification deferred to P4-REL).

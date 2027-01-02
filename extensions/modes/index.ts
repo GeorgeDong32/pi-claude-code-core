@@ -276,7 +276,7 @@ export default function permissionModesExtension(pi: ExtensionAPI, corePanel: Co
   // Streaming fires message_update dozens of times per second with the same
   // cached numbers; a value-equal snapshot is not a state change and must not
   // bump the revision (every publish deep-freezes the snapshot and fans out).
-  function publishCapability(patch: Partial<PmCapability>): void {
+  function publishCapability(patch: Partial<PmCapability>): boolean {
     const prev = coreBus().snapshot().modes;
     const meta = prev.meta ?? modeMetaData();
     const workingStats =
@@ -289,7 +289,7 @@ export default function permissionModesExtension(pi: ExtensionAPI, corePanel: Co
       prev.workingStats === workingStats &&
       JSON.stringify(prev.usage) === JSON.stringify(usage)
     ) {
-      return;
+      return false;
     }
     coreBus().publish({
       modes: {
@@ -300,6 +300,7 @@ export default function permissionModesExtension(pi: ExtensionAPI, corePanel: Co
         meta,
       },
     });
+    return true;
   }
 
 
