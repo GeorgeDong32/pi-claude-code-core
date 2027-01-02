@@ -7,12 +7,12 @@
 ## 做什么
 
 从仓库级与用户级收集规则文件,在字符预算内渲染后追加到 system prompt。
-v1 只读(`/rules` 命令);生命周期对象(setEnabled/lint/subscribe)刻意
+v1 只读(`/core rules` 命令);生命周期对象(setEnabled/lint/subscribe)刻意
 延后(P3-RU-12),工厂外壳由此可在不破坏接口的前提下接受未来命令。
 
 ## 关键表面
 
-- **命令**:`/rules`(列出 + 渲染预览)。
+- **命令**:`/core rules`(列出 + 渲染预览)。
 - **System prompt**:`before_agent_start` 对 `renderRules` 输出做**只追加**
   拼接——不碰 `contextFiles`、不改写既有内容(P3-RU-06)。总线一次性发布
   `contextBudget`(P3-RU-10)。
@@ -46,7 +46,7 @@ v1 只读(`/rules` 命令);生命周期对象(setEnabled/lint/subscribe)刻意
 ## 规则文件形状
 
 规则文件位于项目/用户级规则目录(见 `paths.ts`);规则可带可选 `globs:`
-匹配器,门控其生效路径。`/rules` 展示当前激活与已渲染内容。
+匹配器,门控其生效路径。`/core rules` 展示当前激活与已渲染内容。
 
 ## 不变量与坑
 

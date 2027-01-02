@@ -31,7 +31,7 @@ few read-only git commands.
 
 ## Key surfaces
 
-- **Commands**: `/review`, `/review-config`, `/review-agents`, `/review-show`.
+- **Commands**: `/review` only (2027-01-02 consolidation, 4 → 1): `/review config`, `/review agents`, `/review show` are subcommands; everything else is the review run with the unchanged `--lite` / `--base` / `--gate-model` flags.
 - **Tool**: `pi_review_report` (registered by `src/tool-wrapper.ts`, codemode-only).
 - **Reviewer personas** (`agents/*.md`): `bugbot`, `code-comments`,
   `conventions`, `gate`, `history-context`, `lite-review`, `rulesheriff`,

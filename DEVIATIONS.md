@@ -622,3 +622,6 @@ M-9. **前缀稳定性批（2026-11-28/29，Lane 0–2）的两处 spec 文字�
 168. **提交 / 测试信号以 `isError` 为准（spec `2026-12-26-context-economics` §5.1 的「提交成功 / 测试通过」）**：2026-11-08 的实现只看输出文本里的 `exit code`；pi 的工具结果消息把退出状态放在 `isError`，文本判定在真实会话里几乎全军覆没（"0 failed" 被判失败、管道掩盖的失败被判成功）。现在 `isError: true` 一律失败，文本只补充识别非零计数 / runner 失败标记 / `exit=N`。链尾另一条命令失败而提交 / 测试本身已发生时（本机 371 个提交结果里 11 个）保守算失败。
 169. **切换前的模型只在新模型装不下时写摘要（spec §2.3「优先用切换前的模型」）**：原话可读成「只要装得下就优先旧模型」，打回意见定为「仅新模型装不下当前上下文时用一次，提交成功或会话重置后清除」，按后者实现。
 170. **`/smart-compact now` 可以从拒算状态重新开始**：固定冷却（2026-11-08 规格）对自动路径不变；用户显式要求时绕过冷却与中点重试，不可行窗口与降级状态则如实拒绝。
+171. **`apply_goal_tweak` 工具保留声明、tweak 起草访谈在用户面无可达入口（spec `2027-01-02-slash-command-consolidation.md` §3）**：spec 要求删除 `/goal-tweak` 命令、同时冻结 8 个 codemode 工具声明集（GOAL-STAB-01），并允许「无外部导入与测试依赖」时清理 `startGoalTweakDrafting`。实际有测试依赖（`goal-turn-lock` L3c、`goal-tools-diet` 的 tweak 访谈步骤都要进入 tweak 起草态），因此函数保留并通过 `goalExtension(pi, { onCommands })` 这一与 `deps.now` / `deps.auditor` 同类的注入缝暴露给测试；用户面没有任何入口能开启 tweak 访谈，`apply_goal_tweak` 只在执行期拒绝（文案改为引导 `/goal clear` + `/goal <topic>`）。`/goal-note`、`/goals-set` 为无替代删除。
+172. **TUI 侧 `/claude-tools` 无参切换随命令一并消失（spec §1.1 / §6）**：spec 只要求删顶层命令、把 `auto|on|off` 留在 `/claude-tui` 面板；`setToolRows("")` 的「无参 = 自动/切换」分支只剩被删命令一个调用方，按删孤儿代码原则一并移除，`session-lifecycle` oracle 的 `ToolsArg` 文法同步去掉 `""`（构造历史「无参先重置再切换」删除），未新增 gap。
+

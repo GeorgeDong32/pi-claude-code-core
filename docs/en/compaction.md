@@ -8,13 +8,13 @@ committed`). Native compaction stays on as the overflow/threshold/manual
 fallback leg — a manual `/compact` without instructions now takes Smart
 Compaction's cut and validation first (ready snapshot → await an in-flight one
 → regenerate inside `fallbackDeadlineMs`) and only falls back to native when
-that fails; `/smart-compact now` instead summarizes in the background and
+that fails; `/core compact now` instead summarizes in the background and
 commits at the next safe boundary while the session keeps working, a switch to
 a model with a smaller window starts computing at once when the context is
 past the new start point — the pre-switch model writes only the summary of a
 context the new model cannot fit, and is forgotten once that summary commits
 or the session resets — and so does a resumed session that already sits past
-the start point (no timers). `/smart-compact now` restarts a refused cycle on
+the start point (no timers). `/core compact now` restarts a refused cycle on
 request, says plainly when it cannot start (infeasible window, degraded
 controller) and never leaves a pending commit behind a failed generation; the controller's fallback leg can supply a precomputed or
 freshly-generated summary to the native path (`session_before_compact`),
@@ -99,7 +99,7 @@ results below have not been recalibrated by adding instrumentation.
   Once the summary is ready the controller waits inside the window for a
   natural stop — task / run / goal end or a successful commit from the start,
   a passed test only past the half — and commits at once on the force line.
-  `/smart-compact` status shows the plan; phase rows record `startTokens`,
+  `/core compact` status shows the plan; phase rows record `startTokens`,
   `windowTokens` and `forceTokens`.
 - **Commit / test signals** (`signals/commands.ts`) read pi's tool-result
   message as pi writes it: `toolCallId`, `toolName` and `isError` on the
@@ -179,7 +179,7 @@ results below have not been recalibrated by adding instrumentation.
   goal records), so compaction never reads another module's files.
 
 Configuration: `~/.pi/agent/core-compaction.json` (ST-02), env
-`PI_CORE_COMPACTION=off|shadow|on`, command `/smart-compact [status|mode …]`.
+`PI_CORE_COMPACTION=off|shadow|on`, command `/core compact [status|mode …]`.
 `shadow` = fully passive: no precompute, no drafts, no fallback supply — only
 the FB-08 native-summary audit remains (DEVIATIONS SC-5).
 

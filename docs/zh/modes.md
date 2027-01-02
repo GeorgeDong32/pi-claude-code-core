@@ -60,7 +60,7 @@
 
 ### Claude Code 批准清单导入（2026-12-09 已移除）
 
-`/permissions import-cc` 是一次性迁移工具，已删除。`/permissions` 现在只列出合并后的 allow/ask/deny 规则与 session grants；按模式切换整组模型请用 `/model-profile`。
+`/permissions import-cc` 是一次性迁移工具，已删除。`/core permissions` 现在只列出合并后的 allow/ask/deny 规则与 session grants（`/core permissions clear` 清空 grants）；按模式切换整组模型请用 `/core profile`。
 
 ### plan 模式判定顺序(SPEC 2026-10-07 P0-1)
 
@@ -84,8 +84,10 @@ fail-closed,但 block reason 现在原样携带该 family 给出的建议 allow
 
 ## 关键表面
 
-- **命令**:`/mode`、`/permissions`、`/permissions-clear-grants`、
-  `/plan-execute`、`/model-profile`,外加每个模式名各一条命令。
+- **命令**:2027-01-02 命令收口后只剩 `/mode`(`ask | plan | auto | bypass`,带参数补全)一个顶层命令;
+  每个模式名的快捷命令(`/ask`、`/plan`、`/auto`、`/bypass`)、`/permissions`、`/permissions-clear-grants`、
+  `/model-profile` 与 `/plan-execute` 均已删除——前两者并入 `/core`(`permissions`、`profile`),plan 执行只从
+  `plan_ready` 审批对话框启动。
 - **状态**:`modes` footer 槽 + `plan-todos` widget;向总线发布 `modes`
   通道(及 `display.footer`),并写 legacy 键 `__piPermissionModes` /
   `__pmWorkingStats`。
@@ -103,7 +105,7 @@ fail-closed,但 block reason 现在原样携带该 family 给出的建议 allow
 | auto 分类器 | `classifier-client.ts`、`classifier-prompt.ts`、`classifier-prompts/`、`classifier-transcript.ts`、`classifier-tool*.ts`、`classifier-redact.ts`、`classifier-messages.ts` | auto 模式的可选 LLM 分类器;读取 AGENTS.md 上下文、脱敏、缓存裁定;每次分类调用都写进会话的 `usage` entry(`kind: classifier`,note = 工具名),页脚成本与 `/session` 都计入(pi ≥ 1.8,旧宿主 no-op)。`auto_mode_system_prompt.txt` ≤ 2 400 字节(钉在 `classifier-prompt.test.ts`):不再罗列预放行层级(规则与 `adjudicate.ts` 在分类器之前已裁决),并明确 force-reset/force-push 需要用户明确意图 |
 | 子代理集成 | `permission-forwarding.ts`、`mode-inherit.ts`、`forwarding-responder.ts` | 审批转发经 `~/.pi/agent/sessions/permission-modes-forwarding/sessions/<id>/{requests,responses}`(P0-CT-05)——父侧响应器(轮询 + claimed ids + 响应写入)在 `forwarding-responder.ts`;`PERMISSION_MODES_INHERITED_MODE` 继承(P0-CT-04) |
 | Profiles | `profiles.ts` | 模型 profile(`provider/model[:effort]` 经 `lib/model-id.ts`);未设置时 `applyProfileModelForMode` 返回 undefined——没有静默 medium 默认。按模式的 `skills` / `tools` 键已退役(BREAKING 2026-11-29):忽略并告警一次——技能清单不再随模式变化,plan 在调用期门禁工具 |
-| Plan 模式 | `plan-session.ts`、`branch-stats.ts`、`fusion-tools.ts`、`config.ts`、`plan.ts`、`plan-gate.ts` | `plan-session.ts` = PlanSession 状态属主(E13b/CORE-17:executing 标志、阶段、todos、offer 冷却/suppress;plan_ready 是 codemode-only、非 plan 下在执行期拒绝;注册 /plan-execute + plan_ready);plan 文本/文件原语在 `plan.ts`;`plan-gate.ts` = 纯 plan 硬限制块(P0-1);index.ts 保留模式状态与持久化 entry 的拼装 |
+| Plan 模式 | `plan-session.ts`、`branch-stats.ts`、`fusion-tools.ts`、`config.ts`、`plan.ts`、`plan-gate.ts` | `plan-session.ts` = PlanSession 状态属主(E13b/CORE-17:executing 标志、阶段、todos、offer 冷却/suppress;plan_ready 是 codemode-only、非 plan 下在执行期拒绝;注册 plan_ready;`/plan-execute` 已于 2027-01-02 删除);plan 文本/文件原语在 `plan.ts`;`plan-gate.ts` = 纯 plan 硬限制块(P0-1);index.ts 保留模式状态与持久化 entry 的拼装 |
 | 工作统计 presenter | `stats-presenter.ts`、`working-stats.ts` | 流式计数器、working-stats 快照推导、工作消息刷新（C4 批次 1） |
 | auto 模式引擎 | `auto-engine.ts`、`denial-tracking.ts`、`classifier-retry.ts` | 本地 tier-3 阶梯、classifier 调用与拒绝计数（C4 批次 2）；`PERMISSION_MODES_CLASSIFIER_DEBUG=1` 打开分类器调试日志 |
 | Working stats | `working-stats.ts` | **AR1005-ST(2026-10-05)**:流式统计缓存 —— cheap key = sessionManager 实例(WeakMap id)+ sessionId + leafId(合法空 branch 的 null 可缓存;getter 缺失/抛错 = 不可缓存,绝不当作"空 leaf")。message_update 命中 key = 零 getBranch/getContextUsage 调用(实测 1K/10K/50K branch × 200 次 update 全零;基线为 200 次 getBranch —— 即复现的 10K 下 200 万次 parent-map 读取)。失效:session_start/session_tree/session_shutdown reset;session_compact invalidate;message_end markDirty(先于宿主 append —— 与 leafId key 双保险,契约 AR1005-ST-HOST 对真实 SessionManager 钉住 leaf 移动);model_select onModelChange;turn_start/turn_end force(已提交终态)、before_provider_request forceUsage(不再无条件重求和)。无 cheap key 的旧宿主走无缓存读路径(peer floor 不变);读取失败绝不缓存为成功空快照 |

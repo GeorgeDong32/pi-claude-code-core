@@ -1,5 +1,15 @@
 # PROGRESS
 
+## 2027-01-02 命令面收口（spec `2027-01-02-slash-command-consolidation.md`，双仓库）
+
+- `extensions/core-panel.ts`（新）：`CorePanelRegistry` + 唯一 `/core` 命令（交互面板 / 无 UI 时 MCP 状态面板 / 直调子命令 `compact` `permissions` `profile` `rules` `exposure` `mcp` `goal-settings`）；`extensions/index.ts` 先建 registry、最后统一注册。
+- modes：`/mode` 唯一顶层（带补全）；`/ask` `/plan` `/auto` `/bypass` `/permissions*` `/model-profile` `/plan-execute` 删除，前两者并入 `/core`。
+- goal：`/goal` 13 合 1（裸状态 / `<topic>` / `pause|resume|clear [note]`）；`goal-settings` 进 `/core`；提示文案全部改指 `/goal …`。
+- review：`/review` 4 合 1（`config|agents|show` 子命令）。
+- compaction / rules / mcp-gov：子命令化；`cc-panels` 与 `session-exclusivity` 文案同步。
+- 契约：`test/contracts/README.md` 新增 CMD-SURFACE-01（`test/lib/command-surface.test.ts`），SC-CMD-NOW / GOAL-STAB-01 / LOOP-EXCL-01 改名；`goal-registration-order` 只钉 `["goal"]`；新增 `extensions/goal/tests/goal-command.test.ts`。
+- 门禁：check 0 / test 0 / contracts 0（见 rex-flow 报告）；TUI 侧对应改动在 `pi-claude-code-tui` 同名 bookmark。
+
 ## 2026-12-27 SC 与 OBS 改进（spec `2026-12-26-context-economics.md`，P0–P6）
 
 - **打回 1（R1–R5，2026-12-27）**：

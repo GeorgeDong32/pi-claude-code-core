@@ -46,7 +46,7 @@ Flags（写在子命令/时间表达式前）：`--now` / `--delay` 强制首次
 
 ## goal ↔ loop 严格互斥（LOOP-EXCL-01）
 
-`lib/session-exclusivity.ts` 的两个纯判定（`isGoalOccupyingSession` / `isLoopOccupyingSession`）驱动双向拦截：goal 处于 focused `active`/`paused` 或 `drafting` 时不能建/恢复 loop；存在任何 loop 时 `/goal`、`/goals`、`/goals-set`、`/goal-focus`、`/goal-resume`、`propose_goal_draft` 与 `session_start` 磁盘收养续跑均被拒绝。只读查询（`/goal-status`、`/goal-list`、`get_goal`、`/loop list`）不拦截。`CoreSnapshot.goal.drafting` 由 draft-start/cancel/applied 即时发布。
+`lib/session-exclusivity.ts` 的两个纯判定（`isGoalOccupyingSession` / `isLoopOccupyingSession`）驱动双向拦截：goal 处于 focused `active`/`paused` 或 `drafting` 时不能建/恢复 loop；存在任何 loop 时 `/goal <topic>`、`/goal resume`、`propose_goal_draft` 与 `session_start` 磁盘收养续跑均被拒绝（原 `/goals`、`/goals-set`、`/goal-focus`、`/goal-resume` 已于 2027-01-02 并入 `/goal`）。只读查询（裸 `/goal`、`get_goal`、`/loop list`）不拦截。`CoreSnapshot.goal.drafting` 由 draft-start/cancel/applied 即时发布。
 
 ## 总线纪律（LOOP-BUS-01）
 

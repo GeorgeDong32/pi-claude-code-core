@@ -48,6 +48,14 @@ UI 适配器。发布形状在 `types/`(JS + 手工维护的声明孪生,由
 
 详见 [bus.md](bus.md)。
 
+## 命令面(2027-01-02 收口)
+
+顶层命令恰好八个:`/core`、`/mode`、`/effort`、`/fast`、`/loop`、`/tasks`、`/goal`、`/review`
+(由 CMD-SURFACE-01,`test/lib/command-surface.test.ts` 钉死)。`/core` 以子命令承接被吸收的设置面
+(`/core compact`、`permissions`、`profile`、`rules`、`exposure`、`mcp`、`goal-settings`),无参数时打开交互面板;
+`/goal` 为 裸状态 / `<topic>` / `pause` / `resume` / `clear [note]`;`/review config|agents|show` 是审查流程的子命令。
+各模块不再为这些调用 `pi.registerCommand`,而是注册进 `extensions/index.ts` 在模块工厂之前创建的 `CorePanelRegistry`。
+
 ## 模块地图
 
 | 模块 | 来源 | 一句话 |
@@ -57,10 +65,11 @@ UI 适配器。发布形状在 `types/`(JS + 手工维护的声明孪生,由
 | `effort` | @georgedong32/pi-effort 0.1.2 | 思考档位所有权链、/effort /fast、alt+t |
 | `goal` | capyup/pi-goal 0.6.0 fork | goal 生命周期工具/命令、续跑提示、完成度审计 |
 | `review` | @georgedong32/pi-review 0.8.6 | /review 扇出流水线、`pi_review_report` 工具（codemode） |
-| `rules` | 新写(P3) | 仓库规则文件 → system prompt 注入,/rules |
+| `rules` | 新写(P3) | 仓库规则文件 → system prompt 注入,/core rules |
 | `notes` | 新写(2026-11-28,替代 `memory`;2026-11-29 并入 session-recall) | 会话开始把 agent-notes vault 里本机本项目目录(`<vault>/<LocalHostName>-<项目>`)的索引注入 system prompt + `session_recall` 工具;只做这两件事 |
 | `web-gov` | 新写(P4) | webfetch(domain:host) 规则族 + 预批准域名 |
 | `mcp-gov` | 新写(P4) | MCP 规则族、broker 镜像、/core 面板 |
+| `core-panel` | 新写(2027-01-02) | 唯一的 `/core` 命令:`CorePanelRegistry` 让各模块注册子命令与面板分区(`compact`、`permissions`、`profile`、`rules`、`exposure`、`mcp`、`goal-settings`),有 UI 时是一个交互式设置/状态菜单,无 UI 时输出 MCP 状态面板 |
 | `loop` | 新写(2026-12-31) | 会话内 `/loop` 调度器（间隔/一次性/5 字段本地 cron）、空闲派发状态机、`CoreSnapshot.loop` + footer pill、goal↔loop 严格互斥 |
 | `action-fusion` | NVlabs/SoL-Pi 移植 | edit + `then_run` 同轮融合 |
 | `observation-pack` | NVlabs/SoL-Pi 移植 | 大工具结果 → 占位符 + obs_recall 翻页 |
@@ -71,7 +80,7 @@ UI 适配器。发布形状在 `types/`(JS + 手工维护的声明孪生,由
 
 声明集在会话内静态,所以 core 往里加什么取决于它每轮的成本(依据是 `scripts/tool-usage-audit.mjs` 背后的会话审计)。每个请求里都有的 core 工具是 `bash`(bg-shell 对内置的覆写)、`edit`(action-fusion 的覆写)、`TaskOutput`、`TaskStop` 与 `obs_recall`(`write` 回归 pi 内置);core 注册的其余工具都是 `exposure: "codemode"`,只经 `codemode` 工具的目录到达模型:`plan_ready`、`pi_review_report`、`TaskList` 与 goal 的全部八个工具。`create_goal` 已不存在。
 
-迁到 codemode 之后的工具保持入口可用:`[PERMISSION MODE plan …]` 事件自带 `tools.plan_ready({ summary })`;`/review` 指令、`/goals` 起草提示与 bg-shell 的未知 id 报错都写出 `tools.<name>({ ... })` 调用形式。plan 模式只放行除 `PLAN_MODE_CODEMODE_TOOLS` 之外什么都够不到的 codemode 脚本(`plan-gate.ts`);goal 在本轮早些时候被停掉后,仍放行只够得到 `get_goal` 的脚本。工具的 `terminate` 标志不会穿过 codemode 传出去(pi 让嵌套调用走同一条管线,但只有顶层结果能结束一轮),所以 `plan_ready` 与 `propose_goal_draft` 靠结果文本收尾。五个常驻工具按审计同一口径受 schema 预算约束——合计 ≤ 1,120 estTok，其中 core 自有部分（扣除 pi 内置）≤ 500（实测 978 / 467：`bash` 266、`edit` 452、`TaskOutput` 112、`obs_recall` 100、`TaskStop` 48）。由 `test/lib/tool-surface-slimming.test.ts`(TOOL-SURF-01、TOOL-BUDGET-01)与两条宿主稳定性契约钉住。
+迁到 codemode 之后的工具保持入口可用:`[PERMISSION MODE plan …]` 事件自带 `tools.plan_ready({ summary })`;`/review` 指令、`/goal <topic>` 起草提示与 bg-shell 的未知 id 报错都写出 `tools.<name>({ ... })` 调用形式。plan 模式只放行除 `PLAN_MODE_CODEMODE_TOOLS` 之外什么都够不到的 codemode 脚本(`plan-gate.ts`);goal 在本轮早些时候被停掉后,仍放行只够得到 `get_goal` 的脚本。工具的 `terminate` 标志不会穿过 codemode 传出去(pi 让嵌套调用走同一条管线,但只有顶层结果能结束一轮),所以 `plan_ready` 与 `propose_goal_draft` 靠结果文本收尾。五个常驻工具按审计同一口径受 schema 预算约束——合计 ≤ 1,120 estTok，其中 core 自有部分（扣除 pi 内置）≤ 500（实测 978 / 467：`bash` 266、`edit` 452、`TaskOutput` 112、`obs_recall` 100、`TaskStop` 48）。由 `test/lib/tool-surface-slimming.test.ts`(TOOL-SURF-01、TOOL-BUDGET-01)与两条宿主稳定性契约钉住。
 
 ## 横切不变量
 

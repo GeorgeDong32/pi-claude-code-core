@@ -26,7 +26,7 @@
 
 ## 关键表面
 
-- **命令**:`/review`、`/review-config`、`/review-agents`、`/review-show`。
+- **命令**:只剩 `/review`(2027-01-02 收口,4 → 1):`/review config`、`/review agents`、`/review show` 为子命令;其余参数仍是审查主流程(`--lite` / `--base` / `--gate-model` 不变)。
 - **工具**:`pi_review_report`(`src/tool-wrapper.ts` 注册,codemode-only)。
 - **评审角色**(`agents/*.md`):`bugbot`、`code-comments`、`conventions`、
   `gate`、`history-context`、`lite-review`、`rulesheriff`、

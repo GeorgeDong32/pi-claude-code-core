@@ -7,14 +7,14 @@
 ## What it does
 
 Collects rule files from repo + user scopes, renders them under a character
-budget, and appends them to the system prompt. v1 is read-only (`/rules`
+budget, and appends them to the system prompt. v1 is read-only (`/core rules`
 command); lifecycle objects (setEnabled/lint/subscribe) are deliberately
 deferred (P3-RU-12) so the factory shell can accept future commands without
 breaking the interface.
 
 ## Key surfaces
 
-- **Command**: `/rules` (list + render preview).
+- **Command**: `/core rules` (list + render preview).
 - **System prompt**: `before_agent_start` does an **append-only** concat of
   `renderRules` output — never touches `contextFiles`, never mutates existing
   content (P3-RU-06). Emits `contextBudget` on the bus once (P3-RU-10).
@@ -53,7 +53,7 @@ reads**.
 
 Rule files live in rule directories under project/user scopes (see
 `paths.ts`); a rule can carry an optional `globs:` matcher that gates it to
-matching paths. `/rules` shows what is active and rendered.
+matching paths. `/core rules` shows what is active and rendered.
 
 ## Invariants & gotchas
 

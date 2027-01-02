@@ -46,7 +46,7 @@ Flags (before the subcommand/schedule): `--now` / `--delay` force the first fire
 
 ## goal ↔ loop strict mutual exclusion (LOOP-EXCL-01)
 
-Two pure predicates in `lib/session-exclusivity.ts` (`isGoalOccupyingSession` / `isLoopOccupyingSession`) drive both directions: a focused `active`/`paused` or `drafting` goal blocks loop create/resume; any loop blocks `/goal`, `/goals`, `/goals-set`, `/goal-focus`, `/goal-resume`, `propose_goal_draft` and the `session_start` disk-adoption continuation. Read-only queries (`/goal-status`, `/goal-list`, `get_goal`, `/loop list`) are never gated. `CoreSnapshot.goal.drafting` publishes on draft-start/cancel/applied.
+Two pure predicates in `lib/session-exclusivity.ts` (`isGoalOccupyingSession` / `isLoopOccupyingSession`) drive both directions: a focused `active`/`paused` or `drafting` goal blocks loop create/resume; any loop blocks `/goal <topic>`, `/goal resume`, `propose_goal_draft` and the `session_start` disk-adoption continuation (the former `/goals`, `/goals-set`, `/goal-focus`, `/goal-resume` all folded into `/goal` on 2027-01-02). Read-only queries (bare `/goal`, `get_goal`, `/loop list`) are never gated. `CoreSnapshot.goal.drafting` publishes on draft-start/cancel/applied.
 
 ## Bus discipline (LOOP-BUS-01)
 

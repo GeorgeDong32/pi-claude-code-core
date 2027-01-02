@@ -78,7 +78,7 @@ add checks.
 
 ### Claude Code approved-list import (removed 2026-12-09)
 
-`/permissions import-cc` was a one-time migration of Claude Code's approved lists. `/permissions` now only lists the merged allow/ask/deny rules and the session grants; `/model-profile` is the supported way to switch a whole model set per mode.
+`/permissions import-cc` was a one-time migration of Claude Code's approved lists. `/core permissions` now only lists the merged allow/ask/deny rules and the session grants (`/core permissions clear` drops the grants); `/core profile` is the supported way to switch a whole model set per mode.
 
 ### Plan-mode adjudication order (SPEC 2026-10-07 P0-1)
 
@@ -117,8 +117,12 @@ prompt path).
 
 ## Key surfaces
 
-- **Commands**: `/mode`, `/permissions`, `/permissions-clear-grants`,
-  `/plan-execute`, `/model-profile` plus one command per mode name.
+- **Commands**: `/mode` (`ask | plan | auto | bypass`, with argument completion) is the
+  only top-level command since the 2027-01-02 consolidation; the per-mode shortcuts
+  (`/ask`, `/plan`, `/auto`, `/bypass`), `/permissions`, `/permissions-clear-grants`,
+  `/model-profile` and `/plan-execute` were removed — the first three live under
+  `/core` (`permissions`, `profile`) and plan execution starts only from the
+  `plan_ready` approval dialog.
 - **Status**: `modes` footer slot + `plan-todos` widget; publishes the
   `modes` channel (and `display.footer`) on the bus, plus the legacy
   `__piPermissionModes` / `__pmWorkingStats` keys.
@@ -147,7 +151,7 @@ prompt path).
 | Auto classifier | `classifier-client.ts`, `classifier-prompt.ts`, `classifier-prompts/`, `classifier-transcript.ts`, `classifier-tool*.ts`, `classifier-redact.ts`, `classifier-messages.ts` | Optional LLM classifier for auto mode; reads AGENTS.md context, redacts secrets, caches verdicts. Every classifier call is recorded in the session as a `usage` entry (`kind: classifier`, note = tool name) so the footer's cost and `/session` count it (pi ≥ 1.8; no-op on older hosts). `auto_mode_system_prompt.txt` is ≤ 2 400 bytes (pinned in `classifier-prompt.test.ts`): it no longer lists the pre-approved tiers (rules and `adjudicate.ts` decide them before the classifier) and states that force-reset/force-push need explicit user intent |
 | Subagent integration | `permission-forwarding.ts`, `mode-inherit.ts`, `forwarding-responder.ts` | Approval forwarding via `~/.pi/agent/sessions/permission-modes-forwarding/sessions/<id>/{requests,responses}` (P0-CT-05) — the parent-side responder (poller + claimed ids + response writer) lives in `forwarding-responder.ts`; `PERMISSION_MODES_INHERITED_MODE` inheritance (P0-CT-04) |
 | Profiles | `profiles.ts` | Model profiles (`provider/model[:effort]` via `lib/model-id.ts`); `applyProfileModelForMode` returns undefined when unset — no silent medium default. The per-mode `skills` / `tools` keys are retired (BREAKING 2026-11-29): ignored with a one-time warning — the skill list no longer changes with the mode, plan gates tools at call time |
-| Plan mode | `plan-session.ts`, `branch-stats.ts`, `fusion-tools.ts`, `denial-tracking.ts`, `config.ts`, `plan.ts`, `plan-gate.ts` | `plan-session.ts` = the PlanSession state owner (E13b/CORE-17: executing flag, phase, todos, offer cooldown/suppress; plan_ready is codemode-only and refused at execute time outside plan; registers /plan-execute + plan_ready); plan text/file primitives in `plan.ts`; `plan-gate.ts` = the pure plan hard-limit block (P0-1); index.ts keeps mode state and the persisted-entry assembly |
+| Plan mode | `plan-session.ts`, `branch-stats.ts`, `fusion-tools.ts`, `denial-tracking.ts`, `config.ts`, `plan.ts`, `plan-gate.ts` | `plan-session.ts` = the PlanSession state owner (E13b/CORE-17: executing flag, phase, todos, offer cooldown/suppress; plan_ready is codemode-only and refused at execute time outside plan; registers plan_ready; `/plan-execute` was removed 2027-01-02); plan text/file primitives in `plan.ts`; `plan-gate.ts` = the pure plan hard-limit block (P0-1); index.ts keeps mode state and the persisted-entry assembly |
 | Working stats | `working-stats.ts` | **AR1005-ST (2026-10-05)**: the streaming-stats cache — cheap key = sessionManager instance (WeakMap id) + sessionId + leafId (the LEGAL empty-branch null is cacheable; a missing/throwing getter is uncacheable, never "empty"). Key hit on message_update = ZERO getBranch/getContextUsage calls (measured: 0 across 200 updates at 1K/10K/50K branches; baseline made 200 getBranch calls — the reproduced 2M parent-map reads at 10K). Invalidation: reset on session_start/session_tree/session_shutdown; invalidate on session_compact; markDirty on message_end (fires before the host append — belt-and-suspenders with the leafId key, contract AR1005-ST-HOST pins the real-SessionManager leaf move); onModelChange on model_select; force on turn_start/turn_end (committed-final), forceUsage on before_provider_request (no unconditional branch re-sum). Old hosts without the cheap key keep the uncached read path (peer floor unchanged); failed reads are never cached as successful empty snapshots |
 | Bash risk analysis | `bash-analysis.ts` | Tiered safe/destructive/auto-fallback/auto-approvable adjudication (carved from the old `utils.ts`, arch review C3) |
 | Path safety & project identity | `path-safety.ts` | Outside-cwd/sensitive-path detection; project root/id (carved from `utils.ts`) |
@@ -165,7 +169,7 @@ happen to match injection phrases no longer produce a `kind: "injection"`
 `pi-modes-event`; the skeleton's data/instruction-separation sentence stays
 and the model judges for itself, while `path-safety.ts`, `protected-writes.ts`
 and `bash-path-check.ts` keep their deterministic blocks. `/permissions import-cc` (a one-time Claude Code migration) is removed —
-`/permissions` lists merged rules and session grants; `/model-profile` is the
+`/core permissions` lists merged rules and session grants; `/core profile` is the
 supported way to switch a whole model set per mode. `Shift+Tab` no longer pops
 a `Mode: …` toast: the bottom status bar carries the mode, and only a failed
 switch still notifies.

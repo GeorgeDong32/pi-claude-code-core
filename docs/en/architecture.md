@@ -54,6 +54,17 @@ declaration twin, shape-guarded by `test/lib/bus-types.test.ts`).
 
 Details: [bus.md](bus.md).
 
+## Command surface (2027-01-02 consolidation)
+
+Top-level commands are exactly eight: `/core`, `/mode`, `/effort`, `/fast`, `/loop`,
+`/tasks`, `/goal`, `/review` (pinned by CMD-SURFACE-01, `test/lib/command-surface.test.ts`).
+`/core` carries the absorbed settings surfaces as subcommands (`/core compact`,
+`permissions`, `profile`, `rules`, `exposure`, `mcp`, `goal-settings`) and opens the
+interactive panel without an argument; `/goal` is bare-status / `<topic>` / `pause` /
+`resume` / `clear [note]`; `/review config|agents|show` are subcommands of the review
+run. Modules no longer call `pi.registerCommand` for these — they register into the
+`CorePanelRegistry` created in `extensions/index.ts` before the module factories run.
+
 ## Module map
 
 | Module | Origin | One-liner |
@@ -63,10 +74,11 @@ Details: [bus.md](bus.md).
 | `effort` | @georgedong32/pi-effort 0.1.2 | thinking-level ownership chain, /effort /fast, alt+t |
 | `goal` | capyup/pi-goal 0.6.0 fork | goal lifecycle tools/commands, continuation prompts, completion auditor |
 | `review` | @georgedong32/pi-review 0.8.6 | /review fan-out pipeline, `pi_review_report` tool (codemode) |
-| `rules` | new (P3) | repo rule files → system prompt injection, /rules |
+| `rules` | new (P3) | repo rule files → system prompt injection, /core rules |
 | `notes` | new (2026-11-28, replaces `memory`; notes-index and session-recall merged 2026-11-29) | index injection of this machine's project directory in the agent-notes vault (`<vault>/<LocalHostName>-<project>`) at session start plus the `session_recall` tool; nothing else |
 | `web-gov` | new (P4) | webfetch(domain:host) family + preapproved domains |
 | `mcp-gov` | new (P4) | MCP rule family, broker mirror, /core panel |
+| `core-panel` | new (2027-01-02) | the single `/core` command: a `CorePanelRegistry` that modules register subcommands and panel sections into (`compact`, `permissions`, `profile`, `rules`, `exposure`, `mcp`, `goal-settings`), one interactive settings/status menu when `ctx.hasUI`, the MCP status panel otherwise |
 | `loop` | new (2026-12-31) | in-session `/loop` scheduler (interval/once/5-field local cron), idle dispatch state machine, `CoreSnapshot.loop` + footer pill, goal↔loop mutual exclusion |
 | `action-fusion` | NVlabs/SoL-Pi port | edit + `then_run` in one turn |
 | `observation-pack` | NVlabs/SoL-Pi port | large tool results → placeholder + obs_recall paging |
@@ -88,7 +100,7 @@ eight goal tools. `create_goal` no longer exists.
 
 Tools that moved behind codemode keep their entry points working: the
 `[PERMISSION MODE plan …]` event carries `tools.plan_ready({ summary })`; the
-`/review` directive, the `/goals` drafting prompt and bg-shell's unknown-id
+`/review` directive, the `/goal <topic>` drafting prompt and bg-shell's unknown-id
 errors name the `tools.<name>({ ... })` call form. Plan mode admits a codemode
 script only when it reaches nothing but `PLAN_MODE_CODEMODE_TOOLS`
 (`plan-gate.ts`), and a goal stopped earlier in the turn still admits a script
