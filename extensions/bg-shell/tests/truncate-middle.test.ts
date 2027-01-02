@@ -71,6 +71,15 @@ describe("truncateMiddle", () => {
 		assert.doesNotMatch(result.text, /lines/);
 	});
 
+	it("omits path hints instead of printing 'undefined' when fullPath is omitted", () => {
+		const mid = truncateMiddle(lines(30), 30);
+		assert.doesNotMatch(mid.text, /undefined/);
+		assert.match(mid.text, /\[\.\.\. 181 chars omitted \(lines 2-28 of 30\)\]/);
+		const huge = truncateMiddle("a".repeat(100), 30, undefined, 14_500_000);
+		assert.doesNotMatch(huge.text, /undefined/);
+		assert.match(huge.text, /\[\.\.\. ~13\.8 MB omitted\]/);
+	});
+
 	it("any fitting output comes back whole; any over-budget output keeps both ends, the path, and no split pairs", () => {
 		const pieces = ["row 1\n", "row 22\n", "\n", "a".repeat(25), "b".repeat(25), "🙂🙂", "日", "\t"];
 		const loneSurrogate = /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/;

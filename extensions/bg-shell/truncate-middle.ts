@@ -65,11 +65,19 @@ function middleMarker(text: string, headLength: number, tailLength: number, full
 	const firstOmitted = newlinesBefore(text, headLength) + (headLength > 0 && text[headLength - 1] === "\n" ? 1 : 2);
 	const lastOmitted = newlinesBefore(text, text.length - tailLength);
 	const range = firstOmitted <= lastOmitted ? ` (lines ${firstOmitted}-${lastOmitted} of ${totalLines})` : "";
-	return `[... ${omittedChars} chars omitted${range}. Full output (${totalLines} lines): ${fullPath}. Use grep -n PATTERN ${fullPath} or sed -n 'START,ENDp' ${fullPath}.]`;
+	const suffix =
+		fullPath === undefined
+			? ""
+			: `. Full output (${totalLines} lines): ${fullPath}. Use grep -n PATTERN ${fullPath} or sed -n 'START,ENDp' ${fullPath}.`;
+	return `[... ${omittedChars} chars omitted${range}${suffix}]`;
 }
 
 export function hugeMarker(omittedBytes: number, fullPath?: string): string {
-	return `[... ~${(omittedBytes / (1024 * 1024)).toFixed(1)} MB omitted. Full output: ${fullPath}. Use grep -n PATTERN ${fullPath} or sed -n 'START,ENDp' ${fullPath}.]`;
+	const suffix =
+		fullPath === undefined
+			? ""
+			: `. Full output: ${fullPath}. Use grep -n PATTERN ${fullPath} or sed -n 'START,ENDp' ${fullPath}.`;
+	return `[... ~${(omittedBytes / (1024 * 1024)).toFixed(1)} MB omitted${suffix}]`;
 }
 
 function countLines(text: string): number {
@@ -91,13 +99,15 @@ export async function readOutputFile(fullPath: string): Promise<{ text: string; 
 	try {
 		const head = Buffer.alloc(WINDOW_BYTES);
 		const tail = Buffer.alloc(WINDOW_BYTES);
-		await file.read(head, 0, WINDOW_BYTES, 0);
-		await file.read(tail, 0, WINDOW_BYTES, size - WINDOW_BYTES);
+		const { bytesRead: headBytes } = await file.read(head, 0, WINDOW_BYTES, 0);
+		const { bytesRead: tailBytes } = await file.read(tail, 0, WINDOW_BYTES, size - WINDOW_BYTES);
+		const headSlice = head.subarray(0, headBytes);
+		const tailSlice = tail.subarray(0, tailBytes);
 		let tailStart = 0;
-		while (tailStart < tail.length && tailStart < 3 && (tail[tailStart] & 0xc0) === 0x80) tailStart++;
+		while (tailStart < tailSlice.length && tailStart < 3 && (tailSlice[tailStart] & 0xc0) === 0x80) tailStart++;
 		return {
-			text: wholeCharacters(head).toString("utf8") + tail.subarray(tailStart).toString("utf8"),
-			omittedBytes: size - 2 * WINDOW_BYTES,
+			text: wholeCharacters(headSlice).toString("utf8") + tailSlice.subarray(tailStart).toString("utf8"),
+			omittedBytes: Math.max(0, size - headBytes - tailBytes),
 		};
 	} finally {
 		await file.close();
